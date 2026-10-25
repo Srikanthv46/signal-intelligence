@@ -373,6 +373,21 @@
    "level": "research",
    "sources": "research/signal_gaps/04_short_range.md",
    "note": "1 Mb/s GFSK hop sliced (filter +-0.6 MHz, discriminator integrated over a symbol), 64-bit sync word within 3 bits of the (64,30) BCH codeword of its own LAP (PN 0x83848D96BBCC54FC, g 0o260534236651; LAP 0 and GIAC codewords reproduced) -> LAP, inquiry (GIAC / LIAC); UAP / NAP not recovered; synthetic only (>= ~12 dB in band); real: 0-bit-error access codes (LAP DA7476, B4BDD9) in the Phantom 4 testdata capture"
+  },
+  "gnss_beidou_b1i": {
+   "level": "research",
+   "sources": "research/signal_gaps/02_gnss.md",
+   "note": "B1I codes from the ICD generator (63 PRNs; GNSS-SDR acquires and tracks our synthetic PRN 1 and 6, none of absent PRNs), 1 ms coherent x 16 non-coherent (NH code), chi2 threshold; synthetic: >= 90 % at 43 dB-Hz, ~70 % at 40 dB-Hz in 34 ms"
+  },
+  "gnss_glonass_l1of": {
+   "level": "research",
+   "sources": "research/signal_gaps/02_gnss.md",
+   "note": "511-chip m-sequence per FDMA channel k = -7..+6 (GNSS-SDR tracks our synthetic k = -3 / +5), 4 ms coherent x 4; synthetic: all at 40 dB-Hz, C/N0 within 0.5 dB"
+  },
+  "gnss_navic_l5": {
+   "level": "research",
+   "sources": "research/signal_gaps/02_gnss.md",
+   "note": "SPS codes from the ICD initial states (14/14 ICD self-test octals), 4 ms coherent x 4; synthetic: 9/10 at 40 dB-Hz, C/N0 within 0.5 dB"
   }
  },
  "field_capabilities": [

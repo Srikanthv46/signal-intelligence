@@ -442,6 +442,18 @@
    "text": "Bluetooth Classic (BR/EDR) link: audio headsets, car kits and older devices. The decoded fields give the 24-bit LAP (lower address part) of the link's master device; the full address and vendor are not sent over the air."
   },
   {
+   "technology": "gnss_beidou_b1i",
+   "text": "BeiDou satellite navigation signal (B1I, 1561 MHz) from China's satellite positioning system. The decoded fields list the satellites received with their signal strength and Doppler shift."
+  },
+  {
+   "technology": "gnss_glonass_l1of",
+   "text": "GLONASS satellite navigation signal (L1, 1598-1605 MHz) from Russia's satellite positioning system; each satellite pair uses its own frequency channel. The decoded fields list the channels received with their signal strength and Doppler shift."
+  },
+  {
+   "technology": "gnss_navic_l5",
+   "text": "NavIC satellite navigation signal (L5, 1176 MHz) from India's regional satellite positioning system. The decoded fields list the satellites received with their signal strength and Doppler shift."
+  },
+  {
    "technology": "unknown",
    "text": "A signal the library could not identify with enough confidence. Its frequency, bandwidth and timing are reported so it can be checked by hand."
   }

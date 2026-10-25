@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "core/dsp.hpp"
@@ -23,5 +24,7 @@ double threshold(int m, double p_cell);
 std::optional<Json> swept_ppd(const Channelizer& ch, double f_l1);
 // python acquire.analyse(ch, ppm, exclude_hz): nullopt when L1 is not in the block
 std::optional<Json> analyse(const Channelizer& ch, std::optional<double> ppm, const dvec& exclude_hz = {});
+// python acquire.acquire_system(ch, system, ppm): "beidou" | "glonass" | "navic"; nullopt when not in the block
+std::optional<Json> acquire_system(const Channelizer& ch, const std::string& system, std::optional<double> ppm);
 
 }  // namespace si::rx::gnss

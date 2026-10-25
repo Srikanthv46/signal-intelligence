@@ -9,6 +9,7 @@
 #include "core/fft.hpp"
 #include "core/npcompat.hpp"
 #include "core/parallel.hpp"
+#include "receivers/gnss/codes.hpp"
 
 namespace si::rx::gnss {
 
@@ -37,29 +38,29 @@ const int kTaps[33][2] = {{0, 0}, {2, 6}, {3, 7}, {4, 8}, {5, 9}, {1, 9}, {2, 10
                           {4, 7}, {5, 8}, {6, 9}, {1, 3}, {4, 6}, {5, 7}, {6, 8}, {7, 9}, {8, 10}, {1, 6},
                           {2, 7}, {3, 8}, {4, 9}};
 
-cdvec replica_fft(int prn, size_t n, double fs_eff) {
-  const auto code = ca_code(prn);
+cdvec replica_fft(const std::vector<uint8_t>& code, size_t n, double fs_eff, double rate) {
+  const int64_t len = static_cast<int64_t>(code.size());
   cdvec r(n);
   for (size_t i = 0; i < n; ++i) {
-    const int64_t k = static_cast<int64_t>(std::floor(static_cast<double>(i) * (kRate / fs_eff))) % kChips;
-    r[i] = cd(1.0 - 2.0 * static_cast<double>(code[k]), 0.0);
+    const int64_t k = static_cast<int64_t>(std::floor(static_cast<double>(i) * (rate / fs_eff))) % len;
+    r[i] = cd(1.0 - 2.0 * static_cast<double>(code[static_cast<size_t>(k)]), 0.0);
   }
   cdvec F = fft::fft(r);
   for (cd& v : F) v = std::conj(v);
   return F;
 }
 
-// python _search: S[prn][doppler][code sample]
-std::vector<dmat> search(const cfvec& y, size_t step, double fs, double fs_eff, const std::vector<int>& prns,
-                         const dvec& dop, int m) {
+// python _search: S[code][doppler][code sample], k ms coherent folds of the 1 ms code period
+std::vector<dmat> search(const cfvec& y, size_t step, double fs, double fs_eff,
+                         const std::vector<std::vector<uint8_t>>& codes, const dvec& dop, int m, int k_ms, double rate) {
   const size_t n = static_cast<size_t>(py_round_int(fs * 1e-3));
-  const size_t k = kTCohMs;
+  const size_t k = static_cast<size_t>(k_ms);
   const size_t len = static_cast<size_t>(m) * k * n;
   cdvec x(len);
   for (size_t i = 0; i < len; ++i) x[i] = cd(y[i * step].real(), y[i * step].imag());
   std::vector<cdvec> R;
-  for (int p : prns) R.push_back(replica_fft(p, n, fs_eff));
-  std::vector<dmat> out(prns.size(), dmat(dop.size(), n));
+  for (const auto& c : codes) R.push_back(replica_fft(c, n, fs_eff, rate));
+  std::vector<dmat> out(codes.size(), dmat(dop.size(), n));
   parallel_for(dop.size(), [&](size_t j) {
     const double fd = dop[j];
     const double w = -2 * kPi * fd;
@@ -76,7 +77,7 @@ std::vector<dmat> search(const cfvec& y, size_t step, double fs, double fs_eff, 
     }
     cdvec prod(n);
     dvec acc(n);
-    for (size_t p = 0; p < prns.size(); ++p) {
+    for (size_t p = 0; p < codes.size(); ++p) {
       std::fill(acc.begin(), acc.end(), 0.0);
       for (int s = 0; s < m; ++s) {
         for (size_t i = 0; i < n; ++i) prod[i] = np::cmul(F[s][i], R[p][i]);
@@ -357,46 +358,42 @@ double threshold(int m, double p_cell) {
   return hi;
 }
 
-std::optional<Json> analyse(const Channelizer& ch, std::optional<double> ppm, const dvec& exclude_hz) {
-  const double eps = (ppm ? *ppm : 0.0) * 1e-6;
-  const double f_meas = kFL1 / (1 + eps);
-  const double usable = 0.45 * ch.fs();
-  if (ch.fs() < 2.1e6 || std::fabs(f_meas - ch.fc()) + 1.1e6 > usable ||
-      static_cast<double>(ch.L()) / ch.fs() < 0.016)
-    return std::nullopt;
-  const auto sl = ch.slice(f_meas, kHalfBw, kFsDec);
-  const double fs = sl.fs, fs_eff = fs * (1 + eps);
-  std::vector<int> prns;
-  for (int p = 1; p <= 32; ++p) prns.push_back(p);
-  const double span = 5e3 + (ppm ? 3.2e3 : 20e3);
+namespace {
+
+// python _acquire: gate at ~1 sample / chip, refine each hit over the whole block; nullopt when the block is short
+std::optional<std::vector<Json>> acquire_core(const cfvec& y, double fs, double eps, const std::vector<int>& prns,
+                                              const std::vector<std::vector<uint8_t>>& codes, double rate, int chips,
+                                              int t_coh, int m_gate, double span, double l_impl) {
+  const double eps_f = 1 + eps;
+  const double fs_eff = fs * eps_f;
+  const double bin_hz = 500.0 / t_coh;
   dvec dop;
-  for (int64_t i = 0;; ++i) {   // np.arange(-span, span + BIN/2, BIN)
-    const double v = -span + static_cast<double>(i) * kBinHz;
-    if (!(v < span + kBinHz / 2)) break;
+  for (int64_t i = 0;; ++i) {   // np.arange(-span, span + bin / 2, bin)
+    const double v = -span + static_cast<double>(i) * bin_hz;
+    if (!(v < span + bin_hz / 2)) break;
     dop.push_back(v);
   }
-  // gate at 1 sample / chip (every second sample)
   const double fg = fs / 2;
-  if ((sl.y.size() + 1) / 2 < static_cast<size_t>(kMGate * kTCohMs * py_round_int(fg * 1e-3))) return std::nullopt;
-  const auto G = search(sl.y, 2, fg, fs_eff / 2, prns, dop, kMGate);
+  if ((y.size() + 1) / 2 < static_cast<size_t>(m_gate * t_coh * py_round_int(fg * 1e-3))) return std::nullopt;
+  const auto G = search(y, 2, fg, fs_eff / 2, codes, dop, m_gate, t_coh, rate);
   const size_t n_g = G[0].cols;
-  const double gamma = threshold(kMGate, kPfaPrn / static_cast<double>(n_g * dop.size()));
+  const double gamma = threshold(m_gate, kPfaPrn / static_cast<double>(n_g * dop.size()));
   struct Hit {
-    int prn;
+    size_t q;
     double fd;
   };
   std::vector<Hit> hits;
-  for (size_t q = 0; q < prns.size(); ++q) {
-    const Peak pk = peak(G[q], fg / kRate, 2);
-    if (pk.pk / pk.noise >= gamma) hits.push_back({prns[q], dop[pk.j]});
+  for (size_t q = 0; q < codes.size(); ++q) {
+    const Peak pk = peak(G[q], fg / rate, 2);
+    if (pk.pk / pk.noise >= gamma) hits.push_back({q, dop[pk.j]});
   }
-  const int m_full = std::max<int>(1, static_cast<int>(sl.y.size() / (kTCohMs * static_cast<size_t>(py_round_int(fs * 1e-3)))));
+  const int m_full = std::max<int>(1, static_cast<int>(y.size() / (static_cast<size_t>(t_coh) * static_cast<size_t>(py_round_int(fs * 1e-3)))));
   std::vector<Json> sats;
   for (const Hit& h : hits) {
     dvec fine(7);
-    for (int i = 0; i < 7; ++i) fine[i] = h.fd + static_cast<double>(i - 3) * (kBinHz / 2);
-    const dmat g = search(sl.y, 1, fs, fs_eff, {h.prn}, fine, m_full)[0];
-    const Peak pk = peak(g, fs / kRate, 4);
+    for (int i = 0; i < 7; ++i) fine[i] = h.fd + static_cast<double>(i - 3) * (bin_hz / 2);
+    const dmat g = search(y, 1, fs, fs_eff, {codes[h.q]}, fine, m_full, t_coh, rate)[0];
+    const Peak pk = peak(g, fs / rate, 4);
     const double gam = threshold(m_full, kPfaPrn / static_cast<double>(g.cols * fine.size()));
     const double s = pk.pk / pk.noise;
     if (s < gam) continue;
@@ -407,14 +404,14 @@ std::optional<Json> analyse(const Channelizer& ch, std::optional<double> ppm, co
     const double dlt = den < 0 ? 0.5 * (a0 - a2) / den : 0.0;
     const double a_pk = a1 - 0.25 * (a0 - a2) * dlt;
     const double s_corr = (a_pk * a_pk) / pk.noise;
-    const double cn0 = 10 * std::log10(std::max(s_corr - 1, 1e-9) / (kTCohMs * 1e-3)) + kLImplDb;
-    double cp = std::fmod(-(static_cast<double>(pk.i) + dlt) * kRate / fs_eff, static_cast<double>(kChips));
-    if (cp < 0) cp += kChips;
+    const double cn0 = 10 * std::log10(std::max(s_corr - 1, 1e-9) / (t_coh * 1e-3)) + l_impl;
+    double cp = std::fmod(-(static_cast<double>(pk.i) + dlt) * rate / fs_eff, static_cast<double>(chips));
+    if (cp < 0) cp += chips;
     const bool multipeak = pk.second >= gam * pk.noise && 10 * std::log10(pk.second / pk.pk) >= -kSecondDb;
     Json o = Json::object();
-    o["prn"] = h.prn;
+    o["prn"] = prns[h.q];
     o["cn0_dbhz"] = py_round(cn0, 1);
-    o["doppler_hz"] = py_round_int(fine[pk.j] * (1 + eps));
+    o["doppler_hz"] = py_round_int(fine[pk.j] * eps_f);
     o["code_phase_chips"] = py_round(cp, 2);
     o["peak_over_noise"] = py_round(s, 1);
     o["threshold"] = py_round(gam, 2);
@@ -422,10 +419,12 @@ std::optional<Json> analyse(const Channelizer& ch, std::optional<double> ppm, co
     o["multipeak"] = multipeak;
     sats.push_back(o);
   }
-  std::stable_sort(sats.begin(), sats.end(), [](const Json& a, const Json& b) {
-    return a["cn0_dbhz"].get<double>() > b["cn0_dbhz"].get<double>();
-  });
-  std::vector<Json> kept;   // python _xcorr_guard
+  return sats;
+}
+
+// python _xcorr_guard (sats strongest first)
+std::vector<Json> xcorr_guard(const std::vector<Json>& sats) {
+  std::vector<Json> kept;
   for (const Json& s : sats) {
     bool ghost = false;
     for (const Json& b : kept) {
@@ -437,6 +436,35 @@ std::optional<Json> analyse(const Channelizer& ch, std::optional<double> ppm, co
     }
     if (!ghost) kept.push_back(s);
   }
+  return kept;
+}
+
+}  // namespace
+
+std::optional<Json> analyse(const Channelizer& ch, std::optional<double> ppm, const dvec& exclude_hz) {
+  const double eps = (ppm ? *ppm : 0.0) * 1e-6;
+  const double f_meas = kFL1 / (1 + eps);
+  const double usable = 0.45 * ch.fs();
+  if (ch.fs() < 2.1e6 || std::fabs(f_meas - ch.fc()) + 1.1e6 > usable ||
+      static_cast<double>(ch.L()) / ch.fs() < 0.016)
+    return std::nullopt;
+  const auto sl = ch.slice(f_meas, kHalfBw, kFsDec);
+  const double fs = sl.fs;
+  std::vector<int> prns;
+  std::vector<std::vector<uint8_t>> codes;
+  for (int p = 1; p <= 32; ++p) {
+    prns.push_back(p);
+    codes.push_back(ca_code(p));
+  }
+  const double span = 5e3 + (ppm ? 3.2e3 : 20e3);
+  const auto found = acquire_core(sl.y, fs, eps, prns, codes, kRate, kChips, kTCohMs, kMGate, span, kLImplDb);
+  if (!found) return std::nullopt;
+  std::vector<Json> sats = *found;
+  std::stable_sort(sats.begin(), sats.end(), [](const Json& a, const Json& b) {
+    return a["cn0_dbhz"].get<double>() > b["cn0_dbhz"].get<double>();
+  });
+  const std::vector<Json> kept = xcorr_guard(sats);
+  const int m_full = std::max<int>(1, static_cast<int>(sl.y.size() / (kTCohMs * static_cast<size_t>(py_round_int(fs * 1e-3)))));
   Json offset = nullptr;
   if (!ppm && !kept.empty()) {
     dvec d;
@@ -460,6 +488,104 @@ std::optional<Json> analyse(const Channelizer& ch, std::optional<double> ppm, co
   r["search"] = sr;
   r["interference"] = itf;
   r["indicators"] = indicators(kept, itf);
+  return r;
+}
+
+namespace {
+
+struct System {
+  const char* name;
+  int chips;
+  double rate, fs_dec, half;
+  int t_coh, m_gate;
+  double l_impl;
+};
+
+const System& system_of(const std::string& sys) {
+  static const System beidou{"BeiDou B1I", kB1IChips, kB1IRate, 4.096e6, 2.048e6, 1, 16, 2.5};
+  static const System glonass{"GLONASS L1OF", kGloChips, kGloRate, 1.024e6, 0.512e6, 4, 4, 1.5};
+  static const System navic{"NavIC L5 SPS", kChips, kRate, kFsDec, kHalfBw, 4, 4, kLImplDb};
+  return sys == "beidou" ? beidou : sys == "glonass" ? glonass : navic;
+}
+
+struct Band {
+  bool glonass;
+  int k;
+  double f0;
+  std::vector<int> prns;
+  std::vector<std::vector<uint8_t>> codes;
+};
+
+std::vector<Band> bands_of(const std::string& sys) {
+  std::vector<Band> out;
+  if (sys == "beidou") {
+    Band b{false, 0, kFB1I, {}, {}};
+    for (const auto& [p, t] : b1i_taps()) {
+      b.prns.push_back(p);
+      b.codes.push_back(b1i_code(p));
+    }
+    out.push_back(b);
+  } else if (sys == "navic") {
+    Band b{false, 0, kFNavicL5, {}, {}};
+    for (const auto& [p, st] : navic_l5_g2()) {
+      b.prns.push_back(p);
+      b.codes.push_back(navic_l5_code(p));
+    }
+    out.push_back(b);
+  } else {
+    const auto g = glonass_code();
+    for (int k = -7; k < 7; ++k) out.push_back({true, k, kFGloL1 + k * kGloStep, {k}, {g}});
+  }
+  return out;
+}
+
+}  // namespace
+
+std::optional<Json> acquire_system(const Channelizer& ch, const std::string& system, std::optional<double> ppm) {
+  const System& sp = system_of(system);
+  const double eps = (ppm ? *ppm : 0.0) * 1e-6;
+  const double usable = 0.45 * ch.fs();
+  const double span = 5e3 + (ppm ? 3.2e3 : 20e3);
+  if (ch.fs() < 2.05 * sp.half || static_cast<double>(ch.L()) / ch.fs() < 0.016) return std::nullopt;
+  std::vector<Json> sats;
+  int64_t searched = 0;
+  for (const Band& b : bands_of(system)) {
+    const double f_meas = b.f0 / (1 + eps);
+    if (std::fabs(f_meas - ch.fc()) + 1.05 * sp.half > usable) continue;
+    const auto sl = ch.slice(f_meas, sp.half, sp.fs_dec);
+    const auto found =
+        acquire_core(sl.y, sl.fs, eps, b.prns, b.codes, sp.rate, sp.chips, sp.t_coh, sp.m_gate, span, sp.l_impl);
+    if (!found) continue;
+    ++searched;
+    for (Json d : *found) {
+      if (b.glonass) {
+        const Json prn = d["prn"];
+        d.erase("prn");
+        d["channel_k"] = prn;
+        d["carrier_mhz"] = py_round(b.f0 / 1e6, 4);
+      } else if (system == "beidou") {
+        d["geo"] = b1i_geo().count(d["prn"].get<int>()) > 0;
+      }
+      sats.push_back(d);
+    }
+  }
+  if (!searched) return std::nullopt;
+  std::stable_sort(sats.begin(), sats.end(), [](const Json& a, const Json& b) {
+    return a["cn0_dbhz"].get<double>() > b["cn0_dbhz"].get<double>();
+  });
+  if (system != "glonass") sats = xcorr_guard(sats);   // FDMA: one code, no cross-correlation between channels
+  Json r = Json::object();
+  r["system"] = sp.name;
+  r["satellites"] = Json(sats);
+  r["n_satellites"] = static_cast<int64_t>(sats.size());
+  Json sr = Json::object();
+  sr["bands"] = searched;
+  sr["doppler_span_hz"] = span;
+  sr["doppler_bin_hz"] = 500.0 / sp.t_coh;
+  sr["coherent_ms"] = sp.t_coh;
+  sr["gate_segments"] = sp.m_gate;
+  sr["receiver_ppm_applied"] = ppm ? Json(*ppm) : Json(nullptr);
+  r["search"] = sr;
   return r;
 }
 

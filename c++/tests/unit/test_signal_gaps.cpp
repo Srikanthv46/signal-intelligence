@@ -19,6 +19,7 @@
 #include "receivers/broadcast_fm/detector.hpp"
 #include "receivers/broadcast_fm/rds.hpp"
 #include "receivers/gnss/acquire.hpp"
+#include "receivers/gnss/codes.hpp"
 #include "receivers/ism_devices/detector.hpp"
 #include "receivers/jammer/barrage.hpp"
 #include "receivers/ism_devices/ook.hpp"
@@ -452,4 +453,28 @@ TEST_CASE("S7 Bluetooth BR/EDR: sync words, access-code search, decode == python
 
 TEST_CASE("S7 Bluetooth BR/EDR: rc_link on a capture == python") {
   check_scene(ref("bredr")["scene"], "bredr_scene.cf32", {"rc_link"});
+}
+
+TEST_CASE("S3 BeiDou / GLONASS / NavIC: codes and acquire_system == python") {
+  const Json r = ref("gnss_other");
+  auto bits = [](const std::vector<uint8_t>& c) {
+    std::string s;
+    for (uint8_t v : c) s += static_cast<char>('0' + v);
+    return s;
+  };
+  for (auto it = r["codes"]["navic"].begin(); it != r["codes"]["navic"].end(); ++it)
+    CHECK(bits(rx::gnss::navic_l5_code(std::stoi(it.key()))) == it.value().get<std::string>());
+  for (auto it = r["codes"]["beidou"].begin(); it != r["codes"]["beidou"].end(); ++it)
+    CHECK(bits(rx::gnss::b1i_code(std::stoi(it.key()))) == it.value().get<std::string>());
+  CHECK(bits(rx::gnss::glonass_code()) == r["codes"]["glonass"].get<std::string>());
+  for (auto it = r["cases"].begin(); it != r["cases"].end(); ++it) {
+    CAPTURE(it.key());
+    const Channelizer ch(load<cf>("gnss_" + it.key() + ".cf32"), r["fs"].get<double>(), it.value()["fc"].get<double>());
+    CHECK(rx::gnss::acquire_system(ch, it.key(), 0.0)->dump() == it.value()["ppm0"].dump());
+    CHECK(rx::gnss::acquire_system(ch, it.key(), std::nullopt)->dump() == it.value()["ppm_none"].dump());
+  }
+}
+
+TEST_CASE("S3 BeiDou / GLONASS / NavIC: gnss plugin on a BeiDou sky == python") {
+  check_scene(ref("gnss_other")["scene"], "gnss_beidou.cf32", {"gnss"});
 }

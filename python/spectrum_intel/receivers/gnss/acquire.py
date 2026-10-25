@@ -2,6 +2,7 @@
 research/signal_gaps/02_gnss.md sections 7-9).
 
     analyse(ch, ppm=None, exclude_hz=()) -> dict | None     None when L1 is not in the block
+    acquire_system(ch, "beidou" | "glonass" | "navic", ppm=None) -> dict | None     the same core on the other systems
 
 1. Gate: 1575.42 MHz +-1.1 MHz inside the usable band, fs >= 2.1 MSps, >= 16 ms of signal.
 2. Decimate: the block FFT cropped to +-1.024 MHz around L1 / (1 + ppm) -> 2.048 MSps; the gate runs on every second
@@ -29,6 +30,7 @@ import numpy as np
 
 from spectrum_intel.core.dsp import Channelizer
 
+from . import codes as C
 from .codes import CHIPS, F_L1, G2_TAPS, RATE, ca_code
 
 FS_DEC = 2.048e6
@@ -68,20 +70,21 @@ def threshold(m: int, p_cell: float) -> float:
     return hi
 
 
-def _replica_fft(prn: int, n: int, fs_eff: float) -> np.ndarray:
-    c = 1.0 - 2.0 * ca_code(prn).astype(np.float64)
-    idx = (np.floor(np.arange(n) * (RATE / fs_eff)).astype(np.int64)) % CHIPS
+def _replica_fft(code: np.ndarray, n: int, fs_eff: float, rate: float = RATE) -> np.ndarray:
+    c = 1.0 - 2.0 * code.astype(np.float64)
+    idx = (np.floor(np.arange(n) * (rate / fs_eff)).astype(np.int64)) % len(code)
     return np.conj(np.fft.fft(c[idx].astype(np.complex128)))
 
 
-def _search(y: np.ndarray, fs: float, fs_eff: float, prns: list[int], dopplers: np.ndarray, m: int) -> np.ndarray:
-    """Non-coherent grid S[prn, doppler, code sample] (mean over m of |R|^2), 4 ms coherent folds."""
+def _search(y: np.ndarray, fs: float, fs_eff: float, codes: list[np.ndarray], dopplers: np.ndarray, m: int,
+            k: int = T_COH_MS, rate: float = RATE) -> np.ndarray:
+    """Non-coherent grid S[code, doppler, code sample] (mean over m of |R|^2), k ms coherent folds of the 1 ms code
+    period."""
     n = int(round(fs * 1e-3))
-    k = T_COH_MS
     x = y[:m * k * n].astype(np.complex128)
     t = np.arange(len(x)) / fs
-    R = np.stack([_replica_fft(p, n, fs_eff) for p in prns])            # (P, n)
-    out = np.empty((len(prns), len(dopplers), n))
+    R = np.stack([_replica_fft(c, n, fs_eff, rate) for c in codes])     # (P, n)
+    out = np.empty((len(codes), len(dopplers), n))
     for j, fd in enumerate(dopplers):
         seg = (x * np.exp(-2j * np.pi * fd * t)).reshape(m, k, n).sum(1)    # (m, n): 4 ms coherent
         F = np.fft.fft(seg, axis=1)
@@ -224,30 +227,52 @@ def analyse(ch: Channelizer, ppm: float | None = None, exclude_hz=()) -> dict | 
     if ch.fs < 2.1e6 or abs(f_meas - ch.fc) + 1.1e6 > usable or ch.L / ch.fs < 0.016:
         return None
     y, fs = ch.slice(f_meas, HALF_BW, FS_DEC)
-    fs_eff = fs * (1 + eps)
     prns = sorted(G2_TAPS)
     span = 5e3 + (3.2e3 if ppm is not None else 20e3)
-    dop = np.arange(-span, span + BIN_HZ / 2, BIN_HZ)
-    # gate at 1 sample / chip
-    yg, fg = y[::2], fs / 2
-    if len(yg) < M_GATE * T_COH_MS * int(round(fg * 1e-3)):
+    sats = _acquire(y, fs, eps, prns, [ca_code(p) for p in prns], RATE, CHIPS, T_COH_MS, M_GATE, span, L_IMPL_DB)
+    if sats is None:
         return None
-    G = _search(yg, fg, fs_eff / 2, prns, dop, M_GATE)
+    sats.sort(key=lambda d: -d["cn0_dbhz"])
+    sats = _xcorr_guard(sats)
+    offset = None
+    if ppm is None and sats:                          # the receiver's offset: satellites spread +-5 kHz around it
+        offset = int(np.median([s["doppler_hz"] for s in sats]))
+    itf = interference(ch, f_meas, exclude_hz)
+    return {"system": "GPS L1 C/A", "satellites": sats, "n_satellites": len(sats),
+            "receiver_offset_hz_estimate": offset,
+            "search": {"prns": len(prns), "doppler_span_hz": span, "doppler_bin_hz": BIN_HZ, "coherent_ms": T_COH_MS,
+                       "gate_segments": M_GATE, "refine_segments": max(1, len(y) // (T_COH_MS * int(round(fs * 1e-3)))),
+                       "receiver_ppm_applied": ppm},
+            "interference": itf, "indicators": indicators(sats, itf)}
+
+
+def _acquire(y: np.ndarray, fs: float, eps: float, prns: list[int], codes: list[np.ndarray], rate: float, chips: int,
+             t_coh: int, m_gate: int, span: float, l_impl: float) -> list[dict] | None:
+    """Gate at ~1 sample / chip (every second sample of the 2-samples-per-chip slice y), then refine each hit over the
+    whole block: code phase, Doppler, C/N0 (straddle-corrected, plus the implementation loss l_impl). Doppler bins of
+    1 / (2 t_coh). None when the block is shorter than the gate."""
+    eps_f = 1 + eps
+    fs_eff = fs * eps_f
+    bin_hz = 500.0 / t_coh
+    dop = np.arange(-span, span + bin_hz / 2, bin_hz)
+    yg, fg = y[::2], fs / 2
+    if len(yg) < m_gate * t_coh * int(round(fg * 1e-3)):
+        return None
+    G = _search(yg, fg, fs_eff / 2, codes, dop, m_gate, t_coh, rate)
     n_g = G.shape[2]
-    gamma = threshold(M_GATE, PFA_PRN / (n_g * len(dop)))
+    gamma = threshold(m_gate, PFA_PRN / (n_g * len(dop)))
     hits = []
-    for p, g in zip(prns, G):
-        j, i, pk, noise, second = _peak(g, fg / RATE, 2)
+    for p, c, g in zip(prns, codes, G):
+        j, i, pk, noise, second = _peak(g, fg / rate, 2)
         s = pk / noise
         if s >= gamma:
-            hits.append((p, float(dop[j]), i * 2, s))
-    # refine at 2 samples / chip over the whole block
-    m_full = max(1, len(y) // (T_COH_MS * int(round(fs * 1e-3))))
+            hits.append((p, c, float(dop[j]), i * 2, s))
+    m_full = max(1, len(y) // (t_coh * int(round(fs * 1e-3))))
     sats = []
-    for p, fd, i0, _s in hits:
-        fine = fd + np.arange(-3, 4) * (BIN_HZ / 2)
-        g = _search(y, fs, fs_eff, [p], fine, m_full)[0]
-        j, i, pk, noise, second = _peak(g, fs / RATE, 4)            # +-250 Hz: the 4 ms main lobe
+    for p, c, fd, i0, _s in hits:
+        fine = fd + np.arange(-3, 4) * (bin_hz / 2)
+        g = _search(y, fs, fs_eff, [c], fine, m_full, t_coh, rate)[0]
+        j, i, pk, noise, second = _peak(g, fs / rate, 4)            # +-2 fine bins: the coherent main lobe
         gam = threshold(m_full, PFA_PRN / (g.shape[1] * len(fine)))
         s = pk / noise
         if s < gam:
@@ -258,23 +283,74 @@ def analyse(ch: Channelizer, ppm: float | None = None, exclude_hz=()) -> dict | 
         dlt = 0.5 * (a0 - a2) / den if den < 0 else 0.0
         a_pk = a1 - 0.25 * (a0 - a2) * dlt
         s_corr = (a_pk ** 2) / noise
-        cn0 = 10 * math.log10(max(s_corr - 1, 1e-9) / (T_COH_MS * 1e-3)) + L_IMPL_DB
-        sats.append({"prn": p, "cn0_dbhz": round(cn0, 1), "doppler_hz": round(float(fine[j]) * (1 + eps)),
-                     "code_phase_chips": round((-(i + dlt) * RATE / fs_eff) % CHIPS, 2),
+        cn0 = 10 * math.log10(max(s_corr - 1, 1e-9) / (t_coh * 1e-3)) + l_impl
+        sats.append({"prn": p, "cn0_dbhz": round(cn0, 1), "doppler_hz": round(float(fine[j]) * eps_f),
+                     "code_phase_chips": round((-(i + dlt) * rate / fs_eff) % chips, 2),
                      "peak_over_noise": round(s, 1), "threshold": round(gam, 2),
                      "second_peak_db": round(10 * math.log10(max(second, 1e-30) / pk), 1),
                      "multipeak": bool(second >= gam * noise and 10 * math.log10(second / pk) >= -SECOND_DB)})
+    return sats
+
+
+# Other systems (research): (name, carrier(s), chips, chip rate, slice half-width, coherent ms, gate segments,
+# implementation loss). BeiDou MEO / IGSO carry a 1 kbit/s NH code, so their coherent time is one code period.
+SYSTEMS = {
+    "beidou": {"name": "BeiDou B1I", "chips": C.B1I_CHIPS, "rate": C.B1I_RATE, "fs_dec": 4.096e6, "half": 2.048e6,
+               "t_coh": 1, "m_gate": 16, "l_impl": 2.5},
+    "glonass": {"name": "GLONASS L1OF", "chips": C.GLO_CHIPS, "rate": C.GLO_RATE, "fs_dec": 1.024e6, "half": 0.512e6,
+                "t_coh": 4, "m_gate": 4, "l_impl": 1.5},
+    "navic": {"name": "NavIC L5 SPS", "chips": CHIPS, "rate": RATE, "fs_dec": FS_DEC, "half": HALF_BW,
+              "t_coh": 4, "m_gate": 4, "l_impl": L_IMPL_DB},
+}
+
+
+def _bands(system: str) -> list[tuple[int | None, float, list[int], list[np.ndarray]]]:
+    """(GLONASS channel or None, carrier Hz, PRNs, codes) to search."""
+    if system == "beidou":
+        prns = sorted(C.B1I_TAPS)
+        return [(None, C.F_B1I, prns, [C.b1i_code(p) for p in prns])]
+    if system == "navic":
+        prns = sorted(C.NAVIC_L5_G2)
+        return [(None, C.F_NAVIC_L5, prns, [C.navic_l5_code(p) for p in prns])]
+    g = C.glonass_code()
+    return [(k, C.F_GLO_L1 + k * C.GLO_STEP, [k], [g]) for k in C.GLO_CHANNELS]
+
+
+def acquire_system(ch: Channelizer, system: str, ppm: float | None = None) -> dict | None:
+    """BeiDou B1I, GLONASS L1OF (each FDMA channel k) or NavIC L5 SPS from one block, on the GPS core (_acquire).
+    None when none of the system's carriers is in the block (or the block is shorter than 16 ms)."""
+    sp = SYSTEMS[system]
+    eps = (ppm or 0.0) * 1e-6
+    usable = 0.45 * ch.fs
+    span = 5e3 + (3.2e3 if ppm is not None else 20e3)
+    if ch.fs < 2.05 * sp["half"] or ch.L / ch.fs < 0.016:
+        return None
+    sats, searched = [], 0
+    for k, f0, prns, codes in _bands(system):
+        f_meas = f0 / (1 + eps)
+        if abs(f_meas - ch.fc) + 1.05 * sp["half"] > usable:
+            continue
+        y, fs = ch.slice(f_meas, sp["half"], sp["fs_dec"])
+        found = _acquire(y, fs, eps, prns, codes, sp["rate"], sp["chips"], sp["t_coh"], sp["m_gate"], span,
+                         sp["l_impl"])
+        if found is None:
+            continue
+        searched += 1
+        for d in found:
+            if k is not None:
+                d["channel_k"] = d.pop("prn")
+                d["carrier_mhz"] = round(f0 / 1e6, 4)
+            elif system == "beidou":
+                d["geo"] = d["prn"] in C.B1I_GEO
+            sats.append(d)
+    if not searched:
+        return None
     sats.sort(key=lambda d: -d["cn0_dbhz"])
-    sats = _xcorr_guard(sats)
-    offset = None
-    if ppm is None and sats:                          # the receiver's offset: satellites spread +-5 kHz around it
-        offset = int(np.median([s["doppler_hz"] for s in sats]))
-    itf = interference(ch, f_meas, exclude_hz)
-    return {"system": "GPS L1 C/A", "satellites": sats, "n_satellites": len(sats),
-            "receiver_offset_hz_estimate": offset,
-            "search": {"prns": len(prns), "doppler_span_hz": span, "doppler_bin_hz": BIN_HZ, "coherent_ms": T_COH_MS,
-                       "gate_segments": M_GATE, "refine_segments": m_full, "receiver_ppm_applied": ppm},
-            "interference": itf, "indicators": indicators(sats, itf)}
+    if system != "glonass":                           # FDMA: one code, no cross-correlation between channels
+        sats = _xcorr_guard(sats)
+    return {"system": sp["name"], "satellites": sats, "n_satellites": len(sats),
+            "search": {"bands": searched, "doppler_span_hz": span, "doppler_bin_hz": 500.0 / sp["t_coh"],
+                       "coherent_ms": sp["t_coh"], "gate_segments": sp["m_gate"], "receiver_ppm_applied": ppm}}
 
 
 def _xcorr_guard(sats: list[dict]) -> list[dict]:

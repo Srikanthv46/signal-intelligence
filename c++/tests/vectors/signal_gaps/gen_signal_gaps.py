@@ -32,6 +32,8 @@ receivers. One section per item; each writes <item>.json (+ binary inputs) next 
            without receivers (pulse features + pulsed-radar evidence)
   bredr    S7 Bluetooth BR/EDR: sync words of 6 LAPs, find on 7 bit lists (0-4 errors, random), try_decode on a
            decimated segment, and a 61.44 MSps capture (GIAC inquiry packet) through rc_link
+  gnss_other  S3 BeiDou B1I / GLONASS L1OF / NavIC L5: codes, acquire_system on three 5.12 MSps skies (receiver ppm
+           known and unknown), and the BeiDou sky through the gnss plugin
   am       S13 AM voice: air_channel cases, voice_fm detect on a 2 MSps capture (121.5 MHz AM, 121.9 MHz AM tone,
            an FM carrier), and the capture through the voice_fm plugin (labels, fields, AM audio length)
 
@@ -555,8 +557,37 @@ def bredr():
                    "scene": {"fs": fs, "fc": fc, "signals": signals_of(y, fs, fc, ["rc_link"])}})
 
 
+# ------------------------------------------------------------------ S3 BeiDou B1I / GLONASS L1OF / NavIC L5
+def gnss_other():
+    from spectrum_intel.core.dsp import Channelizer
+    from spectrum_intel.receivers.gnss import codes as C
+    from spectrum_intel.receivers.gnss import synth as S
+    from spectrum_intel.receivers.gnss.acquire import acquire_system
+
+    def hexs(c):
+        return "".join(map(str, c.tolist()))
+    codes = {"navic": {p: hexs(C.navic_l5_code(p)) for p in (1, 7, 14)},
+             "beidou": {p: hexs(C.b1i_code(p)) for p in (1, 6, 38, 63)}, "glonass": hexs(C.glonass_code())}
+    fs = 5.12e6
+    cases = {}
+    for system, fc, sats in (
+            ("beidou", 1561.098e6, [dict(prn=6, cn0=46, doppler=1500, code_phase=700.3),
+                                    dict(prn=1, cn0=44, doppler=-300, code_phase=100)]),
+            ("glonass", 1601.0e6, [dict(prn=-3, cn0=45, doppler=1200, code_phase=211.0),
+                                   dict(prn=-2, cn0=43, doppler=-2000, code_phase=50)]),
+            ("navic", 1176.45e6, [dict(prn=2, cn0=44, doppler=120, code_phase=333),
+                                  dict(prn=5, cn0=42, doppler=-80, code_phase=900)])):
+        x = S.sky(fs, 0.034, fc, sats, system=system, seed=3)
+        x.tofile(HERE / f"gnss_{system}.cf32")
+        ch = Channelizer(x, fs, fc)
+        cases[system] = {"fc": fc, "ppm0": acquire_system(ch, system, 0.0), "ppm_none": acquire_system(ch, system, None)}
+    x = np.fromfile(HERE / "gnss_beidou.cf32", np.complex64)
+    dump("gnss_other", {"codes": codes, "fs": fs, "cases": cases,
+                        "scene": {"fs": fs, "fc": 1561.098e6, "signals": signals_of(x, fs, 1561.098e6, ["gnss"])}})
+
+
 ITEMS = {"modeac": modeac, "am": am, "navaids": navaids, "gnss": gnss, "ble_trackers": ble_trackers,
-         "broadcast_fm": broadcast_fm, "ais": ais, "aprs": aprs, "radalt": radalt, "ism_devices": ism_devices, "barrage": barrage, "deinterleave": deinterleave, "bredr": bredr}
+         "broadcast_fm": broadcast_fm, "ais": ais, "aprs": aprs, "radalt": radalt, "ism_devices": ism_devices, "barrage": barrage, "deinterleave": deinterleave, "bredr": bredr, "gnss_other": gnss_other}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or list(ITEMS):

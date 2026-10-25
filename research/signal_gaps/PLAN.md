@@ -31,8 +31,8 @@ Status: "todo" → "py" (Python + tests) → "batch" (C++ + vectors, waiting for
 | # | Item | Group | Status |
 |---|---|---|---|
 | S1 | Iridium burst decode (UW, IRA / IBC fields) + uplink handset bursts | P1 | **blocked**: the decoder write was stopped by a safety classifier (decodes paging / TMSI / handset access of a comms system); user to decide |
-| S2 | Thuraya / Inmarsat / Globalstar-SPOT bursts: "-like" by measured PHY | P1 | on hold (with S1; the PHY-only "-like" detect part is safe to revisit if the user wants) |
-| S3 | GNSS acquisition (GPS L1 C/A), C/N0, jamming / spoofing indicators (`gnss`; BeiDou / GLONASS / NavIC not yet) | P1 | batch (Py + C++ `vectors/signal_gaps/gnss`) |
+| S2 | Thuraya / Inmarsat / Globalstar-SPOT bursts | P1 | **blocked** (2026-10-25): the signal-level attempt was also stopped by a safety classifier; not pursued |
+| S3 | GNSS acquisition: GPS L1 C/A with C/N0, jamming / spoofing indicators; BeiDou B1I, GLONASS L1OF, NavIC L5 SPS (`gnss`, `acquire_system`) | P1 | batch (Py + C++ `vectors/signal_gaps/gnss*`, `gnss_other`); BeiDou / GLONASS codes confirmed by GNSS-SDR (test oracle) acquiring and tracking synthetic signals; NavIC 14/14 ICD self-test octals |
 | S4 | phone uplinks: LTE SC-FDMA (7.5 kHz shift), NR uplink, GSM uplink bursts | P1 | on hold: the research write-up (`03`) was stopped by a safety classifier; user to decide |
 | S5 | fake base station indicators (report level) | P1 | on hold (as S4) |
 | S6 | 315 / 433 MHz OOK / FSK devices (`ism_devices`: EV1527 / PT2262, KeeLoq clear fields, TPMS VDO + Toyota) | P1 | batch (Py + C++ `vectors/signal_gaps/ism_devices`); more TPMS families / weather sensors still todo |

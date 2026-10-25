@@ -95,3 +95,53 @@ def test_swept_ppd_jammer():
     x = S.ppd(fs, 0.017, 2e6, 20e6, 9e-6, amp=3.0)
     r = analyse(Channelizer(x, fs, 1575.42e6 - 2e6 + 2e6), None)
     assert r["indicators"]["jamming"]["swept"] and r["indicators"]["jamming"]["verdict"]
+
+
+# ------------------------------------------------------------------ BeiDou B1I, GLONASS L1OF, NavIC L5 (research)
+def test_other_codes():
+    from spectrum_intel.receivers.gnss import codes as C
+    assert all(int("".join(map(str, C.navic_l5_code(p)[:10])), 2) == C.NAVIC_L5_FIRST10[p] for p in C.NAVIC_L5_G2)
+    g = C.glonass_code()
+    assert "".join(map(str, g[:24])) == "111111100000111101111100" and int(g.sum()) == 256
+    # the ICD generator's first chips; GNSS-SDR (test oracle) acquires and tracks synthetic PRN 1 / 6 built from them
+    first = {1: "011001011011011011001101", 2: "100100100110001000111000", 6: "011010100100010000001001",
+             38: "110111111011011010101100", 63: "111100011110110100100001"}
+    for p, f in first.items():
+        assert "".join(map(str, C.b1i_code(p)[:24])) == f
+    assert all(int(C.b1i_code(p).sum()) in (1023, 1024) for p in C.B1I_TAPS)
+
+
+@pytest.mark.parametrize("system,fc,sats", [
+    ("beidou", 1561.098e6, [dict(prn=6, cn0=46, doppler=1500, code_phase=700.3), dict(prn=1, cn0=44, doppler=-300,
+                                                                                     code_phase=100)]),
+    ("glonass", 1602e6, [dict(prn=-3, cn0=45, doppler=1200, code_phase=211.0), dict(prn=-2, cn0=43, doppler=-2000,
+                                                                                    code_phase=50)]),
+    ("navic", 1176.45e6, [dict(prn=2, cn0=44, doppler=120, code_phase=333), dict(prn=5, cn0=42, doppler=-80,
+                                                                                code_phase=900)]),
+])
+def test_other_systems(system, fc, sats):
+    from spectrum_intel.receivers.gnss.acquire import acquire_system
+    fs = 10.24e6
+    r = acquire_system(Channelizer(S.sky(fs, 0.034, fc, sats, system=system, seed=3), fs, fc), system, 0.0)
+    key = "channel_k" if system == "glonass" else "prn"
+    got = {d[key]: d for d in r["satellites"]}
+    assert set(got) == {s["prn"] for s in sats}
+    for s in sats:
+        d = got[s["prn"]]
+        assert abs(d["cn0_dbhz"] - s["cn0"]) < 2.0 and abs(d["doppler_hz"] - s["doppler"]) <= 250
+        chips = {"beidou": 2046, "glonass": 511, "navic": 1023}[system]
+        assert abs((d["code_phase_chips"] - s["code_phase"] + chips / 2) % chips - chips / 2) < 0.3
+
+
+def test_other_systems_noise_and_pipeline():
+    from spectrum_intel.analyze import analyze_iq
+    from spectrum_intel.decode.registry import plugins
+    from spectrum_intel.receivers.gnss.acquire import acquire_system
+    fs, fc = 10.24e6, 1561.098e6
+    noise = S.sky(fs, 0.034, fc, [], seed=9)
+    assert acquire_system(Channelizer(noise, fs, fc), "beidou", 0.0)["satellites"] == []
+    x = S.sky(fs, 0.034, fc, [dict(prn=7, cn0=46, doppler=900, code_phase=10), dict(prn=60, cn0=45, doppler=-50,
+                                                                                     code_phase=1200)],
+              system="beidou", seed=4)
+    a = analyze_iq(x, fs, fc, plugins=plugins(enable=["gnss"]))
+    assert [s.label for s in a.signals if s.features.get("decoder") == "gnss"] == ["GNSS: BeiDou B1I (2 satellites)"]

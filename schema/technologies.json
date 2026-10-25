@@ -459,6 +459,24 @@
    "label": "^ISM short-range"
   },
   {
+   "technology": "gnss_beidou_b1i",
+   "family": "satellite",
+   "decoder": null,
+   "label": "^GNSS: BeiDou"
+  },
+  {
+   "technology": "gnss_glonass_l1of",
+   "family": "satellite",
+   "decoder": null,
+   "label": "^GNSS: GLONASS"
+  },
+  {
+   "technology": "gnss_navic_l5",
+   "family": "satellite",
+   "decoder": null,
+   "label": "^GNSS: NavIC"
+  },
+  {
    "technology": "gnss_gps_l1",
    "family": "satellite",
    "decoder": null,

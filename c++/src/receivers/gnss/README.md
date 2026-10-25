@@ -23,3 +23,8 @@ std::optional<Json> sw = swept_ppd(channelizer, f_l1);
 ## Implementation notes
 - Same dtypes as numpy; one FFT per fold shared by all PRNs; the reference vectors are in
   `tests/vectors/signal_gaps/gnss*` (`test_signal_gaps.cpp`).
+
+## BeiDou B1I, GLONASS L1OF, NavIC L5 SPS (research)
+`codes.{hpp,cpp}` (python `codes.py`) and `acquire_system(ch, "beidou" | "glonass" | "navic", ppm)` on the shared
+`acquire_core` (the GPS path uses it too; its vectors are unchanged). The plugin adds "GNSS: <system> (n satellites)"
+signals. Vectors: `tests/vectors/signal_gaps/gnss_other*`.

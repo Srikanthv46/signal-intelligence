@@ -58,3 +58,26 @@ indoors.
 - Swept jammers: sweeps of ~1 µs (one device in the published survey) and periods that ripple strongly within
   400 µs are not folded; captures below 30 MSps are not searched.
 - The Pluto needs an external bias-tee to power an active GNSS antenna.
+
+## BeiDou B1I, GLONASS L1OF, NavIC L5 SPS (`acquire_system`; research)
+
+The same core (`_acquire`: gate at ~1 sample / chip, χ² threshold at P_fa 10⁻³ per code, refine over the whole block)
+on the other systems, each when its carrier is in the block:
+
+| System | Codes | Search | Synthetic (34 ms) |
+|---|---|---|---|
+| BeiDou B1I, 1561.098 MHz | 63 PRNs, ICD generator, 2046 chips at 2.046 Mcps | 4.096 MSps, **1 ms coherent × 16** (the MEO / IGSO NH code flips every ms), Doppler bins 500 Hz | ≥ 90 % at 43 dB-Hz, ~70 % at 40 dB-Hz; C/N0 within ~1 dB |
+| GLONASS L1OF, 1602 + 0.5625 k MHz | one 511-chip m-sequence, each FDMA channel k = −7…+6 | 1.024 MSps, 4 ms × 4 | all at 40 dB-Hz, C/N0 within 0.5 dB; reported by channel k |
+| NavIC L5 SPS, 1176.45 MHz | PRN 1–14 from the ICD initial states | as GPS | 9/10 at 40 dB-Hz, C/N0 within 0.5 dB |
+
+**Code checks:** NavIC reproduces all 14 ICD self-test octals. The BeiDou and GLONASS generators were confirmed with
+GNSS-SDR (GPL, used only as a test oracle): it acquired and tracked our synthetic BeiDou PRN 1 (GEO) and 6 (with NH
+code) and GLONASS k = −3 / +5, and acquired nothing when asked for absent PRNs.
+
+**Labels:** "GNSS: BeiDou B1I (n satellites)", "GNSS: GLONASS L1OF (n satellites)", "GNSS: NavIC L5 SPS (n
+satellites)" (≥ 2 codes, or one at ≥ 40 dB-Hz), status `partial`. Jamming / spoofing indicators stay GPS-only.
+
+**Cost:** with all of GPS / BeiDou / GLONASS in a 2^21 block at 61.44 MSps, ~0.4 s (C++, 4 threads) with a known
+receiver ppm, ~1.1 s without (±25 kHz Doppler search); BeiDou's 63 PRNs × 16 segments dominate.
+
+**Limitations:** no navigation-message decoding; NavIC L1 (IZ4 codes) and S band, Galileo and GPS L5 are not searched.
