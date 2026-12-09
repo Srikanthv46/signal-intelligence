@@ -24,7 +24,8 @@ DJI_PRODUCT_TYPES = {
     51: "Mavic 2 Enterprise", 53: "Mavic Mini", 58: "Mavic Air 2", 59: "Phantom 4 Multispectral", 60: "Matrice 300 RTK",
     61: "DJI FPV", 63: "Mini 2", 64: "Agras T10", 65: "Agras T30", 66: "Air 2S", 67: "Matrice 30", 68: "Mavic 3",
     69: "Mavic 2 Enterprise Advanced", 70: "Mini SE",
-    # file 13 §3: DJI's AeroScope type map (codes 1-70 equal the table above); not yet confirmed by a real decode
+    # file 13 §3: DJI's AeroScope type map (codes 1-70 equal the table above); confirmed by a real decode only where
+    # listed in DJI_CODES_DECODED
     72: "Agras T40", 73: "Mini 3 Pro", 75: "Avata", 76: "Inspire 3", 77: "Mavic 3 Enterprise", 78: "FlyCart 30",
     82: "Agras T25", 83: "Agras T50", 84: "Mavic 3 Pro", 86: "Mavic 3 Classic", 87: "Mini 3", 88: "Mini 2 SE",
     89: "Matrice 350 RTK", 90: "Air 3", 91: "Matrice 3D / 3TD", 93: "Mini 4 Pro", 94: "Avata 2", 95: "Agras T60",
@@ -34,6 +35,9 @@ DJI_PRODUCT_TYPES = {
     166: "Agras T200", 167: "FlyCart 200", 173: "Mini 4K",
 }
 DJI_CODES_CONFIRMED = 70          # codes <= 70: public decoder tables + real decodes (Mini 2 = 63); above: DJI map only
+# codes > 70 confirmed by our own CRC-verified decode of a user-identified aircraft (serial checked in DJI Fly):
+# 88 = Mini 2 SE, 2026-12-05, testdata/live/LIVE_DJI_O2_MINI2SE_X4_DRONEID_2440MHz
+DJI_CODES_DECODED = frozenset({88})
 
 # CTA-2063-A manufacturer code -> (maker, kind); kind "module" = add-on Remote ID broadcaster, not the airframe
 MFR_CODES = {
@@ -167,9 +171,12 @@ def serial_model(serial):
 
 
 def dji_product_source(code):
-    """Where the product-type name comes from (codes > 70: DJI's AeroScope map, no real decode yet)."""
-    return ("public decoder tables (RUB-SysSec / Kismet), real decodes" if int(code) <= DJI_CODES_CONFIRMED else
-            "DJI AeroScope type map (not yet confirmed by a real decode)")
+    """Where the product-type name comes from (codes > 70: DJI's AeroScope map; real decode only for DJI_CODES_DECODED)."""
+    if int(code) <= DJI_CODES_CONFIRMED:
+        return "public decoder tables (RUB-SysSec / Kismet), real decodes"
+    if int(code) in DJI_CODES_DECODED:
+        return "DJI AeroScope type map, confirmed by a real decode"
+    return "DJI AeroScope type map (not yet confirmed by a real decode)"
 
 
 def serial_manufacturer(serial):

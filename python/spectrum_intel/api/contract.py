@@ -17,7 +17,7 @@ from pathlib import Path
 
 from ..model import ARTIFACT_FLAGS  # noqa: F401  (re-exported)
 
-SCHEMA_VERSION = "1.4.0"
+SCHEMA_VERSION = "1.5.0"
 
 
 def schema_dir() -> Path:

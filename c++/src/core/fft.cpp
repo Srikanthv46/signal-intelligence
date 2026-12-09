@@ -82,6 +82,13 @@ void rows_impl(Mat<std::complex<T>>& m, bool forward, size_t nthreads) {
 
 }  // namespace
 
+void c2c_rows(cf* data, size_t rows, size_t n, bool forward, float scale) {
+  if (rows == 0 || n == 0) return;
+  pocketfft::shape_t shape{rows, n};
+  pocketfft::stride_t stride{static_cast<ptrdiff_t>(n * sizeof(cf)), static_cast<ptrdiff_t>(sizeof(cf))};
+  pocketfft::c2c(shape, stride, stride, {1}, forward, data, data, scale, 1);
+}
+
 void c2c(const cf* in, cf* out, size_t n, bool forward, float scale) { c2c_impl(in, out, n, forward, scale); }
 void c2c(const cd* in, cd* out, size_t n, bool forward, double scale) { c2c_impl(in, out, n, forward, scale); }
 

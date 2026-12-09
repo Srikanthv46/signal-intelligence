@@ -113,7 +113,7 @@ def test_dji_hop_model():
     assert hop_model(1.14, 513.0, 4.0)["model"] == "DJI OcuSync 2 aircraft (Mini 2-class; model unresolved)-like"
     assert hop_model(2.96, 520.0, 5.16)["family"] == "Herelink (hop timing)"
     assert hop_model(6.06, 250.0, 2.97)["candidates"] == ["Skydroid H12", "Skydroid T10"]   # within tolerance of each other
-    assert hop_model(3.32, 1550.0, 4.99)["candidates"] == ["Siyi MK15"]
+    assert hop_model(3.32, 1550.0, 4.99)["candidates"] == ["SIYI MK15E (2.4 GHz)"]
 
 
 def test_faa_doc_tables():
@@ -126,6 +126,7 @@ def test_faa_doc_tables():
     b = M.remote_id_model({"uas_id": "1581F6Z9A00000000001", "manufacturer": M.serial_manufacturer("1581F6Z9A00000000001")})
     assert b["model"] == "Mini 4 Pro" and b["basis"] == "decoded"
     assert M.dji_product(93) == "Mini 4 Pro" and "not yet confirmed" in M.dji_product_source(93)
+    assert M.dji_product(88) == "Mini 2 SE" and M.dji_product_source(88) == "DJI AeroScope type map, confirmed by a real decode"
     assert M.dji_product(71) is None
 
 
@@ -139,3 +140,22 @@ def test_dji_legacy_frame_candidates():
     e.features["device_type"] = "Mini 2"                    # the external decoder's name (real Mini 2 decodes)
     m = PLUGINS[0].summarise([e], None)["fields"]["model"]
     assert m["model"] == "Mini 2" and m["basis"] == "decoded"
+
+
+def test_hop_rows_non_dji_2026_11_27():
+    """research/drone_transmitters/20_non_dji_links.md section 5 (third-party measured, one unit each)."""
+    from spectrum_intel.receivers.digital_vtx.catalog import hop_model
+    assert hop_model(1.2, 800.0, 6.1)["candidates"] == ["Autel EVO II Pro / EVO Lite (SkyLink)"]
+    assert hop_model(10.05, 1050.0, 5.09)["candidates"] == ["YunZhuo (Skydroid) H16"]
+    # 4.5 MHz x 1.36 ms every 5 ms: H30 and the FT24 (no period published) both fit; both are named
+    assert hop_model(4.5, 1360.0, 5.0)["candidates"] == ["Siyi FT24", "YunZhuo (Skydroid) H30"]
+
+
+def test_fcc_filed_skydroid_fhss_rows():
+    """FCC-stated Skydroid H12 / T10 FHSS links (1.49 / 1.45 MHz, ~0.33 ms pulses; hop period not filed): a 1.47 MHz x
+    330 us hop train names both (they cannot be told apart by timing), and no RFUAV ~6 MHz row."""
+    from spectrum_intel.receivers.digital_vtx.catalog import hop_model
+    mb = hop_model(1.47, 330.0, 2.95)
+    assert mb["candidates"] == ["Skydroid H12 (FCC-filed FHSS link)", "Skydroid T10 (FCC-filed FHSS link)"]
+    assert mb["basis"] == "inferred"
+    assert hop_model(1.2, 800.0, 6.0)["candidates"] == ["Autel EVO II Pro / EVO Lite (SkyLink)"]

@@ -9,7 +9,7 @@
 
 namespace si::contract {
 
-const char* const kSchemaVersion = "1.4.0";
+const char* const kSchemaVersion = "1.5.0";
 
 namespace {
 

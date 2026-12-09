@@ -755,6 +755,12 @@
 "text": "LoRa long-range, low-power radio, used mainly by IoT sensors, smart meters and LoRaWAN networks to send small amounts of data over several kilometres."
 },
 {
+"label": "Microwave oven-like",
+"decoder": "microwave_oven",
+"flags": [],
+"text": "A microwave oven running nearby. Its magnetron leaks energy in the 2.4 GHz band in bursts of about 7 ms, once per mains cycle (every 20 ms at 50 Hz), and its frequency rises and falls a few MHz in each burst. It carries no data, but it interferes with Wi-Fi, Bluetooth and other 2.4 GHz links while it runs."
+},
+{
 "label": "Mode S / ADS-B 1090 MHz",
 "decoder": "adsb",
 "flags": [],

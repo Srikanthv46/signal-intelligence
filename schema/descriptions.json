@@ -189,6 +189,10 @@
    "text": "Analog FPV video transmitter: it sends the camera picture from an FPV drone (racing or freestyle quad, sometimes a plane) to the pilot's goggles as analog TV. An FPV drone is switched on nearby, usually within a few kilometres; anyone with an analog receiver can watch the picture."
   },
   {
+   "technology": "drone_hopping_link",
+   "text": "Hopping control link of a drone remote controller or its drone (Skydroid, SIYI, Autel class), recognised only by the published width and timing of its hops. A drone pilot may be nearby; the match is weak, so treat it as a lead rather than an identification."
+  },
+  {
    "technology": "ofdm_data_link",
    "label": "fixed-wireless",
    "text": "Fixed-wireless internet link (point-to-point or point-to-multipoint, e.g. Cambium PMP 450 class) carrying broadband between buildings or towers."
@@ -358,6 +362,10 @@
    "text": "A carrier sweeping in frequency (FMCW-like), as radio altimeters and some radars use to measure distance."
   },
   {
+   "technology": "microwave_oven",
+   "text": "A microwave oven running nearby. Its magnetron leaks energy in the 2.4 GHz band in bursts of about 7 ms, once per mains cycle (every 20 ms at 50 Hz), and its frequency rises and falls a few MHz in each burst. It carries no data, but it interferes with Wi-Fi, Bluetooth and other 2.4 GHz links while it runs."
+  },
+  {
    "technology": "cw_carrier",
    "text": "An unmodulated tone (continuous carrier). It can be leakage from some device, a test transmitter or part of another signal; on its own it cannot be identified."
   },
@@ -432,6 +440,14 @@
   {
    "technology": "ism_device",
    "text": "Short-range radio device (315 / 433 MHz) using on-off or frequency keying whose protocol is not recognised: a remote, sensor or similar gadget."
+  },
+  {
+   "technology": "frequency_hopping_link",
+   "text": "A radio link that jumps between frequencies many times a second, with a timing that matches no known product. Military and professional drone control links, anti-jam data links and some industrial radios hop like this; the content is not readable. The decoded fields give the hop width, dwell time, hop rate and the band it uses."
+  },
+  {
+   "technology": "psk_dsss_link",
+   "text": "A digital data link that sends one fast stream of symbols (single-carrier PSK), possibly spread over a wide band with a code (DSSS), as used by military and professional drone data links, satellite terminals and point-to-point radios. The content is not readable; the decoded fields give the chip (symbol) rate, the modulation and the band it uses."
   },
   {
    "technology": "noise_jammer",

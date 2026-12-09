@@ -1,6 +1,6 @@
 {
  "description": "Stable machine-readable technology codes for spectrum-intel signals. Rules are tried in order; the first whose 'decoder' (receiver plugin that defined or decoded the signal, or null for any) and 'label' regex (Python re / ECMAScript compatible, case-sensitive, searched anywhere) both match wins. Shared by the Python and C++ implementations: change it here only, and add a test vector to tests when you do.",
- "version": "1.13",
+ "version": "1.16",
  "families": {
   "cellular": "public mobile networks (2G/3G/4G/5G)",
   "wlan": "Wi-Fi / 802.11",
@@ -41,6 +41,8 @@
   "center_mhz",
   "mcc",
   "mnc",
+  "tac",
+  "cell_identity",
   "colour_code"
  ],
  "rules": [
@@ -285,6 +287,24 @@
    "label": "^Analog FPV video"
   },
   {
+   "technology": "drone_hopping_link",
+   "family": "drone",
+   "decoder": "digital_vtx",
+   "label": "hopping link \\(hop timing\\)$"
+  },
+  {
+   "technology": "frequency_hopping_link",
+   "family": "other",
+   "decoder": "digital_vtx",
+   "label": "^unknown frequency-hopping link"
+  },
+  {
+   "technology": "psk_dsss_link",
+   "family": "other",
+   "decoder": null,
+   "label": "^Single-carrier PSK / DSSS data link"
+  },
+  {
    "technology": "ofdm_data_link",
    "family": "drone",
    "decoder": "digital_vtx",
@@ -487,6 +507,12 @@
    "family": "satellite",
    "decoder": null,
    "label": "^Iridium"
+  },
+  {
+   "technology": "microwave_oven",
+   "family": "other",
+   "decoder": "microwave_oven",
+   "label": "^Microwave oven"
   },
   {
    "technology": "cw_carrier",

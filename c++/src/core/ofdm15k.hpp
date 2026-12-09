@@ -55,9 +55,12 @@ struct Burst {
   bool tracked = false;  // python: b.get("tracked", False)
 };
 
-// python ofdm15k_scan(ch, fc, profiles, win_s=0.5e-3, k_sigma=7.0, usable_half=28e6)
+// python ofdm15k_scan(ch, fc, profiles, win_s=0.5e-3, k_sigma=7.0, usable_half=28e6, stats_exclude=()):
+// stats_exclude = (lo, hi) offset bands left out of the threshold statistics (still scanned), applied while
+// >= STATS_KEEP_MIN of the centres remain
+constexpr double STATS_KEEP_MIN = 0.25;
 Scan ofdm15k_scan(const Slicer& ch, const std::vector<Profile>& profs, double win_s = 0.5e-3, double k_sigma = 7.0,
-                  double usable_half = 28e6);
+                  double usable_half = 28e6, const std::vector<std::pair<double, double>>& stats_exclude = {});
 // python refine_ofdm15k(ch, hit, pad_s=1e-3); nullopt = None
 std::optional<Burst> refine_ofdm15k(const Slicer& ch, const Hit& hit, double pad_s = 1.0e-3);
 // python merge_ofdm15k(bursts): one record per burst, narrowest profile first

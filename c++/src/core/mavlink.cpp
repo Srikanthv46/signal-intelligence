@@ -1,6 +1,9 @@
 // python core/mavlink.py (same table, order, rounding).
 #include "core/mavlink.hpp"
 
+#include <algorithm>
+#include <initializer_list>
+
 #include <cstring>
 #include <map>
 #include <string>
@@ -191,6 +194,63 @@ uint16_t x25(const uint8_t* p, size_t n, uint16_t crc) {
   return crc;
 }
 
+Role frame_role(const Json& f) {
+  if (!(f.contains("crc_ok") && f["crc_ok"].is_boolean() && f["crc_ok"].get<bool>())) return {"unknown", "unknown", "CRC not verified"};
+  const int id = f["msgid"].get<int>();
+  const std::string name = f.contains("msg") ? f["msg"].get<std::string>() : "id " + std::to_string(id);
+  auto in = [id](std::initializer_list<int> l) { return std::find(l.begin(), l.end(), id) != l.end(); };
+  if (id == 0) {
+    const bool ha = f.contains("autopilot"), ht = f.contains("type");
+    const int a = ha ? f["autopilot"].get<int>() : -1, t = ht ? f["type"].get<int>() : -1;
+    if (a == 8 && t == 6) return {"control", "certain", "HEARTBEAT type 6 (GCS), autopilot 8 (none): a ground control station"};
+    if (ha && a != 8 && t != 6) return {"telemetry", "certain", "HEARTBEAT with a valid autopilot: the flight controller"};
+    return {"unknown", "unknown",
+            a == 8 ? "HEARTBEAT autopilot 8 without type GCS: a component (gimbal, camera, companion) on either side"
+                   : "HEARTBEAT type GCS with a valid autopilot"};
+  }
+  if (in({70, 76, 75, 80, 69, 21, 20, 23, 43, 45, 41, 11, 233, 134}))
+    return {"control", "high", name + ": the MAVLink spec describes it as sent to the vehicle"};
+  if (in({1, 24, 30, 33, 74, 147, 22, 42, 46, 62, 65, 35, 36, 27, 29, 245, 87, 49, 242, 148, 162, 178}))
+    return {"telemetry", "high", name + ": the vehicle's own state (MAVLink spec, by meaning)"};
+  if (f["sysid"].get<int>() == 255) return {"control", "high", name + " from sysid 255, the usual GCS id (convention, not a rule)"};
+  if (in({44, 73, 51, 47, 77, 111, 4, 2, 110, 253, 246, 144, 109, 166}))
+    return {"unknown", "unknown", name + ": used in both directions"};
+  return {"unknown", "unknown", name + ": direction not classified"};
+}
+
+Json packet_role(const Json& frames) {
+  std::vector<const Json*> dec;
+  for (const auto& f : frames)
+    if (f.contains("crc_ok") && f["crc_ok"].is_boolean() && f["crc_ok"].get<bool>() && f.contains("role") &&
+        (f["role"] == "control" || f["role"] == "telemetry"))
+      dec.push_back(&f);
+  Json o = Json::object();
+  auto set = [&o](const std::string& r, const std::string& c, const std::string& b) {
+    o["role"] = r;
+    o["role_certainty"] = c;
+    o["role_basis"] = b;
+  };
+  if (dec.empty()) {
+    set("unknown", "unknown", "no frame tells the direction");
+    return o;
+  }
+  for (const Json* f : dec)
+    if ((*f)["role"] != (*dec[0])["role"]) {
+      set("unknown", "unknown", "frames point both ways");
+      return o;
+    }
+  const Json* best = dec[0];
+  for (const Json* f : dec)
+    if ((*f)["role_certainty"] == "certain") {
+      best = f;
+      break;
+    }
+  std::string b = (*best)["role_basis"].get<std::string>();
+  if (dec.size() > 1) b += " (+" + std::to_string(dec.size() - 1) + " frame(s) agree)";
+  set((*best)["role"].get<std::string>(), (*best)["role_certainty"].get<std::string>(), b);
+  return o;
+}
+
 Json scan(const std::vector<uint8_t>& b) {
   Json out = Json::array();
   size_t i = 0;
@@ -232,6 +292,10 @@ Json scan(const std::vector<uint8_t>& b) {
     if (ok.is_boolean() && ok.get<bool>()) {
       const Json d = decode(msgid, payload);
       for (auto jt = d.begin(); jt != d.end(); ++jt) fr[jt.key()] = jt.value();
+      const Role r = frame_role(fr);
+      fr["role"] = r.role;
+      fr["role_certainty"] = r.certainty;
+      fr["role_basis"] = r.basis;
       out.push_back(fr);
       i = end + sig;
       continue;
@@ -297,6 +361,20 @@ Json summary(const Json& frames) {
       s["radio_remrssi"] = f["remrssi"];
       s["radio_noise"] = f["noise"];
     }
+  }
+  Json roles = Json::object();
+  int n = 0;
+  for (const char* r : {"control", "telemetry", "unknown"}) {
+    int k = 0;
+    for (const auto& f : frames)
+      if (f.contains("crc_ok") && f["crc_ok"].is_boolean() && f["crc_ok"].get<bool>())
+        k += f.value("role", std::string("unknown")) == r;
+    if (k) roles[r] = k, n += k;
+  }
+  if (n) {
+    s["frame_roles"] = roles;
+    const Json pr = packet_role(frames);
+    for (auto it = pr.begin(); it != pr.end(); ++it) s[it.key()] = it.value();
   }
   return s;
 }

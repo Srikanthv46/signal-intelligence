@@ -69,4 +69,10 @@ bool overlaps(const Signal& sig, double t0, double t1, double f0, double f1, dou
   return false;
 }
 
+bool searchable(const Signal& sig, const Capture& cap) {
+  if (sig.flags.empty()) return true;
+  if (sig.flags.size() != 1 || sig.flags[0] != "truncated_at_capture_edge") return false;
+  return sig.f0 > cap.fc - cap.fs / 2 + kEdgeGuardHz && sig.f1 < cap.fc + cap.fs / 2 - kEdgeGuardHz;
+}
+
 }  // namespace si

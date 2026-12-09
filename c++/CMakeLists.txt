@@ -6,6 +6,7 @@ option(SI_BUILD_TESTS "Build unit tests" ON)
 option(SI_BUILD_APPS "Build the si_analyze command-line tool" ON)
 option(SI_NATIVE "Tune for the build machine (-mcpu/-march=native); off for cross builds" OFF)
 option(SI_SHARED "Build libspectrum_intel as a shared library (C API for other languages)" OFF)
+option(SI_VIDEO_LIB "Build libsi_video: the analog-video demodulator's C API (include/spectrum_intel/c_video.h)" OFF)
 set(SI_RECEIVERS "" CACHE STRING
     "Receivers to build, ';'-separated (empty = every folder in src/receivers, none = no receiver). Removing one removes it from the binary.")
 
@@ -98,12 +99,20 @@ list(SORT SI_RECEIVER_LIST)
 set(SI_RECEIVER_TARGETS "")
 foreach(n ${SI_RECEIVER_LIST})
   file(GLOB _src CONFIGURE_DEPENDS ${SI_ROOT}/src/receivers/${n}/*.cpp)
+  list(FILTER _src EXCLUDE REGEX ".*/c_video\\.cpp$")      # analog_vtx's C API: only in libsi_video
   add_library(si_rx_${n} STATIC ${_src})
   # a receiver's DSP sees only core; plugin.cpp also sees decode/ (checked by tools/check_modularity.py)
   target_link_libraries(si_rx_${n} PUBLIC si_decode)
   list(APPEND SI_RECEIVER_TARGETS si_rx_${n})
 endforeach()
 message(STATUS "spectrum_intel receivers: ${SI_RECEIVER_LIST}")
+
+# the analog-video demodulator alone, with a C API, for viewers (Python ctypes): libsi_video
+if(SI_VIDEO_LIB AND "analog_vtx" IN_LIST SI_RECEIVER_LIST)
+  add_library(si_video SHARED ${SI_ROOT}/src/receivers/analog_vtx/c_video.cpp)
+  target_link_libraries(si_video PRIVATE si_rx_analog_vtx)
+  set_target_properties(si_video PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+endif()
 
 # the registry calls si::rx::<name>::register_plugins() for every built receiver
 set(_reg ${CMAKE_CURRENT_BINARY_DIR}/generated/si_receivers.cpp)

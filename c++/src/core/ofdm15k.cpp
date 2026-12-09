@@ -31,8 +31,6 @@ dvec abs2(const cd* y, size_t n) {
   return out;
 }
 
-double median_all(const dmat& G) { return np::median(G.data); }
-
 }  // namespace
 
 const std::vector<Profile>& profiles() {
@@ -45,7 +43,7 @@ const std::vector<Profile>& profiles() {
 }
 
 Scan ofdm15k_scan(const Slicer& ch, const std::vector<Profile>& profs, double win_s, double k_sigma,
-                  double usable_half) {
+                  double usable_half, const std::vector<std::pair<double, double>>& stats_exclude) {
   Scan out;
   for (const Profile& pr : profs) {
     const size_t sym = pr.N + pr.cp;
@@ -62,9 +60,29 @@ Scan ofdm15k_scan(const Slicer& ch, const std::vector<Profile>& profs, double wi
       if (rows[r].size() != nc) throw std::runtime_error("ofdm15k_scan: ragged score grid");
       std::copy(rows[r].begin(), rows[r].end(), G.row(r));
     }
-    const double med = median_all(G);
-    dvec dev(G.size());
-    for (size_t i = 0; i < G.size(); ++i) dev[i] = std::fabs(G.data[i] - med);
+    // statistics over the centres outside stats_exclude (all of them when fewer than STATS_KEEP_MIN remain)
+    std::vector<char> keep(offs.size(), 1);
+    size_t nkeep = offs.size();
+    if (!stats_exclude.empty()) {
+      nkeep = 0;
+      for (size_t r = 0; r < offs.size(); ++r) {
+        for (const auto& [lo, hi] : stats_exclude)
+          if (lo - pr.occ / 2 <= offs[r] && offs[r] <= hi + pr.occ / 2) keep[r] = 0;
+        nkeep += keep[r] ? 1 : 0;
+      }
+    }
+    const bool use_keep = !stats_exclude.empty() && static_cast<double>(nkeep) >= STATS_KEEP_MIN * static_cast<double>(offs.size());
+    dvec S;
+    if (use_keep) {
+      S.reserve(nkeep * nc);
+      for (size_t r = 0; r < offs.size(); ++r)
+        if (keep[r]) S.insert(S.end(), G.row(r), G.row(r) + nc);
+    } else {
+      S = G.data;
+    }
+    const double med = np::median(S);
+    dvec dev(S.size());
+    for (size_t i = 0; i < S.size(); ++i) dev[i] = std::fabs(S[i] - med);
     const double mad = np::median(dev) * 1.4826;
     const double thr = med + k_sigma * mad;
     bmat mask(G.rows, G.cols, 0);

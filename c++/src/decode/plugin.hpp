@@ -117,4 +117,9 @@ Signal receiver_signal(const std::vector<std::pair<double, double>>& bursts, dou
 // Does sig overlap the (t0, t1, f0, f1) box (python decode.base.overlaps)?
 bool overlaps(const Signal& sig, double t0, double t1, double f0, double f1, double f_frac = 0.3);
 
+// May a carrier search (LTE / NR / GSM) use this energy signal (python decode.base.searchable)? No flag, or only the
+// 95 %-band edge flag while the energy still ends inside the sampled band (>= one coarse bin from fc +- fs/2).
+inline constexpr double kEdgeGuardHz = 60e3;
+bool searchable(const Signal& sig, const Capture& cap);
+
 }  // namespace si

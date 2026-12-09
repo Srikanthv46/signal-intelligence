@@ -16,10 +16,16 @@ PROFILES = [
     ("20MHz", 30.72e6, 2048, 144, 18.0e6, 2.0e6),
 ]
 
-def ofdm15k_scan(ch, fc, profiles=PROFILES, win_s=0.5e-3, k_sigma=7.0, usable_half=28e6):
+STATS_KEEP_MIN = 0.25                 # stats_exclude applies only while >= this fraction of the centres remains
+
+
+def ofdm15k_scan(ch, fc, profiles=PROFILES, win_s=0.5e-3, k_sigma=7.0, usable_half=28e6, stats_exclude=()):
     """Returns raw hits: dict(profile, f_off, t0_s, t1_s, score) per connected
     region of the (centre, time-window) score grid above threshold, plus the
-    per-profile score statistics (median, robust sigma) for later passes."""
+    per-profile score statistics (median, robust sigma) for later passes.
+    stats_exclude: (lo, hi) offset bands left out of the threshold statistics (their centres are still scanned): a
+    wide link of the same numerology (the DJI O4+ video beside its 15 kHz uplink hops) fills a third of the grid and
+    lifts median + k MAD above the hops (bench 2026-11-27, LIVE_DJI_O4PLUS_MINI5PRO_5770MHz)."""
     hits, stats = [], {}
     for name, ofs, N, cp, occ, step in profiles:
         sym = N + cp
@@ -31,7 +37,9 @@ def ofdm15k_scan(ch, fc, profiles=PROFILES, win_s=0.5e-3, k_sigma=7.0, usable_ha
             m, _ = _cp_metric(y, N, cp)
             grid.append(_folded_scores(m, sym, W, hop))
         G = np.array(grid)
-        med = np.median(G); mad = np.median(np.abs(G - med)) * 1.4826
+        keep = np.array([not any(lo - occ / 2 <= o <= hi + occ / 2 for lo, hi in stats_exclude) for o in offs], bool)
+        S = G[keep] if stats_exclude and keep.sum() >= STATS_KEEP_MIN * len(offs) else G
+        med = np.median(S); mad = np.median(np.abs(S - med)) * 1.4826
         thr = med + k_sigma * mad
         lab, n = ndimage.label(G > thr, np.ones((3, 3)))
         for i, sl in enumerate(ndimage.find_objects(lab)):

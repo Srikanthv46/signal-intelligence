@@ -1,0 +1,5061 @@
+{
+"max_age_s": 240.0,
+"inputs": [
+{
+"input": {
+"start_time_utc": "2026-11-27T10:00:00+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:00+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 1,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1841500000.0,
+"bandwidth_hz": 10000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:00+00:00"
+},
+"identifiers": {
+"earfcn": 1565,
+"pci": 110
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 5180000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:00+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 6,
+"category": "emission",
+"technology": "voice_fm",
+"label": "fm_voice",
+"frequency": {
+"center_hz": 446100000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:00+00:00"
+},
+"identifiers": {
+"ctcss_hz": 67.0
+}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:00+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.194882394231048,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.714726877477,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:00:30+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:30+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 2437000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:30+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 6,
+"category": "emission",
+"technology": "voice_fm",
+"label": "fm_voice",
+"frequency": {
+"center_hz": 446100000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:30+00:00"
+},
+"identifiers": {
+"ctcss_hz": 67.0
+}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:00:30+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.1954780767043378,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7352.739736650321,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:01:00+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:00+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 5180000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:00+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 6,
+"category": "emission",
+"technology": "voice_fm",
+"label": "fm_voice",
+"frequency": {
+"center_hz": 446100000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:00+00:00"
+},
+"identifiers": {
+"ctcss_hz": 67.0
+}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:00+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.1813996361935446,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7368.004707886819,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:01:30+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:30+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 1,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1841500000.0,
+"bandwidth_hz": 10000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:30+00:00"
+},
+"identifiers": {
+"earfcn": 1565,
+"pci": 110
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 2437000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:30+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:01:30+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.2222383476197263,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7463.622002618889,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:02:00+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:00+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 5180000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:00+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:00+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.2207375815777932,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7437.335409149764,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:02:30+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:30+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 2437000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:30+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:02:30+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.207895392692275,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7427.79899906426,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:03:00+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:00+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 1,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1841500000.0,
+"bandwidth_hz": 10000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:00+00:00"
+},
+"identifiers": {
+"earfcn": 1565,
+"pci": 110
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 5180000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:00+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01",
+"aa:bb:cc:00:00:02"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 4,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:00+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.1666787494937612,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+4
+],
+"frequencies": [
+5752.5
+],
+"fingerprint": {
+"carrier_ppm": -2.3828949806247053,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7475.957726884208,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:03:30+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:30+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 2437000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:30+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01",
+"aa:bb:cc:00:00:02"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 4,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:03:30+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.2099763607632388,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+4
+],
+"frequencies": [
+5752.5
+],
+"fingerprint": {
+"carrier_ppm": -2.4338272910369683,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7138.41678240866,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:04:00+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:00+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 5180000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:00+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01",
+"aa:bb:cc:00:00:02"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 4,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:00+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.1822076931038614,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+4
+],
+"frequencies": [
+5752.5
+],
+"fingerprint": {
+"carrier_ppm": -2.409363785514665,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7445.816898774865,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": null
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:30+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 111,
+"cell_identity": 3457585
+}
+},
+{
+"id": 1,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1841500000.0,
+"bandwidth_hz": 10000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:30+00:00"
+},
+"identifiers": {
+"earfcn": 1565,
+"pci": 110
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 2437000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:30+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01",
+"aa:bb:cc:00:00:02"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 4,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:04:30+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.1990817653897483,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+4
+],
+"frequencies": [
+5752.5
+],
+"fingerprint": {
+"carrier_ppm": -2.3895805020315817,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7303.664787518825,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:05:00+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:00+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 4242,
+"cell_identity": 3457585
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 5180000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:00+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01",
+"aa:bb:cc:00:00:02"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 4,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:00+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.2061740629842175,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+4
+],
+"frequencies": [
+5752.5
+],
+"fingerprint": {
+"carrier_ppm": -2.3921169104628155,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7300.829397870179,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:05:30+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:30+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 4242,
+"cell_identity": 3457585
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 2437000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:30+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01",
+"aa:bb:cc:00:00:02"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 4,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:05:30+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.2343506063466747,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+4
+],
+"frequencies": [
+5752.5
+],
+"fingerprint": {
+"carrier_ppm": -2.388867812882651,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": -7420.449214303149,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:06:00+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:00+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 4242,
+"cell_identity": 3457585
+}
+},
+{
+"id": 1,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1841500000.0,
+"bandwidth_hz": 10000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:00+00:00"
+},
+"identifiers": {
+"earfcn": 1565,
+"pci": 110
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 5180000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:00+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01",
+"aa:bb:cc:00:00:02"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 4,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 6,
+"category": "emission",
+"technology": "voice_fm",
+"label": "fm_voice",
+"frequency": {
+"center_hz": 446100000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:00+00:00"
+},
+"identifiers": {
+"ctcss_hz": 67.0
+}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:00+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:00+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.187593341710343,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+4
+],
+"frequencies": [
+5752.5
+],
+"fingerprint": {
+"carrier_ppm": -2.414790317924495,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7348.392998125524,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T10:06:30+00:00"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:30+00:00"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101,
+"mcc": "405",
+"mnc": "854",
+"tac": 4242,
+"cell_identity": 3457585
+}
+},
+{
+"id": 2,
+"category": "emission",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"frequency": {
+"center_hz": 2437000000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:30+00:00"
+},
+"identifiers": {
+"bssids": [
+"AA:BB:CC:00:00:01",
+"aa:bb:cc:00:00:02"
+]
+}
+},
+{
+"id": 3,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 4,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"frequency": {
+"center_hz": 5752500000.0,
+"bandwidth_hz": 4400000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 5,
+"category": "emission",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"frequency": {
+"center_hz": 5770500000.0,
+"bandwidth_hz": 18000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 6,
+"category": "emission",
+"technology": "voice_fm",
+"label": "fm_voice",
+"frequency": {
+"center_hz": 446100000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:30+00:00"
+},
+"identifiers": {
+"ctcss_hz": 67.0
+}
+},
+{
+"id": 7,
+"category": "emission",
+"technology": "dmr",
+"label": "dmr_bs",
+"frequency": {
+"center_hz": 860800000.0,
+"bandwidth_hz": 12500.0
+},
+"time": {
+"start_utc": null
+},
+"identifiers": {
+"colour_code": 3
+}
+},
+{
+"id": 8,
+"category": "emission",
+"technology": "unknown",
+"label": "unknown",
+"frequency": {
+"center_hz": 100000000.0,
+"bandwidth_hz": 1000000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:30+00:00"
+},
+"identifiers": {}
+},
+{
+"id": 9,
+"category": "artifact",
+"technology": "gsm",
+"label": "gsm_bcch",
+"frequency": {
+"center_hz": 940000000.0,
+"bandwidth_hz": 200000.0
+},
+"time": {
+"start_utc": "2026-11-27T10:06:30+00:00"
+},
+"identifiers": {
+"arfcn": 11,
+"bsic": 47
+}
+}
+],
+"emitters": [
+{
+"emitter_id": "E",
+"signal_ids": [
+3
+],
+"frequencies": [
+5752.5,
+5792.5
+],
+"fingerprint": {
+"carrier_ppm": 1.1978715733692291,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+4
+],
+"frequencies": [
+5752.5
+],
+"fingerprint": {
+"carrier_ppm": -2.387358425099357,
+"carrier_ppm_sigma": 0.02
+}
+},
+{
+"emitter_id": "E",
+"signal_ids": [
+5
+],
+"frequencies": [
+5770.5
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7437.264088035454,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0
+}
+}
+]
+},
+{
+"input": {
+"start_time_utc": "2026-11-27T11:30:00Z"
+},
+"signals": [
+{
+"id": 0,
+"category": "emission",
+"technology": "lte",
+"label": "lte_dl",
+"frequency": {
+"center_hz": 1826500000.0,
+"bandwidth_hz": 20000000.0
+},
+"time": {
+"start_utc": "2026-11-27T11:30:00Z"
+},
+"identifiers": {
+"earfcn": 1415,
+"pci": 101
+}
+}
+],
+"emitters": []
+}
+],
+"tracks": [
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 1,
+"n_blocks": 1,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "new",
+"new": true,
+"changes": []
+},
+{
+"track_id": "T2",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1565,pci=110"
+],
+"frequencies_hz": [
+1841500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 1,
+"n_blocks": 1,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+1
+],
+"match": "new",
+"new": true,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01"
+],
+"frequencies_hz": [
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 1,
+"n_blocks": 1,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "new",
+"new": true,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.1949,
+"ppm_sigma": 0.02
+},
+"first_block": 1,
+"last_block": 1,
+"n_blocks": 1,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "new",
+"new": true,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 1,
+"n_blocks": 1,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "new",
+"new": true,
+"changes": []
+},
+{
+"track_id": "T6",
+"technology": "voice_fm",
+"label": "fm_voice",
+"identity": [
+"ctcss_hz=67.0,khz=446100"
+],
+"frequencies_hz": [
+446100000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 1,
+"n_blocks": 1,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+6
+],
+"match": "new",
+"new": true,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 1,
+"n_blocks": 1,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "new",
+"new": true,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 2,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 2,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.1952,
+"ppm_sigma": 0.0141
+},
+"first_block": 1,
+"last_block": 2,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 2,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T6",
+"technology": "voice_fm",
+"label": "fm_voice",
+"identity": [
+"ctcss_hz=67.0,khz=446100"
+],
+"frequencies_hz": [
+446100000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 2,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+6
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 2,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:00:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 3,
+"n_blocks": 3,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 3,
+"n_blocks": 3,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.1906,
+"ppm_sigma": 0.0115
+},
+"first_block": 1,
+"last_block": 3,
+"n_blocks": 3,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 3,
+"n_blocks": 3,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T6",
+"technology": "voice_fm",
+"label": "fm_voice",
+"identity": [
+"ctcss_hz=67.0,khz=446100"
+],
+"frequencies_hz": [
+446100000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 3,
+"n_blocks": 3,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+6
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 3,
+"n_blocks": 3,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 4,
+"n_blocks": 4,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T2",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1565,pci=110"
+],
+"frequencies_hz": [
+1841500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 4,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+1
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 4,
+"n_blocks": 4,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.1985,
+"ppm_sigma": 0.01
+},
+"first_block": 1,
+"last_block": 4,
+"n_blocks": 4,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 4,
+"n_blocks": 4,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 4,
+"n_blocks": 4,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 5,
+"n_blocks": 5,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 5,
+"n_blocks": 5,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.2029,
+"ppm_sigma": 0.0089
+},
+"first_block": 1,
+"last_block": 5,
+"n_blocks": 5,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 5,
+"n_blocks": 5,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 5,
+"n_blocks": 5,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 6,
+"n_blocks": 6,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 6,
+"n_blocks": 6,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.2038,
+"ppm_sigma": 0.0082
+},
+"first_block": 1,
+"last_block": 6,
+"n_blocks": 6,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 6,
+"n_blocks": 6,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 6,
+"n_blocks": 6,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:02:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 7,
+"n_blocks": 7,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T2",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1565,pci=110"
+],
+"frequencies_hz": [
+1841500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 7,
+"n_blocks": 3,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+1
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01",
+"bssids=aa:bb:cc:00:00:02"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 7,
+"n_blocks": 7,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.1985,
+"ppm_sigma": 0.0076
+},
+"first_block": 1,
+"last_block": 7,
+"n_blocks": 7,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T8",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": -2.3829,
+"ppm_sigma": 0.02
+},
+"first_block": 7,
+"last_block": 7,
+"n_blocks": 1,
+"first_seen_utc": "2026-11-27T10:03:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+4
+],
+"match": "new",
+"new": true,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 7,
+"n_blocks": 7,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 7,
+"n_blocks": 7,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 8,
+"n_blocks": 8,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01",
+"bssids=aa:bb:cc:00:00:02"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 8,
+"n_blocks": 8,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.1999,
+"ppm_sigma": 0.0071
+},
+"first_block": 1,
+"last_block": 8,
+"n_blocks": 8,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T8",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": -2.4084,
+"ppm_sigma": 0.0141
+},
+"first_block": 7,
+"last_block": 8,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:03:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+4
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 8,
+"n_blocks": 8,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 8,
+"n_blocks": 8,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:03:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 9,
+"n_blocks": 9,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01",
+"bssids=aa:bb:cc:00:00:02"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 9,
+"n_blocks": 9,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.1979,
+"ppm_sigma": 0.0067
+},
+"first_block": 1,
+"last_block": 9,
+"n_blocks": 9,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T8",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": -2.4087,
+"ppm_sigma": 0.0115
+},
+"first_block": 7,
+"last_block": 9,
+"n_blocks": 3,
+"first_seen_utc": "2026-11-27T10:03:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+4
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 9,
+"n_blocks": 9,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 9,
+"n_blocks": 9,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 10,
+"n_blocks": 10,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T2",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1565,pci=110"
+],
+"frequencies_hz": [
+1841500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 10,
+"n_blocks": 4,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+1
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01",
+"bssids=aa:bb:cc:00:00:02"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 10,
+"n_blocks": 10,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.1981,
+"ppm_sigma": 0.0063
+},
+"first_block": 1,
+"last_block": 10,
+"n_blocks": 10,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T8",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": -2.4039,
+"ppm_sigma": 0.01
+},
+"first_block": 7,
+"last_block": 10,
+"n_blocks": 4,
+"first_seen_utc": "2026-11-27T10:03:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+4
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 10,
+"n_blocks": 10,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 10,
+"n_blocks": 10,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:04:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 11,
+"n_blocks": 11,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:00+00:00",
+"open": true,
+"n_changes": 1,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": [
+{
+"key": "tac",
+"old": 111,
+"new": 4242
+}
+]
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01",
+"bssids=aa:bb:cc:00:00:02"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 11,
+"n_blocks": 11,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.1988,
+"ppm_sigma": 0.006
+},
+"first_block": 1,
+"last_block": 11,
+"n_blocks": 11,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T8",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": -2.4016,
+"ppm_sigma": 0.0089
+},
+"first_block": 7,
+"last_block": 11,
+"n_blocks": 5,
+"first_seen_utc": "2026-11-27T10:03:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+4
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 11,
+"n_blocks": 11,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 11,
+"n_blocks": 11,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 12,
+"n_blocks": 12,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:30+00:00",
+"open": true,
+"n_changes": 1,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01",
+"bssids=aa:bb:cc:00:00:02"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 12,
+"n_blocks": 12,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.2018,
+"ppm_sigma": 0.0058
+},
+"first_block": 1,
+"last_block": 12,
+"n_blocks": 12,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T8",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": -2.3994,
+"ppm_sigma": 0.0082
+},
+"first_block": 7,
+"last_block": 12,
+"n_blocks": 6,
+"first_seen_utc": "2026-11-27T10:03:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+4
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 12,
+"n_blocks": 12,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 12,
+"n_blocks": 12,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:05:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 13,
+"n_blocks": 13,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:00+00:00",
+"open": true,
+"n_changes": 1,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T2",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1565,pci=110"
+],
+"frequencies_hz": [
+1841500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 13,
+"n_blocks": 5,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+1
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01",
+"bssids=aa:bb:cc:00:00:02"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 13,
+"n_blocks": 13,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.2007,
+"ppm_sigma": 0.0055
+},
+"first_block": 1,
+"last_block": 13,
+"n_blocks": 13,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T8",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": -2.4016,
+"ppm_sigma": 0.0076
+},
+"first_block": 7,
+"last_block": 13,
+"n_blocks": 7,
+"first_seen_utc": "2026-11-27T10:03:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+4
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 13,
+"n_blocks": 13,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T9",
+"technology": "voice_fm",
+"label": "fm_voice",
+"identity": [
+"ctcss_hz=67.0,khz=446100"
+],
+"frequencies_hz": [
+446100000
+],
+"fingerprint": null,
+"first_block": 13,
+"last_block": 13,
+"n_blocks": 1,
+"first_seen_utc": "2026-11-27T10:06:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+6
+],
+"match": "new",
+"new": true,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 13,
+"n_blocks": 13,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:00+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 14,
+"n_blocks": 14,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": true,
+"n_changes": 1,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01",
+"bssids=aa:bb:cc:00:00:02"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 14,
+"n_blocks": 14,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+2
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.2005,
+"ppm_sigma": 0.0053
+},
+"first_block": 1,
+"last_block": 14,
+"n_blocks": 14,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+3
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T8",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": -2.3999,
+"ppm_sigma": 0.0071
+},
+"first_block": 7,
+"last_block": 14,
+"n_blocks": 8,
+"first_seen_utc": "2026-11-27T10:03:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+4
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 14,
+"n_blocks": 14,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+5
+],
+"match": "fingerprint",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T9",
+"technology": "voice_fm",
+"label": "fm_voice",
+"identity": [
+"ctcss_hz=67.0,khz=446100"
+],
+"frequencies_hz": [
+446100000
+],
+"fingerprint": null,
+"first_block": 13,
+"last_block": 14,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:06:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+6
+],
+"match": "identity",
+"new": false,
+"changes": []
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 14,
+"n_blocks": 14,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": true,
+"n_changes": 0,
+"signal_ids": [
+7
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+],
+[
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 15,
+"n_blocks": 15,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T11:30:00Z",
+"open": true,
+"n_changes": 1,
+"signal_ids": [
+0
+],
+"match": "identity",
+"new": false,
+"changes": []
+}
+]
+],
+"final": [
+{
+"track_id": "T1",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1415,pci=101"
+],
+"frequencies_hz": [
+1826500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 15,
+"n_blocks": 15,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T11:30:00Z",
+"open": true,
+"n_changes": 1
+},
+{
+"track_id": "T2",
+"technology": "lte",
+"label": "lte_dl",
+"identity": [
+"earfcn=1565,pci=110"
+],
+"frequencies_hz": [
+1841500000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 13,
+"n_blocks": 5,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:00+00:00",
+"open": false,
+"n_changes": 0
+},
+{
+"track_id": "T3",
+"technology": "wifi",
+"label": "wifi_ofdm",
+"identity": [
+"bssids=aa:bb:cc:00:00:01",
+"bssids=aa:bb:cc:00:00:02"
+],
+"frequencies_hz": [
+2437000000,
+5180000000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 14,
+"n_blocks": 14,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": false,
+"n_changes": 0
+},
+{
+"track_id": "T4",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": 1.2005,
+"ppm_sigma": 0.0053
+},
+"first_block": 1,
+"last_block": 14,
+"n_blocks": 14,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": false,
+"n_changes": 0
+},
+{
+"track_id": "T5",
+"technology": "drone",
+"label": "ofdm_link_15kHz",
+"identity": [],
+"frequencies_hz": [
+5770500000
+],
+"fingerprint": {
+"cfo_wrapped_hz": 7476.7147,
+"cfo_wrapped_sigma_hz": 150.0,
+"cfo_wrap_hz": 15000.0,
+"ref_hz": 5770500000.0
+},
+"first_block": 1,
+"last_block": 14,
+"n_blocks": 14,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": false,
+"n_changes": 0
+},
+{
+"track_id": "T6",
+"technology": "voice_fm",
+"label": "fm_voice",
+"identity": [
+"ctcss_hz=67.0,khz=446100"
+],
+"frequencies_hz": [
+446100000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 3,
+"n_blocks": 3,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:01:00+00:00",
+"open": false,
+"n_changes": 0
+},
+{
+"track_id": "T7",
+"technology": "dmr",
+"label": "dmr_bs",
+"identity": [
+"colour_code=3,khz=860800"
+],
+"frequencies_hz": [
+860800000
+],
+"fingerprint": null,
+"first_block": 1,
+"last_block": 14,
+"n_blocks": 14,
+"first_seen_utc": "2026-11-27T10:00:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": false,
+"n_changes": 0
+},
+{
+"track_id": "T8",
+"technology": "drone",
+"label": "ofdm_hop_15kHz",
+"identity": [],
+"frequencies_hz": [
+5752500000
+],
+"fingerprint": {
+"ppm": -2.3999,
+"ppm_sigma": 0.0071
+},
+"first_block": 7,
+"last_block": 14,
+"n_blocks": 8,
+"first_seen_utc": "2026-11-27T10:03:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": false,
+"n_changes": 0
+},
+{
+"track_id": "T9",
+"technology": "voice_fm",
+"label": "fm_voice",
+"identity": [
+"ctcss_hz=67.0,khz=446100"
+],
+"frequencies_hz": [
+446100000
+],
+"fingerprint": null,
+"first_block": 13,
+"last_block": 14,
+"n_blocks": 2,
+"first_seen_utc": "2026-11-27T10:06:00+00:00",
+"last_seen_utc": "2026-11-27T10:06:30+00:00",
+"open": false,
+"n_changes": 0
+}
+]
+}

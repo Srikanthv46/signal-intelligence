@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "core/types.hpp"
@@ -10,6 +11,12 @@
 namespace si::mavlink {
 
 uint16_t x25(const uint8_t* p, size_t n, uint16_t crc = 0xFFFF);
+// direction (research 23 Part C §2; python frame_role / packet_role): "control" = ground -> vehicle
+struct Role {
+  std::string role, certainty, basis;
+};
+Role frame_role(const Json& f);
+Json packet_role(const Json& frames);   // {role, role_certainty, role_basis}
 // every frame in data (python scan)
 Json scan(const std::vector<uint8_t>& data);
 // latest identity / position / state over CRC-valid frames (python summary)

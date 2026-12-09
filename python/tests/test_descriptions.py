@@ -38,4 +38,4 @@ def test_report_and_response_carry_it():
     from pathlib import Path
     sch = json.loads((Path(K.schema_dir()) / "response.schema.json").read_text())
     assert "description" in json.dumps(sch)
-    assert K.SCHEMA_VERSION == "1.4.0"
+    assert tuple(map(int, K.SCHEMA_VERSION.split("."))) >= (1, 4, 0)       # descriptions since 1.4.0

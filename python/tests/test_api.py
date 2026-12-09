@@ -173,6 +173,7 @@ def test_receiver_ppm_reaches_the_receivers():
     ("LO leakage (receiver artifact)", None, "lo_leakage"),
     ("Jammer (swept carrier)", "jammer", "swept_jammer"),
     ("Swept carrier (FMCW-like)", "jammer", "swept_carrier"),
+    ("Microwave oven-like", "microwave_oven", "microwave_oven"),
     ("unknown", None, "unknown"),
 ])
 def test_technology_codes(label, decoder, tech):

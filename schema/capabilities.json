@@ -66,6 +66,11 @@
    "level": "proven",
    "proof": "Analog_20260804-161815, LIVE_ANALOG_VTX_5945MHz (picture decoded)"
   },
+  "drone_hopping_link": {
+   "level": "research",
+   "sources": "research/drone_transmitters/20_non_dji_links.md, research/drone_transmitters/21_fcc_hop_parameters.md",
+   "note": "hopping links of unpublished modulation (Skydroid, SIYI, Autel) named only by hop width, on-time and period (digital_vtx hoptrain: energy boxes gated, re-measured from the IQ, grouped, hop lattice) against third-party measurements (RFUAV, MDPI) and FCC test reports, one unit per model; the RFUAV Skydroid H12 / T10 widths (~6 MHz) contradict the FCC-filed ~1.5 MHz FHSS links, both kept; Skydroid T12 timing is not published. Synthetic only (python/tests/receivers/test_hoptrain.py); needs recordings of the real radios"
+  },
   "ofdm_data_link": {
    "level": "proven",
    "proof": "DJI_Phantom_4, LIVE_OFDM_VTX_5805MHz, D_20260609 (blind CP-OFDM; the family name is -like)"
@@ -80,7 +85,7 @@
   },
   "lte": {
    "level": "proven",
-   "proof": "LIVE_LTE_B40_2344MHz, cellular testdata (PSS/SSS)"
+   "proof": "LIVE_LTE_B40_2344MHz, cellular testdata (PSS/SSS); 2026-11-27 MIB + SIB1 (CRC-24A): LIVE_LTE_B40_2344MHz Jio 405-872 / Airtel 404-10, LIVE_868MHz Jio 405-854, cellular 928 MHz Vi 404-11 / Airtel 404-10, LIVE_760MHz 404-999 (flagged)"
   },
   "lte_or_nr": {
    "level": "proven",
@@ -149,6 +154,11 @@
   "swept_jammer": {
    "level": "proven",
    "proof": "LIVE_JAMMER_SWEEP_2460MHz"
+  },
+  "microwave_oven": {
+   "level": "research",
+   "sources": "live capture 2026-12-06 (testdata/live/LIVE_MICROWAVE_OVEN_2469MHz), synthetic ovens",
+   "note": "mains-gated magnetron ridge in 2400-2500 MHz: one carrier moving 1-15 MHz in an arch for 3.5-11 ms, bursts one mains period apart; found on a real capture but the oven was not confirmed by switching it off"
   },
   "swept_carrier": {
    "level": "proven",
@@ -364,6 +374,16 @@
    "sources": "research/signal_gaps/04_short_range.md",
    "note": ">= 16 OOK pulses of 50-2000 us, or a two-level FSK burst >= 2 ms, that no known protocol matched"
   },
+  "frequency_hopping_link": {
+   "level": "research",
+   "sources": "research/drone_transmitters/22_india_defence_drones.md",
+   "note": "PLAN I3: hop trains (digital_vtx hoptrain: energy bursts 0.8-12 MHz x 0.1-4 ms re-measured from the IQ, grouped by width and on-time, hop lattice) that match no published hop timing, reported as an unknown frequency-hopping link with width, dwell, period, hop rate and span when >= 6 hops on >= 3 channels with lattice fit >= 0.8; Bluetooth BR/EDR 625 us slot lattices excluded; dropped where another receiver (Bluetooth, RC links, DJI, Wi-Fi, blind OFDM) explains >= 30 % of its channels. For encrypted military / proprietary hopping links (ideaForge, Indian anti-jam links, IAI backup links); synthetic only (python/tests/receivers/test_hoptrain.py)"
+  },
+  "psk_dsss_link": {
+   "level": "research",
+   "sources": "research/drone_transmitters/22_india_defence_drones.md",
+   "note": "PLAN I1: unexplained wide energy boxes (0.8-40 MHz, >= 1 ms, >= 6 dB, outside cellular bands) with a symmetric chip / symbol-rate line in the delay product x(t) x*(t - tau), the occupied width consistent with that rate, and one dominant x^2 (BPSK) or x^4 (QPSK / QAM) carrier line (GFSK / MSK give two); single-carrier PSK and DSSS are not separable without the code, so both are named. For HAL UDLU / CDLS-class DSSS links and IAI spread-spectrum backup links; below-noise DSSS is not detected (needs the code). Synthetic only (python/tests/receivers/test_dsss_link.py)"
+  },
   "noise_jammer": {
    "level": "research",
    "sources": "research/signal_gaps/05_aviation_radar_jammers.md",
@@ -445,7 +465,18 @@
    ],
    "level": "research",
    "sources": "research/drone_transmitters/02_digital_video.md",
-   "note": "ranked systems / models (DJI O1/OS1/OS2/O3/O4/O4 AU Lite vs Pro, Walksnail dual vs single antenna, AR8030 family, Lightbridge 2, Herelink, Autel, HDZero, PMP450) from Tu, CP, BW, band, channel raster, antennas, frame"
+   "note": "ranked systems / models (DJI O1/OS1/OS2/O3/O4/O4+/O4 AU Lite vs Pro, Walksnail dual vs single antenna, AR8030 family, Lightbridge 2, Herelink, Autel, HDZero, PMP450) from Tu, CP, BW, band, channel raster, antennas, frame"
+  },
+  {
+   "id": "digital_vtx_sync_fingerprint",
+   "decoder": "digital_vtx",
+   "fields": [
+    "sync",
+    "system_id"
+   ],
+   "level": "research",
+   "sources": "research/drone_transmitters/PLAN.md (S1)",
+   "note": "per-symbol Zadoff-Chu test (constant second difference; at the burst start also the first difference, ~6 dB more sensitive) on contiguous / even / odd subcarriers of a blind OFDM link -> ZC length, root, cadence (TDD frame refined from the sequence times) -> system / model-like (SYNC_SYSTEMS); real captures (user-labelled): Mini 5 Pro O4+ ZC-1201 root 232 (lead), Mini 4 Pro O4 ZC-601 root 155 (2026-10 firmware) and root 291 (older firmware, 5 dB link), Mini 2 SE O2 ZC-601 root 365 and Mini 2 O2 ZC-1201 root 820 (model unresolved); each root -> model from one unit; per firmware or per unit not known"
   },
   {
    "id": "rc_protocol_catalog",

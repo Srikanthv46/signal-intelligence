@@ -44,6 +44,9 @@ std::optional<std::pair<int, double>> nearest_wifi_channel(double f_hz);  // (ch
 const std::vector<std::pair<double, double>>& fpv_video_ranges();  // FPV_VIDEO_RANGES
 const std::vector<std::pair<double, double>>& analog_vtx_ranges();    // ANALOG_VTX_RANGES (+ 3.3 GHz, PLAN G9)
 const std::vector<std::pair<double, double>>& digital_link_ranges();  // DIGITAL_LINK_RANGES (PLAN G8)
+const std::vector<std::pair<double, double>>& digital_link_gated();  // DIGITAL_LINK_GATED (PLAN I2)
+const std::vector<std::pair<double, double>>& digital_link_ungated();  // DIGITAL_LINK_UNGATED (PLAN I2)
+constexpr double kDigitalLinkGateBw = 0.6e6;                           // DIGITAL_LINK_GATE_BW
 std::optional<std::string> uav_link_band(double f_hz);  // python uav_link_band: band context outside ISM / FPV
 bool cellular_at(double f_hz);                          // python cellular_at: inside an LTE / NR band key
 

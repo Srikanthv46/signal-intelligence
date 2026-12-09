@@ -110,6 +110,21 @@ def receiver_signal(bursts: list[tuple[float, float]], f0: float, f1: float, res
     return s
 
 
+EDGE_GUARD_HZ = 60e3               # one coarse STFT bin
+
+
+def searchable(sig: Signal, cap: Capture) -> bool:
+    """A carrier search (LTE / NR / GSM) may use this energy signal: no flag, or only the 95 %-band edge flag while
+    the energy still ends inside the sampled band (>= one coarse bin from fc +- fs/2). The edge flag marks a box that
+    reaches the anti-alias roll-off; such a carrier is usually whole (LTE B8 at 935-944.7 MHz with fc 915 MHz), and a
+    cell search needs only its centre. A box cut by the sampled band's edge itself stays excluded."""
+    if not sig.flags:
+        return True
+    if sig.flags != ["truncated_at_capture_edge"]:
+        return False
+    return sig.f0 > cap.fc - cap.fs / 2 + EDGE_GUARD_HZ and sig.f1 < cap.fc + cap.fs / 2 - EDGE_GUARD_HZ
+
+
 def overlaps(sig: Signal, t0: float, t1: float, f0: float, f1: float, f_frac: float = 0.3) -> bool:
     fov = max(0.0, min(sig.f1, f1) - max(sig.f0, f0))
     if fov < f_frac * min(sig.bw, f1 - f0):

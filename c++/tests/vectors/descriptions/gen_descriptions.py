@@ -31,6 +31,7 @@ SAMPLES = [("Wi-Fi 802.11a/g-type link, 5 MHz channel at 2432.03 MHz (Sz Dji Tec
            ("COFDM video link-like (DVB-T 2K numerology, 8 MHz, GI 1/4)", "cofdm", []),
            ("DVB-T2 broadcast", None, []), ("Radiosonde-like telemetry", None, []), ("Iridium-like TDMA burst", None, []),
            ("Jammer (swept carrier)", "jammer", []), ("Swept carrier (FMCW-like)", "jammer", []),
+           ("Microwave oven-like", "microwave_oven", []),
            ("Drone Remote ID (Bluetooth LE, ADV_NONCONN_IND)", "rc_link", []), ("DJI DroneID", "dji", []),
            ("TBS Crossfire 150 Hz (FSK)", "rc_link", []), ("FrSky D16 v2 (ACCST)", "rc_link", []),
            ("Toy drone (nRF24 / XN297)", "rc_link", []), ("SiK telemetry radio 64 kb/s", "rc_link", []),

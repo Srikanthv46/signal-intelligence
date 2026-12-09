@@ -104,6 +104,18 @@
    ],
    "why": "the sweep must be wider than 10 MHz to be told from FSK / FM video, and the fold needs >= 8 sweep periods (300 Hz-120 kHz sweeps: 30 ms holds 8 periods of the slowest)."
   },
+  "microwave_oven": {
+   "min_sample_rate_hz": 20000000.0,
+   "min_duration_s": 0.012,
+   "recommended_duration_s": 0.034,
+   "bands_hz": [
+    [
+     2400000000.0,
+     2500000000.0
+    ]
+   ],
+   "why": "the magnetron's arch moves up to ~15 MHz and is told from Bluetooth / GFSK packets by moving >= 1 MHz; one burst is ~7 ms, and two bursts (>= 27 ms) are needed to confirm the mains gating."
+  },
   "voice_fm": {
    "min_sample_rate_hz": 50000.0,
    "min_duration_s": 0.01,

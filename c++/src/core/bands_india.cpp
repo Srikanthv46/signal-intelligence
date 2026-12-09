@@ -205,18 +205,40 @@ const std::vector<std::pair<double, double>>& analog_vtx_ranges() {
 
 const std::vector<std::pair<double, double>>& digital_link_ranges() {
   static const std::vector<std::pair<double, double>> t = {
+      {300000000.0, 470000000.0}, {806000000.0, 826000000.0}, {1350000000.0, 1525000000.0},
+      {1600000000.0, 2530000000.0}, {4400000000.0, 6000000000.0}};
+  return t;
+}
+
+const std::vector<std::pair<double, double>>& digital_link_ungated() {
+  static const std::vector<std::pair<double, double>> t = {
       {1350000000.0, 1444000000.0}, {1600000000.0, 2530000000.0}, {4400000000.0, 6000000000.0}};
+  return t;
+}
+
+const std::vector<std::pair<double, double>>& digital_link_gated() {
+  static const std::vector<std::pair<double, double>> t = {
+      {300000000.0, 470000000.0}, {806000000.0, 826000000.0}, {1444000000.0, 1525000000.0}};
   return t;
 }
 
 std::optional<std::string> uav_link_band(double f_hz) {
   struct B { double lo, hi; const char* text; };
   static const B tab[] = {
+      {300, 512, "UHF 300-512 MHz government / defence band (e.g. HAL UDLU 1000A 450-500 MHz, Silvus UHF, Indian "
+                 "UHF military links)"},
+      {806, 826, "806-826 MHz band (e.g. iWave FPS 8408 mesh radios)"},
       {1430, 1444, "1.4 GHz UAV data-link band (China 1430-1444 MHz; Taisync-like)"},
       {1350, 1444, "L-band 1.35-1.44 GHz (government / professional UAV links)"},
+      {1444, 1525, "L-band 1.444-1.525 GHz government / professional band (e.g. Silvus L 1452-1525 MHz, iWave "
+                   "1428-1448 MHz, DRDO DEAL L-band link)"},
       {1600, 2330, "1.6-2.33 GHz government / professional band (e.g. Skydio Connect MH, Microhard 1.8 GHz, "
                    "Silvus / Doodle Labs)"},
-      {4400, 4900, "4.4-4.9 GHz government / professional band (e.g. Silvus, Doodle Labs, Persistent MPU5)"},
+      {4400, 4900, "4.4-4.9 GHz government / professional band (e.g. Silvus, Doodle Labs, Persistent MPU5, C-band "
+                   "LOS UAV links)"},
+      {5030, 5091, "5030-5091 MHz UAS control band (ITU AM(R)S, UAS command and control)"},
+      {4900, 5150, "4.9-5.15 GHz government / professional band (e.g. Silvus 4400-5000 / 4940-5300 MHz, Persistent "
+                   "MPU5 lower C; also custom FPV channels)"},
   };
   const double f = f_hz / 1e6;
   for (const auto& b : tab)

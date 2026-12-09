@@ -16,6 +16,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -106,6 +107,25 @@ class StreamAnalyzer {
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
+};
+
+// Follows transmitters across analysis blocks (one tuning over time, or a sweep): each emission signal of a
+// response is matched to a persistent track by decoded identity, then the emitter's oscillator fingerprint,
+// then the channel. update() adds response["tracks"] (the tracks seen in that block). Needs no IQ.
+// Same as python spectrum_intel.api.tracker.EmitterTracker.
+class EmitterTracker {
+ public:
+  explicit EmitterTracker(double max_age_s = 600.0, double z_max = 3.0);
+  ~EmitterTracker();
+  Json& update(Json& response);
+  Json tracks() const;  // every track so far
+
+ private:
+  struct Track;
+  static Json public_(const Track& t);
+  double max_age_s_, z_max_;
+  int64_t block_ = 0;
+  std::vector<std::unique_ptr<Track>> tracks_;
 };
 
 }  // namespace si

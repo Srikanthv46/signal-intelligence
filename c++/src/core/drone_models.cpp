@@ -96,6 +96,8 @@ const std::map<int64_t, const char*> kDji = {
     {167, "FlyCart 200"},
     {173, "Mini 4K"}};
 constexpr int64_t kDjiConfirmed = 70;
+// python DJI_CODES_DECODED: codes > 70 confirmed by our own CRC-verified decode (88 = Mini 2 SE, 2026-12-05)
+const std::set<int64_t> kDjiDecoded = {88};
 struct Mfr { const char* maker; const char* kind; };
 const std::map<std::string, Mfr> kMfr = {
     {"1581", {"DJI", "aircraft"}},
@@ -372,8 +374,9 @@ std::string dji_product(int64_t code) {
 }
 
 std::string dji_product_source(int64_t code) {
-  return code <= kDjiConfirmed ? "public decoder tables (RUB-SysSec / Kismet), real decodes"
-                               : "DJI AeroScope type map (not yet confirmed by a real decode)";
+  if (code <= kDjiConfirmed) return "public decoder tables (RUB-SysSec / Kismet), real decodes";
+  if (kDjiDecoded.count(code)) return "DJI AeroScope type map, confirmed by a real decode";
+  return "DJI AeroScope type map (not yet confirmed by a real decode)";
 }
 
 Json serial_model(const std::string& serial) {

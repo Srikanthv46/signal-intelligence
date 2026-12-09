@@ -178,19 +178,37 @@ FPV_VIDEO_RANGES = [(1.06e9, 1.38e9), (2.33e9, 2.53e9), (4.90e9, 6.00e9)]
 # analog VTX: the FPV ranges plus the 3.3 GHz analog band (3170-3470 MHz, two 8-channel groups; PLAN G9)
 ANALOG_VTX_RANGES = [(1.06e9, 1.38e9), (2.33e9, 2.53e9), (3.15e9, 3.49e9), (4.90e9, 6.00e9)]
 # blind digital (CP-OFDM) link search (PLAN G8): the FPV ranges widened to the professional / government UAV bands
-# (L-band 1.35-1.444 GHz incl. the Chinese 1430-1444 MHz UAV band, 1.6-2.33 GHz, 4.4-4.9 GHz)
-DIGITAL_LINK_RANGES = [(1.35e9, 1.444e9), (1.60e9, 2.53e9), (4.40e9, 6.00e9)]
+# (L-band 1.35-1.444 GHz incl. the Chinese 1430-1444 MHz UAV band, 1.6-2.33 GHz, 4.4-4.9 GHz); PLAN I2 (research,
+# research/drone_transmitters/22_india_defence_drones.md): + UHF 300-470 MHz (Silvus UHF, Indian UHF military links;
+# TV starts at 470), 806-826 MHz (iWave mesh radios), L 1.444-1.525 GHz (Silvus L, iWave, DRDO DEAL L-band link).
+# 2.53-2.69 GHz is LTE B41 in India (cellular: blind links there are left to the LTE / NR receivers).
+DIGITAL_LINK_RANGES = [(0.300e9, 0.470e9), (0.806e9, 0.826e9), (1.35e9, 1.525e9), (1.60e9, 2.53e9), (4.40e9, 6.00e9)]
+# the PLAN I2 additions: the blind search runs there only when the energy detector saw a wide (>= 0.6 MHz) emission
+# inside them (cheap trigger; these bands hold mostly narrowband land-mobile traffic)
+DIGITAL_LINK_GATED = [(0.300e9, 0.470e9), (0.806e9, 0.826e9), (1.444e9, 1.525e9)]
+DIGITAL_LINK_GATE_BW = 0.6e6
+# DIGITAL_LINK_RANGES minus the gated parts: searched unconditionally
+DIGITAL_LINK_UNGATED = [(1.35e9, 1.444e9), (1.60e9, 2.53e9), (4.40e9, 6.00e9)]
 _UAV_LINK_BANDS = [   # (lo MHz, hi MHz, context) for links found outside the ISM bands; first match wins
+    (300, 512, "UHF 300-512 MHz government / defence band (e.g. HAL UDLU 1000A 450-500 MHz, Silvus UHF, Indian "
+               "UHF military links)"),
+    (806, 826, "806-826 MHz band (e.g. iWave FPS 8408 mesh radios)"),
     (1430, 1444, "1.4 GHz UAV data-link band (China 1430-1444 MHz; Taisync-like)"),
     (1350, 1444, "L-band 1.35-1.44 GHz (government / professional UAV links)"),
+    (1444, 1525, "L-band 1.444-1.525 GHz government / professional band (e.g. Silvus L 1452-1525 MHz, iWave "
+                 "1428-1448 MHz, DRDO DEAL L-band link)"),
     (1600, 2330, "1.6-2.33 GHz government / professional band (e.g. Skydio Connect MH, Microhard 1.8 GHz, "
                  "Silvus / Doodle Labs)"),
-    (4400, 4900, "4.4-4.9 GHz government / professional band (e.g. Silvus, Doodle Labs, Persistent MPU5)"),
+    (4400, 4900, "4.4-4.9 GHz government / professional band (e.g. Silvus, Doodle Labs, Persistent MPU5, C-band "
+                 "LOS UAV links)"),
+    (5030, 5091, "5030-5091 MHz UAS control band (ITU AM(R)S, UAS command and control)"),
+    (4900, 5150, "4.9-5.15 GHz government / professional band (e.g. Silvus 4400-5000 / 4940-5300 MHz, Persistent "
+                 "MPU5 lower C; also custom FPV channels)"),
 ]
 
 
 def uav_link_band(f_hz: float):
-    """Band context of a link found outside the ISM / FPV bands (PLAN G8), else None."""
+    """Band context of a link found outside the ISM bands (PLAN G8, I2), else None."""
     f = f_hz / MHz
     return next((t for lo, hi, t in _UAV_LINK_BANDS if lo <= f < hi), None)
 

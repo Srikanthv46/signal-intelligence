@@ -18,6 +18,8 @@ namespace si::fft {
 // In-place / out-of-place 1-D transforms of length n (pointers may alias).
 void c2c(const cf* in, cf* out, size_t n, bool forward, float scale = 1.0f);
 void c2c(const cd* in, cd* out, size_t n, bool forward, double scale = 1.0);
+// Batched in-place forward/inverse transforms of `rows` contiguous rows of length n (one plan, one call).
+void c2c_rows(cf* data, size_t rows, size_t n, bool forward, float scale = 1.0f);
 
 cfvec fft(const cf* x, size_t len, size_t n = 0);
 cfvec ifft(const cf* x, size_t len, size_t n = 0);

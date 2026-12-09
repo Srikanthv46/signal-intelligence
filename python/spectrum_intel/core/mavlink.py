@@ -125,9 +125,56 @@ def _decode(msgid: int, payload: bytes) -> dict:
     return out
 
 
+# Direction of a frame (research/drone_transmitters/23_control_vs_telemetry.md Part C §2): ground -> vehicle is
+# "control", vehicle -> ground "telemetry".
+TO_VEHICLE = {70, 76, 75, 80, 69, 21, 20, 23, 43, 45, 41, 11, 233, 134}          # §2.2: spec says "sent to the MAV"
+FROM_VEHICLE = {1, 24, 30, 33, 74, 147, 22, 42, 46, 62, 65, 35, 36, 27, 29, 245, 87, 49, 242, 148, 162, 178}   # §2.3
+BOTH_WAYS = {44, 73, 51, 47, 77, 111, 4, 2, 110, 253, 246, 144, 109, 166}            # §2.4 (+ 166 RADIO, SiK)
+GCS_SYSID = 255                                                               # §2.1 convention ("usually, not always")
+
+
+def frame_role(f: dict):
+    """(role, certainty, basis) of one CRC-valid frame: HEARTBEAT identity (certain), the spec's message classes
+    (high), the GCS sysid convention for the rest (high); else unknown."""
+    if not f.get("crc_ok"):
+        return "unknown", "unknown", "CRC not verified"
+    name = f.get("msg") or f"id {f['msgid']}"
+    if f["msgid"] == 0:
+        t, a = f.get("type"), f.get("autopilot")
+        if a == 8 and t == 6:
+            return "control", "certain", "HEARTBEAT type 6 (GCS), autopilot 8 (none): a ground control station"
+        if a is not None and a != 8 and t != 6:
+            return "telemetry", "certain", "HEARTBEAT with a valid autopilot: the flight controller"
+        return "unknown", "unknown", ("HEARTBEAT autopilot 8 without type GCS: a component (gimbal, camera, companion) "
+                                      "on either side" if a == 8 else "HEARTBEAT type GCS with a valid autopilot")
+    if f["msgid"] in TO_VEHICLE:
+        return "control", "high", f"{name}: the MAVLink spec describes it as sent to the vehicle"
+    if f["msgid"] in FROM_VEHICLE:
+        return "telemetry", "high", f"{name}: the vehicle's own state (MAVLink spec, by meaning)"
+    if f["sysid"] == GCS_SYSID:
+        return "control", "high", f"{name} from sysid 255, the usual GCS id (convention, not a rule)"
+    if f["msgid"] in BOTH_WAYS:
+        return "unknown", "unknown", f"{name}: used in both directions"
+    return "unknown", "unknown", f"{name}: direction not classified"
+
+
+def packet_role(frames: list[dict]) -> dict:
+    """One packet's direction from its frames' roles: certain if a certain frame decides it, high otherwise;
+    unknown when no frame decides or two frames point opposite ways."""
+    dec = [f for f in frames if f.get("crc_ok") and f.get("role") in ("control", "telemetry")]
+    if not dec:
+        return dict(role="unknown", role_certainty="unknown", role_basis="no frame tells the direction")
+    if len({f["role"] for f in dec}) > 1:
+        return dict(role="unknown", role_certainty="unknown", role_basis="frames point both ways")
+    best = next((f for f in dec if f["role_certainty"] == "certain"), dec[0])
+    return dict(role=best["role"], role_certainty=best["role_certainty"],
+                role_basis=best["role_basis"] + (f" (+{len(dec) - 1} frame(s) agree)" if len(dec) > 1 else ""))
+
+
 def scan(data: bytes) -> list[dict]:
     """All MAVLink frames in `data` (frames may start anywhere). Each: version, seq, sysid, compid, msgid, len,
-    crc_ok (None when the id's CRC_EXTRA is unknown), and the decoded fields when crc_ok."""
+    crc_ok (None when the id's CRC_EXTRA is unknown), and the decoded fields and the direction (role, role_certainty,
+    role_basis: frame_role) when crc_ok."""
     b = bytes(data)
     out, i = [], 0
     while i < len(b):
@@ -169,6 +216,8 @@ def scan(data: bytes) -> list[dict]:
         fr = dict(version=1 if stx == 0xFE else 2, seq=seq, sysid=sysid, compid=compid, msgid=msgid, len=ln, crc_ok=ok)
         if ok:
             fr.update(_decode(msgid, payload))
+            ro, cert, basis = frame_role(fr)
+            fr.update(role=ro, role_certainty=cert, role_basis=basis)
             out.append(fr)
             i = end + sig
             continue
@@ -216,4 +265,8 @@ def summary(frames: list[dict]) -> dict:
             s.setdefault("statustext", []).append(f["text"])
         elif m in ("RADIO", "RADIO_STATUS"):
             s.update(radio_rssi=f["rssi"], radio_remrssi=f["remrssi"], radio_noise=f["noise"])
+    roles = [f.get("role", "unknown") for f in frames if f.get("crc_ok")]
+    if roles:
+        s["frame_roles"] = {r: roles.count(r) for r in ("control", "telemetry", "unknown") if r in roles}
+        s.update(packet_role(frames))
     return s
