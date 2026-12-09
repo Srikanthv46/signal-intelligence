@@ -56,10 +56,15 @@ K_ACF = 7.0                          # ACF peak threshold (robust z over the det
 LINE_Z = 10.0                        # symbol-rate line threshold (noise / Wi-Fi peaks <= 5)
 WIN_Z, WIN_N = 8.0, 3                # or: >= WIN_N windows of 1 ms whose fold z > WIN_Z
 MAX_CLUSTERS = 24
+ACF_CHUNK_S = 0.5e-3                 # chunked (phase-insensitive) lag profile: one TDD slot per chunk
+MAX_RETRIES = 8                      # re-centred candidates beside the links found (blind_links)
 CP_RATIOS = (1 / 32, 1 / 16, 1 / 14, 1 / 12, 1 / 8, 1 / 6, 1 / 4)
 SEG_WIN_S = 2e-3                     # grid-phase window (hop half of it)
 SEG_ZW = 4.0                         # a window holds the link when its fold z > this
 MIN_SYMS, MIN_LONGEST = 40, 10
+LOWSNR_WIN = 5                       # a confirmed link whose segmentation fails is still reported (low_snr) when it
+                                     # has >= this many strong 1 ms fold windows, or a symbol-rate line (far / minimal-
+                                     # hardware drone; research: low-SNR drone path)
 
 
 def _movsum(v, k):
@@ -90,6 +95,19 @@ def _acf(y, Lmax):
     return np.conj(r) / (en + 1e-30)
 
 
+def _acf_chunked(y, Lmax, C):
+    """sum over C-sample chunks of |sum_n y[n+L] conj(y[n])|, L = 0..Lmax, over the slice energy. Several emitters of one
+    numerology in a slice (four drones and their RC uplinks, bench 2026-12-05) have CP correlations of different phase
+    (their carrier offsets): summed coherently over the capture they cancel; per chunk (one TDD burst) they do not."""
+    k = (len(y) - Lmax - 1) // C
+    if k < 1:
+        return np.zeros(Lmax + 1)
+    nf = 1 << int(np.ceil(np.log2(C + Lmax + 1)))
+    seg = np.lib.stride_tricks.sliding_window_view(y[:k * C + Lmax], C + Lmax)[::C][:k]
+    r = np.fft.ifft(np.conj(np.fft.fft(seg[:, :C], nf, axis=1)) * np.fft.fft(seg, nf, axis=1), axis=1)[:, :Lmax + 1]
+    return np.abs(r).sum(0) / (np.sum(np.abs(y) ** 2) + 1e-30)
+
+
 def rate_for(tu, B, cp=0.0):
     """Output rate >= 1.25 B (>= 2.5 MHz; >= 16 samples per CP when cp is given: the per-symbol CP
     metric of a narrow link with a short CP is too noisy on a handful of samples) at which Tu is an
@@ -111,13 +129,14 @@ def scan(sl, usable, skip=None):
             Lmin, Lmax = int(TU_SCAN[0] * ofs), int(TU_SCAN[1] * ofs)
             if Lmax >= len(y) // 2:
                 continue
-            a = np.abs(_acf(y, Lmax))[Lmin:]
-            d = a - ndimage.median_filter(a, max(7, int(1.5e-6 * ofs)) | 1)
-            sd = 1.4826 * np.median(np.abs(d - np.median(d))) + 1e-12
-            pk, _ = find_peaks(d, height=K_ACF * sd, distance=max(3, int(0.5e-6 * ofs)))
-            for p in pk:
-                hits.append(dict(W=W, off=float(off), N=int(p + Lmin), ofs=ofs, tu=(p + Lmin) / ofs,
-                                 z=float(d[p] / sd)))
+            # coherent over the capture (a weak single link), then per chunk (several links of one numerology)
+            for a in (np.abs(_acf(y, Lmax))[Lmin:], _acf_chunked(y, Lmax, int(ACF_CHUNK_S * ofs))[Lmin:]):
+                d = a - ndimage.median_filter(a, max(7, int(1.5e-6 * ofs)) | 1)
+                sd = 1.4826 * np.median(np.abs(d - np.median(d))) + 1e-12
+                pk, _ = find_peaks(d, height=K_ACF * sd, distance=max(3, int(0.5e-6 * ofs)))
+                for p in pk:
+                    hits.append(dict(W=W, off=float(off), N=int(p + Lmin), ofs=ofs, tu=(p + Lmin) / ofs,
+                                     z=float(d[p] / sd)))
     return hits
 
 
@@ -140,14 +159,17 @@ def _symrate(m, N, ofs, seg_s=4e-3, lo=1.02, hi=1.30):
     if 0 < i < len(acc) - 1:
         l, c, r = acc[i - 1:i + 2]
         den = l - 2 * c + r
-        d = 0.5 * (l - r) / den if den != 0 else 0.0
+        d = np.clip(0.5 * (l - r) / den, -0.5, 0.5) if den < 0 else 0.0   # a peak only, within its bin
     return nf / (i + d), float(z)
 
 
 def _tu_refine(y, ofs, N):
     """Sub-sample Tu: parabola through |ACF| around its maximum in N-1..N+1 (the lag with the best
-    symbol-rate line need not be the ACF peak)."""
-    r = np.array([abs(np.vdot(y[:-L], y[L:])) for L in range(N - 2, N + 3)])
+    symbol-rate line need not be the ACF peak); |ACF| summed per ACF_CHUNK_S chunk, so other links of the same
+    numerology in the slice (another carrier offset, another CP phase) do not pull the peak."""
+    C = int(ACF_CHUNK_S * ofs)
+    r = np.array([sum(abs(np.vdot(y[i:min(i + C, len(y) - L)], y[i + L:min(i + C, len(y) - L) + L]))
+                      for i in range(0, len(y) - L, C)) for L in range(N - 2, N + 3)])
     j = 1 + int(np.argmax(r[1:4]))
     den = r[j - 1] - 2 * r[j] + r[j + 1]
     d = 0.5 * (r[j - 1] - r[j + 1]) / den if den < 0 else 0.0
@@ -443,7 +465,87 @@ def blind_links(sl, fs, fc, usable, noise_pps, log=None, tf=None, keep_slice_snr
         else:
             cl.append(h)
     out = []
-    for c in cl[:MAX_CLUSTERS]:
+    yd, od = sl(0.0, min(1e6, usable), 2e6)
+    dur = len(yd) / od                        # capture duration (a cheap low-rate slice spans the whole record)
+
+    def emit_weak(c, tu, ts, zl, nwin):
+        """A confirmed link (strong aggregate CP) whose per-symbol segmentation is below the noise:
+        report its presence, numerology, band and aggregate SNR without bursts (a far / minimal-hardware
+        drone, research (low-SNR drone path)). The band comes from the CP cross-spectrum over a full symbol grid
+        (coherent over the whole capture, no per-symbol detection needed); duty / frame / tx are unknown."""
+        if nwin < LOWSNR_WIN and zl < LINE_Z:
+            return
+        # symbol grid over the burst times only (a coarse > median-power mask on the candidate band), so the CP
+        # cross-spectrum is not diluted by the TDD off-slots: gives the true video bandwidth, not just the centre
+        yc, oc = sl(c["off"], c["W"] / 2, 2.5e6)
+        env = _movsum(np.abs(yc) ** 2, max(4, int(0.1e-3 * oc)))
+        on = env > np.median(env)
+        g = np.arange(0.0, dur - ts, ts)
+        gi = np.clip((g * oc).astype(int), 0, len(on) - 1)
+        tsym = g[on[gi]]
+        if len(tsym) < 8:
+            tsym = g
+        bd = measure_band(sl, c["off"], c["W"], tu, ts, tsym, usable)
+        if bd is None:
+            return
+        lo, hi = bd
+        B, cen = hi - lo, (lo + hi) / 2
+        if any(abs(o["tu"] - tu) < 0.015 * tu and min(o["hi"], hi) - max(o["lo"], lo) > 0.5 * min(o["hi"] - o["lo"], B)
+               for o in out):
+            return
+        ofs2, _ = rate_for(tu, B)
+        yb, ofs2 = sl(cen, B / 2, ofs2)
+        p_on = float(np.mean(np.abs(yb) ** 2))
+        snr = 10 * np.log10(max(p_on / (noise_pps * B / fs + 1e-30) - 1, 1e-3))
+        lk = dict(tu=tu, ts=ts, lo=lo, hi=hi, cen=cen, bw=B, line_z=zl, win_z=nwin, acf_z=c["z"],
+                  runs=[(0.0, dur, int(round(dur / ts)))], n_grids=0, frame_s=None, frame_contrast=0.0,
+                  snr_db=float(snr), p_on=p_on, duty=None, cfo_frac_hz=0.0, low_snr=True, image_of=None)
+        if keep_slice_snr is not None and snr >= keep_slice_snr:
+            lk["slice"] = (yb, ofs2)
+        if log:
+            log(f"  weak link Tu {tu * 1e6:.3f} us at {(fc + cen) / 1e6:.3f} MHz, {B / 1e6:.2f} MHz, "
+                f"line {zl:.1f}, windows {nwin}, ACF z {c['z']:.1f}, SNR {snr:.1f} dB: below segmentation floor")
+        out.append(lk)
+
+    def retries(tried):
+        """Hits the clustering merged into a stronger candidate whose slice is mostly outside every link found at
+        their Tu: another link beside the found one (several drones 10-15 MHz apart). Re-centred on the uncovered
+        part of the slice, at the widest scan width that fits it."""
+        new = []
+        for h in hits:
+            if len(tried) + len(new) >= MAX_RETRIES:
+                break
+            if h["tu"] < TU_MIN or (skip is not None and skip(h["off"])):
+                continue
+            same = [(o["lo"], o["hi"]) for o in out if abs(h["tu"] - o["tu"]) < 0.015 * o["tu"]]
+            if not same or any(lo <= h["off"] <= hi for lo, hi in same):
+                continue
+            a, b = max(h["off"] - h["W"] / 2, -usable), min(h["off"] + h["W"] / 2, usable)
+            gaps, x0 = [], a
+            for lo, hi in sorted(same):
+                if lo > x0:
+                    gaps.append((x0, min(lo, b)))
+                x0 = max(x0, hi)
+            if x0 < b:
+                gaps.append((x0, b))
+            g = max(gaps, key=lambda v: v[1] - v[0], default=None)
+            if g is None or g[1] - g[0] < h["W"] / 2:
+                continue
+            W2 = max([w for w in WIDTHS if w <= g[1] - g[0]] or [min(WIDTHS)])
+            off2 = (g[0] + g[1]) / 2
+            if any(abs(h["tu"] - t["tu"]) < 0.015 * t["tu"] + 0.1e-6 and abs(off2 - t["off"]) < min(W2, t["W"]) / 2
+                   for t in tried + new):
+                continue
+            new.append(dict(h, W=W2, off=off2, ofs=1.25 * W2, N=int(round(h["tu"] * 1.25 * W2)), retry=True))
+        tried.extend(new)
+        return new + [None] if new else []
+
+    tried = []
+    queue = cl[:MAX_CLUSTERS] + [None]           # None: then the hits beside the links found (retries)
+    for c in queue:
+        if c is None:
+            queue.extend(retries(tried))
+            continue
         if c["tu"] < TU_MIN or (skip is not None and skip(c["off"])):
             continue
         if any(abs(c["tu"] - o["tu"]) < 0.015 * o["tu"] and o["lo"] <= c["off"] <= o["hi"] for o in out):
@@ -457,9 +559,11 @@ def blind_links(sl, fs, fc, usable, noise_pps, log=None, tf=None, keep_slice_snr
         tu, ts, zl, nwin = cf
         runs, tk, zr, ts, ng, frac = segment(sl, c["off"], W, tu, ts)
         if not runs:
+            emit_weak(c, tu, ts, zl, nwin)
             continue
         bd = measure_band(sl, c["off"], W, tu, ts, tk[zr > 2], usable)
         if bd is None:
+            emit_weak(c, tu, ts, zl, nwin)
             continue
         lo, hi = bd
         B, cen = hi - lo, (lo + hi) / 2
@@ -469,6 +573,7 @@ def blind_links(sl, fs, fc, usable, noise_pps, log=None, tf=None, keep_slice_snr
             runs = frame_complete(runs, tk, zr, ts, T)
         nsym = [int(round((r[1] - r[0]) / ts)) for r in runs]
         if not runs or sum(nsym) < MIN_SYMS or max(nsym) < MIN_LONGEST:
+            emit_weak(c, tu, ts, zl, nwin)
             if log:
                 log(f"  Tu {tu * 1e6:.2f} us at {(fc + cen) / 1e6:.2f} MHz: too little OFDM "
                     f"({sum(nsym)} symbols, longest {max(nsym) if nsym else 0})")
@@ -532,6 +637,7 @@ HOP_MAX_S = 1.0e-3                   # longer: not a hop (OFDM RC uplink hops: O
 HOP_BW = (0.5e6, 8e6)                # hop width (video modes: >= 9 MHz)
 HOP_PAD_S = 1e-3                     # context either side of a hit for its edges and off-spectrum
 HOP_DUR_TOL, HOP_BW_TOL = 0.2, 0.3   # a link's hops: dwell / width within these fractions of the median
+HOP_WIDEN_MAX = 6                    # band-fit passes of refine_hop (window x1.5 per pass, up to HOP_BW max)
 
 
 def hop_width(tu):
@@ -580,10 +686,12 @@ def refine_hop(sl, f_off, t0_s, t1_s, tu, cpf, W):
     if t1 - t0 < HOP_MIN_SYMS * ts or t1 - t0 > HOP_MAX_S:
         return None
     # band: on-burst vs off-burst spectrum over a window of +-1.5 W; a band that reaches the window edge
-    # is re-centred on itself (window widened to its width) once, and rejected if it still does: the
-    # signal is wider than a hop (a slice of a video burst)
+    # is re-centred on itself and the window widened (x1.5, or to the band's width) until it fits or reaches
+    # HOP_BW max, and rejected if it still touches the edge: the signal is wider than a hop (a slice of a video
+    # burst). At 15 kHz W is 1.1 MHz (OcuSync 2 hops); the O4+ uplink's 4.4 MHz hops need three widenings (bench
+    # 2026-11-27, LIVE_DJI_O4PLUS_MINI5PRO_5770MHz)
     c, hw = f_off, 1.5 * W
-    for _ in range(2):
+    for _ in range(HOP_WIDEN_MAX):
         y, ofs = sl(c, hw, 2.5 * hw)
         nf = 1 << int(np.ceil(np.log2(ofs * 32e-6)))
         win = np.hanning(nf)
@@ -607,9 +715,9 @@ def refine_hop(sl, f_off, t0_s, t1_s, tu, cpf, W):
         a, b, inn, out = BU.rect_fit(d)
         lo, hi = float(fb[inw[a]] - ofs / nf / 2), float(fb[inw[b - 1]] + ofs / nf / 2)
         edge = a <= 1 or b >= len(inw) - 1
-        if not edge:
+        if not edge or hw >= HOP_BW[1]:
             break
-        c, hw = (lo + hi) / 2, max(hw, hi - lo)
+        c, hw = (lo + hi) / 2, min(max(1.5 * hw, hi - lo), HOP_BW[1])
     if edge:
         return None
     bw = hi - lo
@@ -674,8 +782,9 @@ def blind_hops(sl, fs, fc, usable, links, log=None, skip=None):
         ofs, N = rate_for(tu, W, tu * cpf)
         cp = max(1, int(round(N * cpf)))
         ts = tu * (1 + cpf)
+        # threshold statistics without the found links' bands (a same-numerology video lifts them over the hops)
         hits, st = O15.ofdm15k_scan(ch, fc, [("hop", ofs, N, cp, W, W / 2)], win_s=HOP_WIN_S, k_sigma=HOP_K,
-                                    usable_half=usable)
+                                    usable_half=usable, stats_exclude=[(lk["lo"], lk["hi"]) for lk in links])
         own = [lk for lk in links if abs(lk["tu"] - tu) < 0.015 * tu]
         if dur is None:
             dur = len(ch.slice(0.0, W / 2, 1.25 * W)) / (1.25 * W)
@@ -695,9 +804,22 @@ def blind_hops(sl, fs, fc, usable, links, log=None, skip=None):
                 continue
             if skip is not None and skip(h["f_off"]):
                 continue
-            r = refine_hop(sl, h["f_off"], h["t0_s"], h["t1_s"], tu, cpf, W)
-            if r is None or r["z"] < HOP_Z or r["contrast"] < HOP_CON_DB or inside_link(r) or dup(r, hops):
+            # cheap gate: a hit centred in one of its own numerology's links during that link's burst is a piece of
+            # the link (inside_link would reject it after the costly refine; the lower threshold lets many through)
+            if any(lk["lo"] <= h["f_off"] <= lk["hi"] and any(_overlap(h["t0_s"], h["t1_s"], a, b) > 0.5 * (h["t1_s"] - h["t0_s"])
+                                                              for a, b, _ in lk["runs"]) for lk in own):
                 continue
+            r = refine_hop(sl, h["f_off"], h["t0_s"], h["t1_s"], tu, cpf, W)
+            if r is None or r["z"] < HOP_Z or r["contrast"] < HOP_CON_DB or inside_link(r):
+                continue
+            if dup(r, hops):
+                # the same burst refined twice (two scan hits): keep the stronger CP fold, not the first one (an
+                # overlapping Wi-Fi channel can cut the first fit's band: 2.75 of 4.4 MHz, bench 2026-11-27)
+                same = [g for g in hops if _overlap(r["t0"], r["t1"], g["t0"], g["t1"]) > 0.5 * min(r["t1"] - r["t0"], g["t1"] - g["t0"])
+                        and _overlap(r["lo"], r["hi"], g["lo"], g["hi"]) > 0]
+                if not all(g["z"] < r["z"] for g in same):
+                    continue
+                hops = [g for g in hops if not any(g is s for s in same)]
             r["tracked"] = False
             hops.append(r)
         # hops the scan missed: re-test the times the frame cadence predicts, at a lower threshold

@@ -47,17 +47,22 @@ const std::vector<System>& systems() {
        {ism24, u51, ism58}, 1, {}, 2, 2.5, "M-lib + DJI specs (2T4R drones, O4 Air Unit Pro 2T2R)"},
       {"DJI O4 Air Unit (Lite, 1T1R)", 33.33, {0.0703}, {9.0, 18.0, 36.0, 54.0}, {u51, ism58}, 1, {}, 1, 2.5,
        "DJI O4 Air Unit specs (1T1R)"},
-      {"DJI O3 / O3+ (Air 2S, Mini 3/3 Pro, Mavic 3, Avata, O3 Air Unit)", 66.67, {0.0703}, {9.0, 18.0, 36.0},
+      {"DJI O4+ (Mini 5 Pro, Mavic 4 Pro)", 66.67, {0.0703}, {18.6}, {ism24, u51, ism58}, 1, {}, 0, 5.0,
+       "measured on a user-confirmed Mini 5 Pro (2026-06-30, 5770.51 MHz: 2048 @ 30.72 MSps, CP 144, 1240 sc, 5 ms "
+       "frames); its sync (ZC-1201 lead, dual-comb ZC-601) separates it from O3 / O2"},
+      {"DJI O3 / O3+ (Air 2S, Mini 3 Pro, Mavic 3, Avata, O3 Air Unit)", 66.67, {0.0703}, {9.0, 18.0, 36.0},
        {ism24, ism58}, 1, {}, 2, 0,
        "M-3p (Air 2S: 2048 @ 30.72 MSps, CP 144/160, SFBC), O3 Air Unit channels 5768.5 / 5804.5 / 5839.5"},
-      {"DJI OcuSync 2 (Mini 2, Mini SE 2, Air 2, Mavic 2)", 66.67, {0.0703, 0.0781}, {9.0, 18.0}, {ism24, ism58}, 0, {},
-       0, 0, "M-lib (Mini 2)"},
+      {"DJI OcuSync 2 (Mini 2, Mini 2 SE, Mini 3, Air 2, Mavic 2)", 66.67, {0.0703, 0.0781}, {9.0, 18.0}, {ism24, ism58}, 1, {},
+       0, 0, "M-lib (Mini 2); x.5 MHz centres measured on a Mini 2 (5770.6) and a Mini 2 SE (2430.51)"},
       {"DJI OcuSync 1 (Mavic Pro)", 66.67, {0.0703}, {1.3, 9.0, 18.0}, {ism24}, 2, {}, 0, 0,
        "DJI SDK (1.4 / 10 / 20 MHz), 1 MHz raster"},
       {"Herelink (CubePilot)", 66.67, {0.0703}, {18.0, 9.0}, {ism24}, 0, {}, 0, 5.0,
        "M-lib (LTE PSS/SSS; the herelink path names it when its PSS is found)"},
-      {"Autel SkyLink (EVO II / Lite+ / Nano / Max)", 66.67, {0.0703}, {9.0, 18.0}, {ism24, ism58, {900, 930}}, 0, {}, 0,
-       0, "vendor C-UAS white paper (600 sc); RFUAV (Nano ~20 MHz)"},
+      {"Autel SkyLink (EVO II / Lite+ / Nano / Max)", 66.67, {0.0703}, {9.0, 13.5, 18.0}, {ism24, ism58, {900, 930}}, 0, {},
+       0, 0,
+       "vendor C-UAS white paper (600 sc); measured 18 / 13.6 / 9 MHz (EVO II Pro / Nano / Lite, "
+       "research/drone_transmitters/20_non_dji_links.md)"},
       {"Walksnail Avatar HD (dual-antenna air unit: Pro / V2 / Moonlight / GT)", 91.43, {0.125}, {18.9}, {ism58, u51}, 3,
        cat(djifpv, race), 2, 7.163, "waveshark #226 (802.16e 20 MHz, 1729 sc, STBC matrix A, frame 7.163 ms)"},
       {"Walksnail Avatar HD (single-antenna air unit: Mini 1S / Mini 1S Lite / Nano)", 91.43, {0.125}, {18.9},
@@ -144,9 +149,10 @@ const std::vector<ModelEntry>& model_table() {
       {"DJI O4 (Mini 4 Pro, Air 3/3S, Avata 2, Neo/Flip, O4 Air Unit Pro)", "DJI O4",
        {"Mini 4 Pro", "Air 3", "Air 3S", "Avata 2", "Neo", "Flip", "Matrice 4", "O4 Air Unit Pro"}},
       {"DJI O4 Air Unit (Lite, 1T1R)", "DJI O4", {"O4 Air Unit (Lite)"}},
-      {"DJI O3 / O3+ (Air 2S, Mini 3/3 Pro, Mavic 3, Avata, O3 Air Unit)", "DJI O3",
+      {"DJI O4+ (Mini 5 Pro, Mavic 4 Pro)", "DJI O4+", {"Mini 5 Pro", "Mavic 4 Pro"}},
+      {"DJI O3 / O3+ (Air 2S, Mini 3 Pro, Mavic 3, Avata, O3 Air Unit)", "DJI O3",
        {"Air 2S", "Mini 3 Pro", "Mavic 3 / 3 Classic / 3 Pro", "Avata", "Matrice 30", "O3 Air Unit"}},
-      {"DJI OcuSync 2 (Mini 2, Mini SE 2, Air 2, Mavic 2)", "DJI OcuSync 2",
+      {"DJI OcuSync 2 (Mini 2, Mini 2 SE, Mini 3, Air 2, Mavic 2)", "DJI OcuSync 2",
        {"Mini 2 / Mini 4K / Mini 2 SE", "Mini 3", "Mavic Air 2", "Mavic 2 Pro / Zoom"}},
       {"DJI OcuSync 1 (Mavic Pro)", "DJI OcuSync 1", {"Mavic Pro"}},
       {"Herelink (CubePilot)", "Herelink", {"Herelink (v1.1 / v2: identical on air)"}},
@@ -251,10 +257,24 @@ Json hop_model(std::optional<double> hop_bw_mhz, std::optional<double> hop_us, s
       {"DJI FPV", "DJI", 5.0, 0.64, 4.0}, {"DJI Avata 2", "DJI", 7.0, 0.41, 2.0},
       {"DJI Mavic 3 Pro", "DJI", 4.78, 1.7, 6.0}, {"DJI Mini 3", "DJI", 3.5, 0.56, 5.96},
       {"DJI Mini 4 Pro", "DJI", 6.54, 0.404, 2.5},
+      // measured 2026-11-27 on the user-labelled Mini 5 Pro (O4+) capture LIVE_DJI_O4PLUS_MINI5PRO_5770MHz
+      {"DJI Mini 5 Pro (O4+)", "DJI", 4.39, 0.80, 5.0},
       {"DJI OcuSync 2 aircraft (Mini 2-class; model unresolved)", "DJI", 1.1, 0.51, 0.0},
-      {"Herelink", "Herelink", 2.96, 0.52, 5.16}, {"Skydroid H12", "Skydroid", 6.06, 0.25, 2.97},
-      {"Skydroid T10", "Skydroid", 5.27, 0.27, 2.91}, {"Siyi MK15", "Siyi", 3.32, 1.55, 4.99},
-      {"Siyi MK32", "Siyi", 7.23, 0.47, 5.01}, {"Siyi FT24", "Siyi", 4.59, 1.61, 0.0}};
+      {"Herelink", "Herelink", 2.96, 0.52, 5.16},
+      // RFUAV; the FCC filings state ~1.5 MHz FHSS for the same models (rows below), unresolved (python catalog.py)
+      {"Skydroid H12", "Skydroid", 6.06, 0.25, 2.97},
+      {"Skydroid T10", "Skydroid", 5.27, 0.27, 2.91},
+      // FCC test reports: 99 % OBW and pulse width stated, hop period not
+      {"Skydroid H12 (FCC-filed FHSS link)", "Skydroid", 1.49, 0.334, 0.0},
+      {"Skydroid T10 (FCC-filed FHSS link)", "Skydroid", 1.45, 0.333, 0.0},
+      // the 2.4 GHz versions (research/drone_transmitters/20_non_dji_links.md section 2.2)
+      {"SIYI MK15E (2.4 GHz)", "Siyi", 3.32, 1.55, 4.99},
+      {"SIYI MK32E (2.4 GHz)", "Siyi", 7.23, 0.47, 5.01}, {"Siyi FT24", "Siyi", 4.59, 1.61, 0.0},
+      // third-party measured, one unit each (20_non_dji_links.md section 5)
+      {"Autel EVO II Pro / EVO Lite (SkyLink)", "Autel", 1.2, 0.8, 0.0},
+      {"YunZhuo (Skydroid) H16", "Skydroid", 10.05, 1.05, 5.09},
+      {"YunZhuo (Skydroid) H30", "Skydroid", 4.5, 1.36, 5.0},
+      {"YunZhuo (Skydroid) H12 (second recording)", "Skydroid", 4.68, 2.58, 3.0}};
   struct R { const char* model; const char* brand; double w0, w1, t, p0, p1; };
   static const R kRange[] = {{"DJI O4 aircraft (model unresolved)", "DJI", 4.4, 7.0, 0.41, 2.0, 2.5}};
   if (!hop_bw_mhz || !hop_us || *hop_bw_mhz == 0 || *hop_us == 0) return nullptr;
@@ -279,6 +299,122 @@ Json hop_model(std::optional<double> hop_bw_mhz, std::optional<double> hop_us, s
                          (period_ms ? py_str(Json(*period_ms)) : std::string("None")) + " ms match the published timing of " +
                          list + " (one measured unit per model: low confidence)";
   return drone_models::model_block(fam + " (hop timing)", names, {ev}, "inferred");
+}
+
+// ---------------------------------------------------------------- sync-sequence signatures (research 2026-10-31)
+// python SYNC_SYSTEMS / sync_match (same rows, same order)
+namespace {
+struct SyncRoot {
+  int64_t root;
+  const char* model;
+  const char* basis;
+};
+struct SyncSys {
+  const char* system;
+  std::vector<std::string> models;
+  double scs;
+  const char* mapping;
+  int64_t length;  // 0 = None (601 or 1201)
+  const char* cadence;
+  std::vector<SyncRoot> roots;
+  const char* note;
+};
+const std::vector<SyncSys>& sync_systems() {
+  static const std::vector<SyncSys> t = {
+      {"DJI O4+", {"Mini 5 Pro", "Mavic 4 Pro"}, 15.0, "contiguous", 1201, "lead",
+       {{232, "Mini 5 Pro",
+         "labelled Mini 5 Pro capture (2026-06-30, 5770 MHz) and the public O4+ decoder "
+         "(github huangjiansheng321-cloud/dji-drone-ocusync-research) agree"}},
+       "ZC-1201 once per burst, ~80 us before it; 13-symbol blocks"},
+      {"DJI O4+", {"Mini 5 Pro", "Mavic 4 Pro"}, 15.0, "comb2_dual", 601, "block13",
+       {{136, "Mini 5 Pro", "labelled Mini 5 Pro capture (2026-06-30): odd branch root 136, even branch root 116"}},
+       "dual-comb ZC-601 references (odd root 136 / even root 116), twice per 13-symbol block (spacing 7 / 6)"},
+      {"DJI O4", {"Mini 4 Pro", "Air 3", "Air 3S", "Avata 2", "Neo", "Flip", "Matrice 4", "O4 Air Unit"}, 30.0,
+       "contiguous", 601, "frame",
+       {{155, "Mini 4 Pro", "labelled Mini 4 Pro capture (2026-10-26 firmware, 2480 MHz)"},
+        {291, "Mini 4 Pro",
+         "labelled Mini 4 Pro capture, older firmware (2026-06-09, 5770 MHz, 20 MHz mode); per firmware or per unit "
+         "is not yet known"},
+        {330, "Air 3S", "public O4 decoder (github huangjiansheng321-cloud/dji-drone-ocusync-research)"}},
+       "ZC-601 at every 2.5 ms TDD frame start"},
+      {"DJI OcuSync 2 (O2)", {"Mini 2", "Mini 2 SE", "Mini 4K", "Mini 3", "Mavic Air 2", "Mavic 2"}, 15.0,
+       "contiguous", 0, "slot", {},
+       "ZC-601 (10 MHz) / ZC-1201 (20 MHz) at every 0.5 ms slot start; the root is per link, not per model (one Mini 2: 820 / 754 / "
+       "218; Mini 2 SE: 365; Mini 3: 1025), so the model needs DroneID (product type)"},
+      {"DJI O3", {"Air 2S", "Mini 3 Pro", "Mavic 3", "Avata", "Matrice 30", "O3 Air Unit"}, 15.0, "comb2_dual", 601,
+       "slot", {}, "dual-comb ZC-601 (separate even / odd roots), every 0.5 ms in a burst (public O3 decoder, Air 2S)"},
+  };
+  return t;
+}
+bool has_int(const Json& a, int64_t v) {
+  for (const auto& x : a)
+    if (x.is_number_integer() && x.get<int64_t>() == v) return true;
+  return false;
+}
+std::string seq_name(const Json& q) {
+  return "ZC-" + py_str(q["length"]) + " root " + py_str(q["root"]) + " (" + q["mapping"].get<std::string>() + ")";
+}
+}  // namespace
+
+Json sync_match(const Json& sequences, double scs_khz) {
+  if (!sequences.is_array() || sequences.empty()) return nullptr;
+  for (const auto& r : sync_systems()) {
+    if (std::fabs(scs_khz / r.scs - 1) > 0.03) continue;
+    for (const auto& q : sequences) {
+      if (q["mapping"].get<std::string>() != r.mapping) continue;
+      const Json& Lq = q["length"];
+      if (r.length != 0 && !(Lq.is_number_integer() && Lq.get<int64_t>() == r.length)) continue;
+      if (r.length == 0 && !(Lq.is_number_integer() && (Lq.get<int64_t>() == 601 || Lq.get<int64_t>() == 1201))) continue;
+      const Json& sp = q["spacing_symbols"];
+      const std::string cad = r.cadence;
+      if (cad == "slot") {  // 7 among the spacings, or all multiples of 7 (a weak link shows only some slots)
+        bool all7 = sp.is_array() && !sp.empty();
+        for (const auto& v : sp) all7 = all7 && v.get<int64_t>() % 7 == 0;
+        if (has_int(sp, 6) || has_int(sp, 13) || !(has_int(sp, 7) || all7)) continue;
+      }
+      if (cad == "lead" && q["burst_position"].get<int64_t>() != -1) continue;
+      if (cad == "block13" && !(has_int(sp, 6) || has_int(sp, 13))) continue;
+      if (cad == "frame") {
+        const double spread = q.contains("frame_phase_spread_us") && q["frame_phase_spread_us"].is_number()
+                                  ? q["frame_phase_spread_us"].get<double>() : 1e9;
+        if (!(spread < 50 && q["burst_position"].get<int64_t>() == 0)) continue;
+      }
+      std::vector<std::string> ev = {"sync: ZC-" + py_str(q["length"]) + " root " + py_str(q["root"]) + " (" +
+                                     q["mapping"].get<std::string>() + ", corr " + py_str(q["root_corr"]) + ") on " +
+                                     py_str(q["n_symbols"]) + " symbols: " + r.note};
+      Json mb;
+      const SyncRoot* hit = nullptr;
+      if (q["root"].is_number_integer())
+        for (const auto& sr : r.roots)
+          if (sr.root == q["root"].get<int64_t>()) hit = &sr;
+      if (hit) {
+        ev.push_back("root " + py_str(q["root"]) + " = " + hit->model + ": " + hit->basis);
+        mb = drone_models::model_block(r.system, {hit->model}, ev, "inferred");
+      } else {
+        mb = drone_models::model_block(r.system, r.models, ev, "inferred",
+                                       r.roots.empty() ? "the sync root is not model-specific for this system" : "");
+      }
+      Json out = Json::object();
+      out["system"] = r.system;
+      out["sequence"] = seq_name(q);
+      out["model"] = mb;
+      return out;
+    }
+  }
+  for (const auto& q : sequences) {
+    const Json& Lq = q["length"];
+    if (!(Lq.is_number_integer() && (Lq.get<int64_t>() == 601 || Lq.get<int64_t>() == 1201)) || q["root"].is_null())
+      continue;
+    std::vector<std::string> ev = {"sync: ZC-" + py_str(q["length"]) + " root " + py_str(q["root"]) + " (" +
+                                   q["mapping"].get<std::string>() + ", corr " + py_str(q["root_corr"]) +
+                                   "): DJI's ZC lengths, no tabulated generation matches"};
+    Json out = Json::object();
+    out["system"] = "DJI OcuSync family (generation unresolved)";
+    out["sequence"] = seq_name(q);
+    out["model"] = drone_models::model_block("DJI OcuSync", {}, ev, "inferred", "sync sequence not in the table");
+    return out;
+  }
+  return nullptr;
 }
 
 }  // namespace si::rx::digital_vtx::catalog

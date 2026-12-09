@@ -63,7 +63,102 @@ _TS15 = _SYM15 / _R15
 
 def _is_ofdm15(e):
     f = e.features or {}
+    if _is_generic_ofdm(e):
+        return False
     return abs(float(f.get("scs_khz", 0)) - 15.0) < 0.5 or e.family in ("dji_ocusync", "dji_droneid")
+
+
+# ----------------------------------------------------------- any CP-OFDM numerology (blind links / hops)
+# Emissions that carry their own measured numerology (digital_vtx: tu_us, cp_us) of any make. Their integer
+# subcarrier is not resolved (no DC null or reference symbol is known for an unknown system, and a band-edge fit
+# is +-several subcarriers on a hop beside other signals), so the carrier is measured MODULO the subcarrier
+# spacing: the CP-phase fine CFO relative to the nominal channel on OFDM_RASTER. One crystal gives the same
+# residual on every burst and hop; another radio's is uniform over the spacing (bench 2026-11-27: Mini 5 Pro O4+
+# video 7 bursts +6.5..+7.8 kHz, its RC hops +6.4..+7.8 kHz; Mini 4 Pro O4 video +1.6..+1.9 kHz, hops -8.3 / -8.4).
+OFDM_RASTER = (0.0, 0.5e6)          # DJI x.5 MHz; integer-MHz rasters (raceband, AR8030) lie on it too
+GENERIC_BW_OVERSAMPLE = 1.15        # working rate N / Tu >= 1.15 x the occupied band
+GENERIC_LEAD_SYMBOLS = 2            # the energy edge can be early: look this many symbols before it
+GENERIC_ON_FRAC = 0.5               # first symbol: CP correlation >= this x the burst median
+
+
+def _is_generic_ofdm(e):
+    f = e.features or {}
+    return e.family == "digital_vtx" and bool(f.get("tu_us")) and bool(f.get("cp_us"))
+
+
+def _share_nominals(es):
+    """Bursts of one type less than one raster step apart are one channel: they take the raster nominal of
+    the member whose band centre lies closest to a raster point (a band fit 250+ kHz off rounds to the
+    neighbouring point; bench 2026-11-27, Mini 5 Pro hop at 5792.943 MHz on the 5792.5 MHz channel)."""
+    groups = {}
+    for e in es:
+        groups.setdefault((e.family, e.label), []).append(e)
+    for g in groups.values():
+        g = sorted(g, key=lambda e: e.center_mhz)
+        clusters = []
+        for e in g:
+            if clusters and (e.center_mhz - clusters[-1][-1].center_mhz) * 1e6 < e.features["raster_step_hz"]:
+                clusters[-1].append(e)
+            else:
+                clusters.append([e])
+        for cl in clusters:
+            if len(cl) < 2:
+                continue
+            best = min(cl, key=lambda e: (abs(e.center_mhz * 1e6 - e.features["raster_nominal_hz"]), e.start_us))
+            nom = best.features["raster_nominal_hz"]
+            for e in cl:
+                f = e.features
+                if f["raster_nominal_hz"] != nom:
+                    W = f["cfo_wrap_hz"]
+                    f["cfo_wrapped_hz"] = (f["cfo_wrapped_hz"] + f["raster_nominal_hz"] - nom + W / 2) % W - W / 2
+                    f["raster_nominal_hz"] = nom
+
+
+def _cp_wrapped(ch, fc, e, raster=OFDM_RASTER):
+    """Fine CFO modulo the subcarrier spacing, relative to the nominal raster channel, and the first symbol's
+    start on the burst's CP grid. Returns dict or None."""
+    f = e.features
+    tu, tcp = float(f["tu_us"]) * 1e-6, float(f["cp_us"]) * 1e-6
+    bw = (e.f_hi_mhz - e.f_lo_mhz) * 1e6
+    N = 64
+    while N / tu < GENERIC_BW_OVERSAMPLE * bw:
+        N *= 2
+    R = N / tu
+    ncp = max(1, int(round(tcp / tu * N)))
+    P = N + ncp
+    f0 = e.center_mhz * 1e6 - fc
+    y = ch.slice(f0, min(0.5 * bw * 1.05, 0.475 * R), R)
+    a = max(0, int(e.start_us * 1e-6 * R) - GENERIC_LEAD_SYMBOLS * P)
+    b = min(len(y), int(e.end_us * 1e-6 * R))
+    seg = y[a:b]
+    if len(seg) < N + 4 * P:
+        return None
+    c = np.convolve(seg[N:] * np.conj(seg[:-N]), np.ones(ncp), "valid")   # CP correlation at every start
+    k = len(c) // P
+    m = np.abs(c[:k * P]).reshape(k, P).mean(0)
+    ph = int(np.argmax(m))
+    cc = c[ph::P][:k]
+    mag = np.abs(cc)
+    lead = GENERIC_LEAD_SYMBOLS
+    med = float(np.median(mag[lead:])) if k > lead + 2 else float(np.median(mag))
+    on = np.nonzero(mag >= GENERIC_ON_FRAC * med)[0]
+    if len(on) < 3:
+        return None
+    j0 = int(on[0])
+    use = cc[on]
+    nu = float(np.angle(np.sum(use))) / (2 * np.pi * tu)
+    circ = float(np.abs(np.sum(use / (np.abs(use) + 1e-30)))) / len(use)
+    sig_phi = math.sqrt(max(-2 * math.log(max(circ, 1e-6)), 1e-4)) / math.sqrt(len(use))
+    scs = 1.0 / tu
+    off, step = raster
+    nom = off + round((e.center_mhz * 1e6 - off) / step) * step
+    r = (fc + f0 + nu - nom + scs / 2) % scs - scs / 2
+    # grid phase: parabolic peak of the folded CP metric (sub-sample), first symbol on it
+    frac = _parabolic(m, ph) if 0 < ph < P - 1 else 0.0
+    t0 = (a + ph + frac + j0 * P) / R
+    sig_t = max(0.25 * ncp / math.sqrt(len(use)), 0.5) / R
+    return dict(cfo_wrapped_hz=r, sigma_hz=sig_phi / (2 * np.pi * tu), scs_hz=scs, nominal_hz=nom,
+                raster_step_hz=step, t_start=t0, sig_t=sig_t, circ=circ, n_sym=len(use))
 
 
 def _cp_metric(y, N, cp):
@@ -368,6 +463,18 @@ def measure_fingerprints(x, fs, fc, emissions, ch=None, notch_hz=()):
     if ch is None:                     # notch CW spurs / LO leakage: a tone correlates at every lag
         notch = list(notch_hz) or [(sp["offset_hz"], 30e3) for sp in SS.find_spurs(x, fs, fc)]
         ch = SS.Channelizer(np.asarray(x, np.complex128), fs, notch)
+    for e in emissions:
+        if not _is_generic_ofdm(e):
+            continue
+        it = _cp_wrapped(ch, fc, e)
+        if it is None:
+            continue
+        f = e.features
+        f.update(cfo_wrapped_hz=it["cfo_wrapped_hz"], cfo_wrapped_sigma_hz=it["sigma_hz"], cfo_wrap_hz=it["scs_hz"],
+                 raster_nominal_hz=it["nominal_hz"], raster_step_hz=it["raster_step_hz"],
+                 t_start_us=it["t_start"] * 1e6, t_sigma_us=it["sig_t"] * 1e6, timing_source="cp_grid",
+                 cp_coherence=round(it["circ"], 3), n_cp_symbols=it["n_sym"])
+    _share_nominals([e for e in emissions if _is_generic_ofdm(e) and "cfo_wrapped_hz" in e.features])
     groups = {}
     for i, e in enumerate(emissions):
         if _is_ofdm15(e):
@@ -439,6 +546,22 @@ MODELS = {("dji_ocusync", "ocusync_uplink"): DJI_UPLINK,
 for _lab in ("video_10MHz", "video_20MHz", "video_o4_10MHz", "video_o4_20MHz"):
     MODELS[("dji_ocusync", _lab)] = dict(DJI_DRONEID, variable_length=True)
 MODELS[("dji_ocusync", "uplink")] = DJI_UPLINK                 # det_dji's label for the RC uplink
+# digital_vtx blind CP-OFDM of any make (labels ofdm_hop_<SCS>kHz / ofdm_link_<SCS>kHz, by prefix in _model).
+# Hops: one RC transmit chain on its own frame clock (hop_period_ms from the detector); start on the CP grid:
+# bench 2026-11-27 same-radio hops 0.2-0.3 us off a 5 / 2.5 ms lattice (Mini 5 Pro, Mini 4 Pro), an energy edge
+# one symbol early is the outlier. Carrier modulo the SCS (see _cp_wrapped): one radio's bursts spread ~500 Hz
+# at 5.8 GHz (0.09 ppm). Video links: variable burst lengths and starts (re-timed per burst), so no lattice.
+LINK_P_CHANCE_MAX = 0.5      # a wrapped-offset match this likely by chance is no evidence of one system
+LINK_PPM_SIGMA = 0.1         # uplink-to-downlink lock residual (ppm) for drone-system linking
+FRAME_REL_SIGMA = 0.005      # a detector-estimated hop period (energy edges): 5.02 ms for the true 5.000 ms
+SYMBOL_SLIP_EPS = 0.2        # the first symbol of a hop found one symbol late / early (weak first symbol)
+WRAP_OUTLIER_SIGMA = 4.0     # summary: a burst this far from the others' mean is dropped (collision)
+WRAP_SLIP_EPS = 0.25        # cross-channel: the nominal of one hop rounded to the neighbouring raster point
+                             # (a band fit > step/2 off) shifts its residual by (step mod SCS)
+DIGITAL_HOP = dict(variable_length=False, lattices=[], frame_rel_sigma=FRAME_REL_SIGMA, symbol_slip=True, jitter_us=2.0, chan_delay_us_per_mhz=0.02, raster=OFDM_RASTER,
+                   ppm_h1=0.1, ppm_drift_per_s=0.05, ppm_pop=2.0, snr_h1_db=5.0, single_tx=True)
+DIGITAL_LINK = dict(DIGITAL_HOP, variable_length=True)
+FAMILY_PREFIX_MODELS = {("digital_vtx", "ofdm_hop_"): DIGITAL_HOP, ("digital_vtx", "ofdm_link_"): DIGITAL_LINK}
 
 EPS_OUTLIER = 0.03          # per-cue probability that a same-radio measurement is an outlier
                             # (mis-resolved subcarrier, collision, energy-edge start): caps negative LLRs
@@ -450,10 +573,16 @@ LLR_VETO = -12.0            # a pair this unlikely is never merged
 
 def _model(e, models=None):
     m = dict(DEFAULT_MODEL)
-    m.update((models or MODELS).get((e.family, e.label), MODELS.get((e.family, e.label), {})))
+    spec = (models or MODELS).get((e.family, e.label), MODELS.get((e.family, e.label)))
+    if spec is None:
+        spec = next((v for (fam, pre), v in FAMILY_PREFIX_MODELS.items()
+                     if e.family == fam and e.label.startswith(pre)), {})
+    m.update(spec)
     f = e.features or {}
-    if f.get("frame_period_ms") and not m["lattices"]:          # detector-measured frame clock
-        m["lattices"] = [(float(f["frame_period_ms"]) * 1e3, (0.0,), 1.0)]
+    fp = f.get("frame_period_ms") or f.get("hop_period_ms")
+    if fp and not m["lattices"] and spec is not DIGITAL_LINK:      # detector-measured frame clock (a blind
+        # video link re-times every burst: its starts are not on the frame lattice)
+        m["lattices"] = [(float(fp) * 1e3, (0.0,), 1.0)]
     return m
 
 
@@ -556,7 +685,9 @@ def _cue_timing(a, b, ma, ppm_pair):
         e, se = 0.0, 25.0
     dfm = abs(a.center_mhz - b.center_mhz)
     same_ch = dfm < 0.5 * max(_bw(a), 0.2)
-    sig = math.sqrt(sa ** 2 + sb ** 2 + ma["jitter_us"] ** 2
+    n_fr = abs(dt) / ma["lattices"][0][0]
+    sig = math.sqrt(sa ** 2 + sb ** 2 + ma["jitter_us"] ** 2 + (n_fr * ma.get("frame_rel_sigma", 0.0)
+                                                                   * ma["lattices"][0][0]) ** 2
                     + (0 if same_ch else (ma["chan_delay_us_per_mhz"] * dfm) ** 2)
                     + (abs(dt) * se * 1e-6) ** 2)
     # a radio slipping its frame clock between two bursts of one capture is rare; a bad
@@ -564,9 +695,13 @@ def _cue_timing(a, b, ma, ppm_pair):
     fine = all((e.features or {}).get("timing_source") == "reference_symbols" for e in (a, b))
     eps = EPS_TIMING_FINE if fine else EPS_OUTLIER
     ratio, best = 0.0, None
+    sym = float((a.features or {}).get("symbol_us") or 0.0) if ma.get("symbol_slip") else 0.0
     for frame, offs, w in ma["lattices"]:
         fr = frame * (1 - e * 1e-6)
         rr, res, d = _lattice_ratio(dt, sig, fr, [o * (1 - e * 1e-6) for o in offs])
+        if sym:                  # one hop's first symbol found a symbol off: the same lattice shifted by +-1 symbol
+            rs = sum(_lattice_ratio(dt + k * sym, sig, fr, [o * (1 - e * 1e-6) for o in offs])[0] for k in (-1, 1))
+            rr = (1 - SYMBOL_SLIP_EPS) * rr + 0.5 * SYMBOL_SLIP_EPS * rs
         ratio += w * ((1 - eps) * rr + eps)
         if best is None or frame < best[3]:          # report vs. the finest (slot) grid
             best = (rr, res, d, frame)
@@ -581,7 +716,49 @@ def _cue_timing(a, b, ma, ppm_pair):
                 residual_us=res, sigma_us=sig)
 
 
+def _wrapped(e):
+    f = e.features or {}
+    if f.get("cfo_wrapped_hz") is None:
+        return None
+    return (float(f["cfo_wrapped_hz"]), float(f.get("cfo_wrapped_sigma_hz") or 200.0), float(f["cfo_wrap_hz"]),
+            float(f.get("raster_nominal_hz") or e.center_mhz * 1e6), float(f.get("raster_step_hz") or 0.0))
+
+
+def _wn(d, s, w):
+    """wrapped normal density on a circle of circumference w"""
+    return sum(_npdf(d + k * w, s) for k in range(-2, 3))
+
+
+def _cue_oscillator_wrapped(a, b, ma):
+    """Carrier offsets known modulo the subcarrier spacing W: one crystal -> the same residual (wrapped normal),
+    independent crystals -> uniform over W. Cross-channel pairs allow the raster slip (step mod W)."""
+    wa, wb = _wrapped(a), _wrapped(b)
+    if wa is None or wb is None or abs(wa[2] - wb[2]) > 1e-6 * wa[2]:
+        return None
+    ra, sa, W, na, step = wa
+    rb, sb, _, nb, _ = wb
+    d = (rb - ra + W / 2) % W - W / 2
+    f = 0.5 * (na + nb)
+    dtau = abs(_t(b)[0] - _t(a)[0]) * 1e-6
+    s1 = math.sqrt(sa ** 2 + sb ** 2 + (ma["ppm_h1"] * f * 1e-6) ** 2 + (ma["ppm_drift_per_s"] * dtau * f * 1e-6) ** 2
+                   + (2 * ma["ppm_pop"] * abs(na - nb) * 1e-6) ** 2)   # offset scales with the carrier
+    if s1 >= W / 6:
+        return None                                    # too imprecise to say anything modulo W
+    slip = (step % W) if (na != nb and step) else 0.0
+    eps_slip = WRAP_SLIP_EPS if slip else 0.0
+    same = (1 - EPS_OUTLIER - eps_slip) * _wn(d, s1, W) + EPS_OUTLIER / W
+    if slip:
+        same += 0.5 * eps_slip * (_wn(d - slip, s1, W) + _wn(d + slip, s1, W))
+    llr = math.log(max(same * W, 1e-300))
+    return dict(cue="oscillator_wrapped", llr=llr, dhz=d,
+                detail=f"carrier offset modulo {W/1e3:g} kHz vs the {step/1e6:g} MHz raster: {ra:+.0f} vs {rb:+.0f} Hz, "
+                       f"diff {d:+.0f} Hz; one crystal => 0 +- {s1:.0f} Hz, independent crystals => uniform over "
+                       f"{W/1e3:g} kHz")
+
+
 def _cue_oscillator(a, b, ma):
+    if _wrapped(a) is not None and _wrapped(b) is not None:
+        return _cue_oscillator_wrapped(a, b, ma)
     pa, sa, srca = _ppm(a, ma); pb, sb, srcb = _ppm(b, ma)
     ca, sca = _carrier(a); cb, scb = _carrier(b)
     dtau = abs(_t(b)[0] - _t(a)[0]) * 1e-6
@@ -817,6 +994,35 @@ def _summarise(eid, es, idx, M_sub, ma, prior_logit):
                   carrier_ppm_source=pp[0][2],
                   carrier_offset_hz_per_hop=[None if p[0] is None else round(p[0] * e.center_mhz, 0)
                                              for p, e in zip(pp, es)])
+    wr = [w for w in (_wrapped(e) for e in es) if w is not None]
+    if wr:                      # circular inverse-variance mean of the carrier offset modulo the SCS
+        W = wr[0][2]
+        wts = np.array([1 / (w[1] ** 2 + (ma["ppm_h1"] * w[3] * 1e-6) ** 2) for w in wr])
+        # one pass of outlier rejection (a burst hit by another signal): drop members more than
+        # WRAP_OUTLIER_SIGMA from the mean of the others, keep at least two
+        n_nom = len({w[3] for w in wr})
+        per_burst = [round(w[0], 0) for w in wr]
+        n_out = 0
+        if len(wr) >= 3:
+            keep = []
+            for i, w in enumerate(wr):
+                o = [x for j, x in enumerate(wr) if j != i]
+                wo = np.array([wts[j] for j in range(len(wr)) if j != i])
+                mo = float(np.angle(np.sum(wo * np.exp(2j * np.pi * np.array([x[0] for x in o]) / W)))) / (2 * np.pi) * W
+                so = math.sqrt(1 / wts[i] + 1 / np.sum(wo))
+                keep.append(abs((w[0] - mo + W / 2) % W - W / 2) <= WRAP_OUTLIER_SIGMA * so)
+            if sum(keep) >= 2:
+                n_out = len(wr) - sum(keep)
+                wts = np.array([x for x, k in zip(wts, keep) if k])
+                wr = [w for w, k in zip(wr, keep) if k]
+        z = np.sum(wts * np.exp(2j * np.pi * np.array([w[0] for w in wr]) / W))
+        mu = float(np.angle(z)) / (2 * np.pi) * W
+        dev = np.array([(w[0] - mu + W / 2) % W - W / 2 for w in wr])
+        fp.update(cfo_wrapped_hz=round(mu, 1), cfo_wrapped_sigma_hz=round(float(1 / np.sqrt(np.sum(wts))), 1),
+                  cfo_wrapped_spread_hz=round(float(np.sqrt(np.sum(wts * dev ** 2) / np.sum(wts))), 1),
+                  cfo_wrap_hz=round(W, 3), cfo_raster_step_hz=wr[0][4], cfo_n_nominals=n_nom,
+                  cfo_outliers=int(n_out),
+                  cfo_wrapped_per_burst_hz=per_burst)
     ff = _frame_fit(es, ma, ppm)
     if ff:
         fp.update(timing_residual_rms_ns=ff["residual_rms_ns"], timing_residual_ns=ff["residual_ns"])
@@ -851,6 +1057,10 @@ def _summarise(eid, es, idx, M_sub, ma, prior_logit):
                       f"phase {ff['frame_phase_us']/1e3:.4f} ms): residual rms {ff['residual_rms_ns']:.0f} ns "
                       f"over {np.ptp(t)/1e3:.1f} ms; an independent radio's start is uniform over "
                       f"~{min(fr / len(o) for fr, o, _ in ma['lattices'])/1e3:g} ms")
+        if len(wr) >= 2:
+            ev.append(f"oscillator: carrier offset {fp['cfo_wrapped_hz']:+.0f} Hz modulo {fp['cfo_wrap_hz']/1e3:g} kHz "
+                      f"on {len(wr)} bursts (spread {fp['cfo_wrapped_spread_hz']:.0f} Hz) across "
+                      f"{chans[0]:.1f}-{chans[-1]:.1f} MHz: one crystal; another radio's is uniform over the spacing")
         if len(pv) >= 2:
             ev.append(f"oscillator: carrier offset {ppm:+.3f} ppm on all {len(pv)} hops "
                       f"(weighted spread {fp['carrier_ppm_spread']:.3f} ppm) across {chans[0]:.1f}-{chans[-1]:.1f} MHz: "
@@ -923,6 +1133,23 @@ def associate(emissions, fc=None, models=None, prior_same=0.5, return_matrix=Fal
             if a is b or a.family.split("_")[0] != b.family.split("_")[0] or a.label == b.label:
                 continue
             pa, pb = a.fingerprint.get("carrier_ppm"), b.fingerprint.get("carrier_ppm")
+            wa, wb = a.fingerprint.get("cfo_wrapped_hz"), b.fingerprint.get("cfo_wrapped_hz")
+            if (pa is None or pb is None) and wa is not None and wb is not None \
+                    and a.fingerprint["cfo_wrap_hz"] == b.fingerprint["cfo_wrap_hz"]:
+                W = a.fingerprint["cfo_wrap_hz"]
+                f_hz = 0.5 * (a.frequencies[0] + b.frequencies[0]) * 1e6
+                s = math.sqrt(a.fingerprint["cfo_wrapped_sigma_hz"] ** 2 + b.fingerprint["cfo_wrapped_sigma_hz"] ** 2
+                              + (LINK_PPM_SIGMA * f_hz * 1e-6) ** 2)
+                d = (wa - wb + W / 2) % W - W / 2
+                pch = min(1.0, 6 * s / W)
+                if s < W / 6 and abs(d) < 3 * s and pch <= LINK_P_CHANCE_MAX:
+                    a.linked.append(dict(other=b.emitter_id, label=b.label, dhz=round(d, 1),
+                                         p_chance=round(pch, 3),
+                                         note=f"same carrier offset modulo {W/1e3:g} kHz within error ({d:+.0f} Hz, "
+                                              f"sigma {s:.0f} Hz; an unrelated radio matches by chance with "
+                                              f"p ~ {pch:.2f}): likely one drone system, the "
+                                              f"controller locked to the drone"))
+                continue
             if pa is None or pb is None:
                 continue
             sa = math.hypot(a.fingerprint["carrier_ppm_sigma"], 0.1)
@@ -957,7 +1184,8 @@ def report(emitters, emissions=None):
             lines.append(f"   vs {s['other']}: {s['verdict']} (mean LLR {s['mean_llr']:+.1f}, P(same) {s['p_same']:.2g}) "
                          f"cues {s['cue_mean_llr']}")
         for s in e.linked:
-            lines.append(f"   linked to {s['other']} ({s['label']}): dppm {s['dppm']:+.3f} -- {s['note']}")
+            dd = f"dppm {s['dppm']:+.3f}" if "dppm" in s else f"dHz {s['dhz']:+.0f}"
+            lines.append(f"   linked to {s['other']} ({s['label']}): {dd} -- {s['note']}")
     return "\n".join(lines)
 
 

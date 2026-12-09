@@ -303,3 +303,27 @@ library `dji.detect` with DroneID decode, plus the external decoder's legacy mod
   is encrypted or scrambled differently. So **code 93 (Mini 4 Pro) is not confirmed**, and the 8-symbol frame is
   **not** exclusive to the Mavic Pro / Mavic 2 family (§4): the library's candidate list now includes the Mini 4 Pro.
 - **No code above 70 could be confirmed** from these recordings.
+
+## 8. O4 DroneID, 10-symbol frame, on a real Mini 5 Pro (bench 2026-12-04)
+Recording: `testdata/live/LIVE_DJI_O4PLUS_MINI5PRO_5770MHz` (= `D_20260630-140804`, user-confirmed Mini 5 Pro). The user's
+annotators labelled the burst `remote_id`. Their test vectors use a separate `drone_id` class for classic DroneID.
+- **Burst:** one per 33 ms block, at 1.842–2.556 ms, right after a video burst. Carrier 5746.51 MHz (x.5 raster); it
+  is not on the classic 5.8 GHz DroneID list.
+- **Numerology:** 15 kHz SCS, 600 used subcarriers + empty DC (9 MHz), CP 80/72 at 15.36 MSps (CP 80, 72 × 8, 80), so the
+  classic numerology.
+- **Layout:** `Q Q Q | ZA ZA | ZB ZB | Q Q Q`. ZA = ZC-601 root **485** (symbols 3, 4), ZB = ZC-601 root **600**
+  (symbols 5, 6), DJI mapping (middle value dropped, empty DC). This matches the 10-symbol "dynamic-root" structure
+  in the luyii README (GPL-3, facts only), which names the Mini 5 Pro as its tested aircraft.
+  - The ZA/ZB channel estimates agree at 0.73; the classic vector 5P8/D_20260529-125115 agrees at 0.67.
+  - Whether root 485 changes per burst, unit or session ("dynamic") is not known: there is one burst in this block.
+- **Demodulation:**
+  - The reference decoder's chain was generalised to the 10-symbol layout (scratch code, not in the library). It still
+    decodes the classic vector, so the harness is validated.
+  - On the Mini 5 Pro burst, the 6 QPSK data symbols come out at EVM ≈ −6 dB, cleaner than the classic burst (−4 dB).
+- **Decode:**
+  - The classic bit chain fails: Gold seed 0x12345678, rate recovery E 7200, LTE turbo K 1408, CRC-24A / CRC-16.
+  - It fails in every one of the 720 data-symbol orders, with and without the scrambler, at all 4 QPSK phases.
+  - So the O4 scrambling and/or coding differs from O2. The payload itself is reported to be AES-128-CTR (CRYP/INFP
+    packets), so even a correct FEC chain would yield ciphertext without the key.
+- **Library plan:** a detect-only "DJI DroneID (O4, 10-symbol)" in `receivers/dji`. It is cheap: the CP schedule plus a
+  ZC-601 root-600 pair on symbols 5–6, with ZA reported as a feature. Python first, then C++ with parity.

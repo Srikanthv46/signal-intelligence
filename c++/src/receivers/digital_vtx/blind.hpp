@@ -70,6 +70,7 @@ struct Link {
   std::optional<double> frame_s;
   double frame_contrast = 0, snr_db = 0, p_on = 0, duty = 0, cfo_frac_hz = 0;
   bool ts_np = true;
+  bool low_snr = false;   // confirmed over the whole capture but below the per-symbol floor (python lk['low_snr'])
   cdvec slice;              // kept when snr_db >= keep_slice_snr: centred, band B, rate slice_rate
   double slice_rate = 0;
 };

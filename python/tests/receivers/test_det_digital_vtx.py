@@ -122,12 +122,14 @@ def null_tests():
         dt = time.time() - t
         info = ctx["digital_vtx_info"]
         hl = [e for e in em if e.family == "herelink"]
+        ps = info["pss_search"]
         gen = Counter((e.family, e.label, e.features.get("numerology")) for e in em
                       if e.family != "herelink" and e.label.startswith("ofdm_link"))
         hops = [e for e in em if e.label.startswith("ofdm_hop")]
         check(f"{name}: no herelink", len(hl) == 0,
-              f"{len(hl)} herelink; PSS fold max Z {max(info['pss_search']['best_z'].values()):.2f} "
-              f"(thr {info['pss_search']['threshold']}); rejected cands {len(info.get('rejected', []))}; {dt:.1f}s")
+              f"{len(hl)} herelink; " + (f"PSS search skipped ({ps['skipped']})" if "skipped" in ps else
+                                          f"PSS fold max Z {max(ps['best_z'].values()):.2f} (thr {ps['threshold']})")
+              + f"; rejected cands {len(info.get('rejected', []))}; {dt:.1f}s")
         # blind links: none in noise or in the Wi-Fi + RC-uplink capture (no video link there; Wi-Fi
         # numerology is below the 10 us Tu floor and a 1.1 MHz uplink hop holds too few symbols)
         if name in ("complex noise 2M", "D_20260916 Wi-Fi (5770)"):
@@ -165,6 +167,31 @@ def blind_links_check():
         if num == "dji_o4_like" and hit:
             check("blind: O4 TDD frame 2.5 ms", abs((hit[0]["frame_period_ms"] or 0) - 2.5) < 0.05,
                   f"{hit[0]['frame_period_ms']} ms")
+    multi_link_check()
+
+
+# four DJI Mini 2 SE (O2, 10 MHz) at once, bench 2026-12-05 (testdata README): carrier MHz -> video ZC-601 root.
+# Their CP correlations (one numerology, four carrier offsets, plus four RC uplinks) cancel when summed coherently
+# over the capture, and neighbouring candidates 10-15 MHz apart were merged: only the 2415.5 MHz link was found.
+X4 = os.path.join(DATA, "live", "LIVE_DJI_O2_MINI2SE_X4_2437MHz", "LIVE_DJI_O2_MINI2SE_X4_2437MHz.sigmf-meta")
+X4_TRUTH = {2415.5: 365, 2432.5: 502, 2442.5: 399, 2457.5: 44}
+
+
+def multi_link_check():
+    if not os.path.exists(X4):
+        print(f"  [SKIP] blind: four O2 links: {X4} not present")
+        return
+    x, fs, fc, _ = C.load_capture(X4)
+    t = time.time()
+    em = D.detect(x, fs, fc, {"herelink": False})
+    got = {}
+    for e in em:
+        sid = e.features.get("system_id") or {}
+        if e.label.startswith("ofdm_link") and not e.features.get("low_snr"):
+            got[round(e.features["carrier_mhz"], 1)] = (sid.get("system"), (e.features.get("sync") or [{}])[0].get("root"))
+    ok = all(any(abs(c - car) < 1.0 and g == ("DJI OcuSync 2 (O2)", root) for c, g in got.items())
+             for car, root in X4_TRUTH.items()) and len(got) == len(X4_TRUTH)
+    check("blind: four O2 links, each with its own root", ok, f"{sorted(got.items())} {time.time() - t:.1f}s")
 
 
 # hopping narrowband CP-OFDM links (RC uplinks, blind_hops): (name, capture, Tu us, hop starts ms, extra hops allowed)
@@ -177,6 +204,11 @@ HOP_TRUTH = [
     # video at 16.8 ms (the same hops on ch1-3); 6.38 ms is a further hop at 5792.5 MHz
     ("D_20260609 ch0 O4 uplink (30 kHz)", os.path.join(TMP, "D_20260609-151042/D_20260609-151042_ch0.sigmf-meta"),
      33.333, [1.37, 3.87, 8.88, 17.08, 24.57], 1),
+    # DJI Mini 5 Pro (O4+) RC uplink, user-annotated 2026-11-27: 15 kHz, 4.39 MHz x 0.8 ms hops at 5752.5 / 5792.5 MHz
+    # on the video's 5 ms frame; the 4th (28.06 ms) collides with MikroTik PPDUs in its band and is not found
+    ("O4+ Mini 5 Pro uplink (15 kHz)", os.path.join(DATA, "live", "LIVE_DJI_O4PLUS_MINI5PRO_5770MHz",
+                                                    "LIVE_DJI_O4PLUS_MINI5PRO_5770MHz.sigmf-meta"),
+     66.667, [3.01, 13.03, 18.04], 0),
 ]
 
 

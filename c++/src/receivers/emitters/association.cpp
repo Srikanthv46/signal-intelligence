@@ -31,6 +31,17 @@ constexpr double EPS_TIMING_FINE = 0.001;
 constexpr double EPS_BROAD = 0.003;
 constexpr double EPS_BROAD_FINE = 3e-4;
 constexpr double LLR_VETO = -12.0;
+// blind CP-OFDM of any make (python OFDM_RASTER ... WRAP_SLIP_EPS)
+constexpr double RASTER_OFF = 0.0, RASTER_STEP = 0.5e6;
+constexpr double GENERIC_BW_OVERSAMPLE = 1.15;
+constexpr int64_t GENERIC_LEAD_SYMBOLS = 2;
+constexpr double GENERIC_ON_FRAC = 0.5;
+constexpr double LINK_P_CHANCE_MAX = 0.5;
+constexpr double LINK_PPM_SIGMA = 0.1;
+constexpr double FRAME_REL_SIGMA = 0.005;
+constexpr double SYMBOL_SLIP_EPS = 0.2;
+constexpr double WRAP_OUTLIER_SIGMA = 4.0;
+constexpr double WRAP_SLIP_EPS = 0.25;
 
 // Python max(a, b) / min(a, b): the first argument unless the second compares greater / less
 inline double pymax(double a, double b) { return b > a ? b : a; }
@@ -85,7 +96,12 @@ bool both_fine(const Emission& a, const Emission& b) {
   return tsrc(a) == "reference_symbols" && tsrc(b) == "reference_symbols";
 }
 
+bool is_generic_ofdm(const Emission& e) {
+  return e.family == "digital_vtx" && truthy(jget(feats(e), "tu_us")) && truthy(jget(feats(e), "cp_us"));
+}
+
 bool is_ofdm15(const Emission& e) {
+  if (is_generic_ofdm(e)) return false;
   const Json* v = jget(feats(e), "scs_khz");
   const double scs = not_none(v) ? v->get<double>() : 0.0;
   return std::fabs(scs - 15.0) < 0.5 || e.family == "dji_ocusync" || e.family == "dji_droneid";
@@ -154,6 +170,115 @@ std::optional<Centre> integer_centre(const dvec& P, const dvec& kk, double bw_bi
   const double edge_db = 10 * std::log10(lev_in / pymax(lev_out, 1e-30));
   if (depth[i0] >= pymin(7.0, 0.5 * edge_db) && depth[i0] - pymax(second, 0) >= 2.5) return Centre{k[i0], W, true};
   return Centre{*c_best, W, false};
+}
+
+// python _cp_wrapped: fine CFO modulo the SCS vs the nominal raster channel + the first symbol on the CP grid
+struct WrapItem {
+  double cfo_wrapped_hz, sigma_hz, scs_hz, nominal_hz, raster_step_hz, t_start, sig_t, circ;
+  int64_t n_sym;
+};
+
+std::optional<WrapItem> cp_wrapped(const SpectralChannelizer& ch, double fc, const Emission& e) {
+  const Json& f = feats(e);
+  const double tu = f["tu_us"].get<double>() * 1e-6, tcp = f["cp_us"].get<double>() * 1e-6;
+  const double bw = (e.f_hi_mhz - e.f_lo_mhz) * 1e6;
+  int64_t N = 64;
+  while (static_cast<double>(N) / tu < GENERIC_BW_OVERSAMPLE * bw) N *= 2;
+  const double R = static_cast<double>(N) / tu;
+  const int64_t ncp = std::max<int64_t>(1, py_round_int(tcp / tu * static_cast<double>(N)));
+  const int64_t P = N + ncp;
+  const double f0 = e.center_mhz * 1e6 - fc;
+  const cdvec y = ch.slice(f0, pymin(0.5 * bw * 1.05, 0.475 * R), R);
+  const int64_t ny = static_cast<int64_t>(y.size());
+  const int64_t a = std::max<int64_t>(0, static_cast<int64_t>(e.start_us * 1e-6 * R) - GENERIC_LEAD_SYMBOLS * P);
+  const int64_t b = std::min<int64_t>(ny, static_cast<int64_t>(e.end_us * 1e-6 * R));
+  if (b - a < N + 4 * P) return std::nullopt;
+  const cd* seg = y.data() + a;
+  const size_t L = static_cast<size_t>(b - a - N);
+  cdvec p(L);
+  for (size_t i = 0; i < L; ++i) p[i] = np::cmul(seg[i + N], std::conj(seg[i]));
+  const cdvec c = np::convolve(p, cdvec(static_cast<size_t>(ncp), cd(1, 0)), np::ConvMode::Valid);
+  const int64_t k = static_cast<int64_t>(c.size()) / P;
+  dvec m(static_cast<size_t>(P), 0.0);
+  for (int64_t r = 0; r < k; ++r)   // axis-0 mean: rows added one after the other
+    for (int64_t j = 0; j < P; ++j) m[j] += np::cabs(c[r * P + j]);
+  for (auto& v : m) v /= static_cast<double>(k);
+  const int64_t ph = static_cast<int64_t>(np::argmax(m));
+  cdvec cc;
+  for (int64_t r = 0; r < k; ++r) cc.push_back(c[r * P + ph]);
+  dvec mag(cc.size());
+  for (size_t i = 0; i < cc.size(); ++i) mag[i] = np::cabs(cc[i]);
+  const int64_t lead = GENERIC_LEAD_SYMBOLS;
+  const double med = k > lead + 2 ? np::median(dvec(mag.begin() + lead, mag.end())) : np::median(mag);
+  std::vector<size_t> on;
+  for (size_t i = 0; i < mag.size(); ++i)
+    if (mag[i] >= GENERIC_ON_FRAC * med) on.push_back(i);
+  if (on.size() < 3) return std::nullopt;
+  const int64_t j0 = static_cast<int64_t>(on[0]);
+  cdvec use, unit;
+  for (const size_t i : on) {
+    use.push_back(cc[i]);
+    unit.push_back(cc[i] / (np::cabs(cc[i]) + 1e-30));
+  }
+  const cd su = np::sum(use);
+  const double nu = std::atan2(su.imag(), su.real()) / (2 * M_PI * tu);
+  const double circ = np::cabs(np::sum(unit)) / static_cast<double>(use.size());
+  const double sig_phi =
+      std::sqrt(pymax(-2 * std::log(pymax(circ, 1e-6)), 1e-4)) / std::sqrt(static_cast<double>(use.size()));
+  const double scs = 1.0 / tu;
+  const double nom = RASTER_OFF + static_cast<double>(py_round_int((e.center_mhz * 1e6 - RASTER_OFF) / RASTER_STEP)) * RASTER_STEP;
+  const double r = np::mod(fc + f0 + nu - nom + scs / 2, scs) - scs / 2;
+  const double frac = (ph > 0 && ph < P - 1) ? parabolic(m, ph) : 0.0;
+  const double t0 = (static_cast<double>(a + ph) + frac + static_cast<double>(j0 * P)) / R;
+  const double sig_t = pymax(0.25 * static_cast<double>(ncp) / std::sqrt(static_cast<double>(use.size())), 0.5) / R;
+  return WrapItem{r, sig_phi / (2 * M_PI * tu), scs, nom, RASTER_STEP, t0, sig_t, circ,
+                  static_cast<int64_t>(use.size())};
+}
+
+// python _share_nominals: bursts of one type less than one raster step apart are one channel; they take the
+// nominal of the member whose band centre lies closest to a raster point
+void share_nominals(std::vector<Emission*> es) {
+  std::vector<std::pair<std::pair<std::string, std::string>, std::vector<Emission*>>> groups;
+  for (Emission* e : es) {
+    const auto key = std::make_pair(e->family, e->label);
+    auto it = std::find_if(groups.begin(), groups.end(), [&](const auto& g) { return g.first == key; });
+    if (it == groups.end()) groups.push_back({key, {e}});
+    else it->second.push_back(e);
+  }
+  for (auto& [key, g] : groups) {
+    std::stable_sort(g.begin(), g.end(), [](const Emission* x, const Emission* y) { return x->center_mhz < y->center_mhz; });
+    std::vector<std::vector<Emission*>> clusters;
+    for (Emission* e : g) {
+      if (!clusters.empty() &&
+          (e->center_mhz - clusters.back().back()->center_mhz) * 1e6 < e->features["raster_step_hz"].get<double>())
+        clusters.back().push_back(e);
+      else
+        clusters.push_back({e});
+    }
+    for (auto& cl : clusters) {
+      if (cl.size() < 2) continue;
+      const Emission* best = nullptr;
+      double bd = 0, bt = 0;
+      for (const Emission* e : cl) {
+        const double d = std::fabs(e->center_mhz * 1e6 - e->features["raster_nominal_hz"].get<double>());
+        if (!best || d < bd || (d == bd && e->start_us < bt)) {
+          best = e;
+          bd = d;
+          bt = e->start_us;
+        }
+      }
+      const double nom = best->features["raster_nominal_hz"].get<double>();
+      for (Emission* e : cl) {
+        Json& f = e->features;
+        const double old = f["raster_nominal_hz"].get<double>();
+        if (old != nom) {
+          const double W = f["cfo_wrap_hz"].get<double>();
+          f["cfo_wrapped_hz"] = np::mod(f["cfo_wrapped_hz"].get<double>() + old - nom + W / 2, W) - W / 2;
+          f["raster_nominal_hz"] = nom;
+        }
+      }
+    }
+  }
 }
 
 std::optional<CpItem> cp_stage(const SpectralChannelizer& ch, double fc, const Emission& e, double half_bw) {
@@ -561,14 +686,38 @@ Json template_stage(const SpectralChannelizer& ch, std::vector<CpItem>& items, d
 }
 
 // =================================================================== physics models
+Model digital_hop() {
+  Model m;
+  m.frame_rel_sigma = FRAME_REL_SIGMA;
+  m.symbol_slip = true;
+  m.jitter_us = 2.0;
+  m.chan_delay_us_per_mhz = 0.02;
+  m.raster = std::make_pair(RASTER_OFF, RASTER_STEP);
+  m.ppm_h1 = 0.1;
+  m.ppm_drift_per_s = 0.05;
+  m.ppm_pop = 2.0;
+  m.snr_h1_db = 5.0;
+  m.single_tx = true;
+  return m;
+}
+
 Model model_for(const Emission& e, const Models* models) {
   const ModelKey key{e.family, e.label};
   Model m;
   const Models& src = models ? *models : MODELS();
   if (auto it = src.find(key); it != src.end()) m = it->second;
   else if (auto it2 = MODELS().find(key); it2 != MODELS().end()) m = it2->second;
-  const Json* fp = jget(feats(e), "frame_period_ms");
-  if (truthy(fp) && m.lattices.empty()) m.lattices = {Lattice{fp->get<double>() * 1e3, {0.0}, 1.0}};
+  else if (e.family == "digital_vtx" && e.label.rfind("ofdm_hop_", 0) == 0) m = digital_hop();
+  else if (e.family == "digital_vtx" && e.label.rfind("ofdm_link_", 0) == 0) {
+    m = digital_hop();
+    m.variable_length = true;
+    m.no_frame_lattice = true;
+  }
+  const Json& f = feats(e);
+  const Json* fp = jget(f, "frame_period_ms");
+  if (!truthy(fp)) fp = jget(f, "hop_period_ms");
+  if (truthy(fp) && m.lattices.empty() && !m.no_frame_lattice)
+    m.lattices = {Lattice{fp->get<double>() * 1e3, {0.0}, 1.0}};
   return m;
 }
 
@@ -681,8 +830,13 @@ std::optional<Cue> cue_timing(const Emission& a, const Emission& b, const Model&
   const double dfm = std::fabs(a.center_mhz - b.center_mhz);
   const bool same_ch = dfm < 0.5 * pymax(bw_of(a), 0.2);
   const double cdl = ma.chan_delay_us_per_mhz * dfm, dr = std::fabs(dt) * se * 1e-6;
-  const double sig = std::sqrt(sa * sa + sb * sb + ma.jitter_us * ma.jitter_us + (same_ch ? 0 : cdl * cdl) + dr * dr);
+  const double n_fr = std::fabs(dt) / ma.lattices[0].frame_us;
+  const double fsig = n_fr * ma.frame_rel_sigma * ma.lattices[0].frame_us;
+  const double sig = std::sqrt(sa * sa + sb * sb + ma.jitter_us * ma.jitter_us + fsig * fsig + (same_ch ? 0 : cdl * cdl) +
+                               dr * dr);
   const double eps = both_fine(a, b) ? EPS_TIMING_FINE : EPS_OUTLIER;
+  const Json* sv = jget(feats(a), "symbol_us");
+  const double sym = ma.symbol_slip && truthy(sv) ? sv->get<double>() : 0.0;
   double ratio = 0.0;
   std::optional<LatticeFit> best;
   double best_frame = 0;
@@ -691,7 +845,12 @@ std::optional<Cue> cue_timing(const Emission& a, const Emission& b, const Model&
     dvec offs;
     for (const double o : L.offsets_us) offs.push_back(o * (1 - e * 1e-6));
     const LatticeFit lf = lattice_ratio(dt, sig, fr, offs);
-    ratio += L.weight * ((1 - eps) * lf.ratio + eps);
+    double rr = lf.ratio;
+    if (sym != 0) {   // one burst's first symbol found a symbol off: the lattice shifted by +-1 symbol
+      const double rs = 0.0 + lattice_ratio(dt - sym, sig, fr, offs).ratio + lattice_ratio(dt + sym, sig, fr, offs).ratio;
+      rr = (1 - SYMBOL_SLIP_EPS) * rr + 0.5 * SYMBOL_SLIP_EPS * rs;
+    }
+    ratio += L.weight * ((1 - eps) * rr + eps);
     if (!best || L.frame_us < best_frame) {
       best = lf;
       best_frame = L.frame_us;
@@ -711,7 +870,51 @@ std::optional<Cue> cue_timing(const Emission& a, const Emission& b, const Model&
   return c;
 }
 
+struct Wrapped {
+  double r, s, W, nom, step;
+};
+std::optional<Wrapped> wrapped_of(const Emission& e) {
+  const Json& f = feats(e);
+  if (!not_none(jget(f, "cfo_wrapped_hz"))) return std::nullopt;
+  const Json* s = jget(f, "cfo_wrapped_sigma_hz");
+  const Json* n = jget(f, "raster_nominal_hz");
+  const Json* st = jget(f, "raster_step_hz");
+  return Wrapped{f["cfo_wrapped_hz"].get<double>(), truthy(s) ? s->get<double>() : 200.0, f["cfo_wrap_hz"].get<double>(),
+                 truthy(n) ? n->get<double>() : e.center_mhz * 1e6, truthy(st) ? st->get<double>() : 0.0};
+}
+
+double wn(double d, double s, double w) {   // wrapped normal density on a circle of circumference w
+  double t = 0.0;
+  for (int k = -2; k <= 2; ++k) t += npdf(d + k * w, s);
+  return t;
+}
+
+std::optional<Cue> cue_oscillator_wrapped(const Emission& a, const Emission& b, const Model& ma) {
+  const auto wa = wrapped_of(a), wb = wrapped_of(b);
+  if (!wa || !wb || std::fabs(wa->W - wb->W) > 1e-6 * wa->W) return std::nullopt;
+  const double W = wa->W, step = wa->step;
+  const double d = np::mod(wb->r - wa->r + W / 2, W) - W / 2;
+  const double f = 0.5 * (wa->nom + wb->nom);
+  const double dtau = std::fabs(t_of(b).first - t_of(a).first) * 1e-6;
+  const double t1 = ma.ppm_h1 * f * 1e-6, t2 = ma.ppm_drift_per_s * dtau * f * 1e-6,
+               t3 = 2 * ma.ppm_pop * std::fabs(wa->nom - wb->nom) * 1e-6;
+  const double s1 = std::sqrt(wa->s * wa->s + wb->s * wb->s + t1 * t1 + t2 * t2 + t3 * t3);
+  if (s1 >= W / 6) return std::nullopt;
+  const double slip = (wa->nom != wb->nom && step != 0) ? np::mod(step, W) : 0.0;
+  const double eps_slip = slip != 0 ? WRAP_SLIP_EPS : 0.0;
+  double same = (1 - EPS_OUTLIER - eps_slip) * wn(d, s1, W) + EPS_OUTLIER / W;
+  if (slip != 0) same += 0.5 * eps_slip * (wn(d - slip, s1, W) + wn(d + slip, s1, W));
+  const double llr = std::log(pymax(same * W, 1e-300));
+  Cue c{"oscillator_wrapped", llr,
+        fmt("carrier offset modulo %g kHz vs the %g MHz raster: %+.0f vs %+.0f Hz, diff %+.0f Hz; one crystal => 0 +- "
+            "%.0f Hz, independent crystals => uniform over %g kHz",
+            W / 1e3, step / 1e6, wa->r, wb->r, d, s1, W / 1e3)};
+  c.extra = Json{{"dhz", d}};
+  return c;
+}
+
 std::optional<Cue> cue_oscillator(const Emission& a, const Emission& b, const Model& ma) {
+  if (wrapped_of(a) && wrapped_of(b)) return cue_oscillator_wrapped(a, b, ma);
   const Ppm pa = ppm_of(a, ma), pb = ppm_of(b, ma);
   const auto ca = carrier_of(a), cb = carrier_of(b);
   const double dtau = std::fabs(t_of(b).first - t_of(a).first) * 1e-6;
@@ -982,6 +1185,73 @@ Emitter summarise(const std::string& eid, const std::vector<int64_t>& cl, const 
     fp["carrier_ppm_source"] = pp[0].src;
     fp["carrier_offset_hz_per_hop"] = per;
   }
+  // circular inverse-variance mean of the carrier offset modulo the SCS (python _summarise, "wr")
+  std::vector<Wrapped> wr;
+  for (const auto* e : es)
+    if (auto w = wrapped_of(*e)) wr.push_back(*w);
+  if (!wr.empty()) {
+    const double W = wr[0].W;
+    dvec wts;
+    for (const auto& w : wr) {
+      const double t = ma.ppm_h1 * w.nom * 1e-6;
+      wts.push_back(1 / (w.s * w.s + t * t));
+    }
+    std::set<double> noms;
+    for (const auto& w : wr) noms.insert(w.nom);
+    const int64_t n_nom = static_cast<int64_t>(noms.size());
+    Json per_burst = Json::array();
+    for (const auto& w : wr) per_burst.push_back(py_round(w.r, 0));
+    auto cmean = [&](const std::vector<Wrapped>& v, const dvec& wt) {   // angle(sum(w e^{2 pi i r / W})) / 2pi * W
+      cdvec z(v.size());
+      for (size_t i = 0; i < v.size(); ++i) z[i] = wt[i] * expj(2 * M_PI * v[i].r / W);
+      const cd s_ = np::sum(z);
+      return std::atan2(s_.imag(), s_.real()) / (2 * M_PI) * W;
+    };
+    int64_t n_out = 0;
+    if (wr.size() >= 3) {
+      std::vector<bool> keep;
+      for (size_t i = 0; i < wr.size(); ++i) {
+        std::vector<Wrapped> o;
+        dvec wo;
+        for (size_t j = 0; j < wr.size(); ++j)
+          if (j != i) {
+            o.push_back(wr[j]);
+            wo.push_back(wts[j]);
+          }
+        const double mo = cmean(o, wo);
+        const double so = std::sqrt(1 / wts[i] + 1 / np::sum(wo));
+        keep.push_back(std::fabs(np::mod(wr[i].r - mo + W / 2, W) - W / 2) <= WRAP_OUTLIER_SIGMA * so);
+      }
+      const int64_t nk = std::count(keep.begin(), keep.end(), true);
+      if (nk >= 2) {
+        n_out = static_cast<int64_t>(wr.size()) - nk;
+        std::vector<Wrapped> w2;
+        dvec t2;
+        for (size_t i = 0; i < wr.size(); ++i)
+          if (keep[i]) {
+            w2.push_back(wr[i]);
+            t2.push_back(wts[i]);
+          }
+        wr = w2;
+        wts = t2;
+      }
+    }
+    const double mu = cmean(wr, wts);
+    dvec wd;
+    for (size_t i = 0; i < wr.size(); ++i) {
+      const double dv = np::mod(wr[i].r - mu + W / 2, W) - W / 2;
+      wd.push_back(wts[i] * (dv * dv));
+    }
+    const double sw = np::sum(wts);
+    fp["cfo_wrapped_hz"] = py_round(mu, 1);
+    fp["cfo_wrapped_sigma_hz"] = py_round(1 / std::sqrt(sw), 1);
+    fp["cfo_wrapped_spread_hz"] = py_round(std::sqrt(np::sum(wd) / sw), 1);
+    fp["cfo_wrap_hz"] = py_round(W, 3);
+    fp["cfo_raster_step_hz"] = wr[0].step;
+    fp["cfo_n_nominals"] = n_nom;
+    fp["cfo_outliers"] = n_out;
+    fp["cfo_wrapped_per_burst_hz"] = per_burst;
+  }
   const auto ff = frame_fit(es, ma, ppm);
   bool consistent = false;
   if (ff) {
@@ -1059,6 +1329,11 @@ Emitter summarise(const std::string& eid, const std::vector<int64_t>& cl, const 
                                 n, ff->frame_ms, py_repr(dvec_json(ff->slot_offsets_in_frame_ms)).c_str(),
                                 ff->frame_phase_us / 1e3, ff->residual_rms_ns, tptp / 1e3, W / 1e3));
     }
+    if (wr.size() >= 2)
+      em.evidence.push_back(fmt("oscillator: carrier offset %+.0f Hz modulo %g kHz on %zu bursts (spread %.0f Hz) "
+                                "across %.1f-%.1f MHz: one crystal; another radio's is uniform over the spacing",
+                                fp["cfo_wrapped_hz"].get<double>(), fp["cfo_wrap_hz"].get<double>() / 1e3, wr.size(),
+                                fp["cfo_wrapped_spread_hz"].get<double>(), chans.front(), chans.back()));
     if (pv.size() >= 2)
       em.evidence.push_back(fmt("oscillator: carrier offset %+.3f ppm on all %zu hops (weighted spread %.3f ppm) "
                                 "across %.1f-%.1f MHz: one crystal; two radios differ by ~%.1f ppm rms",
@@ -1140,6 +1415,25 @@ Json measure_fingerprints(const cfvec& x, double fs, double fc, std::vector<Emis
     own = std::make_unique<SpectralChannelizer>(xd, fs, notch);
     ch = own.get();
   }
+  std::vector<Emission*> generic;
+  for (Emission& e : emissions) {
+    if (!is_generic_ofdm(e)) continue;
+    const auto it = cp_wrapped(*ch, fc, e);
+    if (!it) continue;
+    Json& f = e.features;
+    f["cfo_wrapped_hz"] = it->cfo_wrapped_hz;
+    f["cfo_wrapped_sigma_hz"] = it->sigma_hz;
+    f["cfo_wrap_hz"] = it->scs_hz;
+    f["raster_nominal_hz"] = it->nominal_hz;
+    f["raster_step_hz"] = it->raster_step_hz;
+    f["t_start_us"] = it->t_start * 1e6;
+    f["t_sigma_us"] = it->sig_t * 1e6;
+    f["timing_source"] = "cp_grid";
+    f["cp_coherence"] = py_round(it->circ, 3);
+    f["n_cp_symbols"] = it->n_sym;
+    generic.push_back(&e);
+  }
+  share_nominals(generic);
   std::vector<std::pair<std::tuple<std::string, std::string, int64_t>, std::vector<size_t>>> groups;
   for (size_t i = 0; i < emissions.size(); ++i) {
     const Emission& e = emissions[i];
@@ -1289,7 +1583,29 @@ Association associate_full(const std::vector<Emission>& emissions, const Models*
   for (auto& a : out)
     for (const auto& b : out) {
       if (&a == &b || prefix(a.family) != prefix(b.family) || a.label == b.label) continue;
-      if (!a.fingerprint.contains("carrier_ppm") || !b.fingerprint.contains("carrier_ppm")) continue;
+      const bool ppm_both = a.fingerprint.contains("carrier_ppm") && b.fingerprint.contains("carrier_ppm");
+      if (!ppm_both && a.fingerprint.contains("cfo_wrapped_hz") && b.fingerprint.contains("cfo_wrapped_hz") &&
+          a.fingerprint["cfo_wrap_hz"].get<double>() == b.fingerprint["cfo_wrap_hz"].get<double>()) {
+        const double W = a.fingerprint["cfo_wrap_hz"].get<double>();
+        const double f_hz = 0.5 * (a.frequencies[0] + b.frequencies[0]) * 1e6;
+        const double sa = a.fingerprint["cfo_wrapped_sigma_hz"].get<double>(),
+                     sb = b.fingerprint["cfo_wrapped_sigma_hz"].get<double>(), t = LINK_PPM_SIGMA * f_hz * 1e-6;
+        const double s_ = std::sqrt(sa * sa + sb * sb + t * t);
+        const double d = np::mod(a.fingerprint["cfo_wrapped_hz"].get<double>() - b.fingerprint["cfo_wrapped_hz"].get<double>() +
+                                     W / 2, W) - W / 2;
+        const double pch = pymin(1.0, 6 * s_ / W);
+        if (s_ < W / 6 && std::fabs(d) < 3 * s_ && pch <= LINK_P_CHANCE_MAX)
+          a.linked.push_back(Json{{"other", b.emitter_id},
+                                  {"label", b.label},
+                                  {"dhz", py_round(d, 1)},
+                                  {"p_chance", py_round(pch, 3)},
+                                  {"note", fmt("same carrier offset modulo %g kHz within error (%+.0f Hz, sigma %.0f Hz; an "
+                                               "unrelated radio matches by chance with p ~ %.2f): likely one drone system, "
+                                               "the controller locked to the drone",
+                                               W / 1e3, d, s_, pch)}});
+        continue;
+      }
+      if (!ppm_both) continue;
       const double pa = a.fingerprint["carrier_ppm"].get<double>(), pb = b.fingerprint["carrier_ppm"].get<double>();
       const double sa = std::hypot(a.fingerprint["carrier_ppm_sigma"].get<double>(), 0.1);
       const double sb = std::hypot(b.fingerprint["carrier_ppm_sigma"].get<double>(), 0.1);

@@ -1,0 +1,920 @@
+{
+ "fs": 30720000.0,
+ "fc": 5770000000.0,
+ "notch": [
+  [
+   1000000000.0,
+   1.0
+  ]
+ ],
+ "emissions_in": [
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_link_15kHz",
+   "start_us": 0.0,
+   "end_us": 2854.166666666667,
+   "f_lo_mhz": 5757.5,
+   "f_hi_mhz": 5766.5,
+   "center_mhz": 5762.0,
+   "snr_db": 15.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_link_15kHz",
+   "start_us": 5000.0,
+   "end_us": 7854.166666666667,
+   "f_lo_mhz": 5757.5,
+   "f_hi_mhz": 5766.5,
+   "center_mhz": 5762.0,
+   "snr_db": 15.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_link_15kHz",
+   "start_us": 10000.0,
+   "end_us": 12854.166666666666,
+   "f_lo_mhz": 5757.5,
+   "f_hi_mhz": 5766.5,
+   "center_mhz": 5762.0,
+   "snr_db": 15.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 3030.0,
+   "end_us": 3834.8958333333335,
+   "f_lo_mhz": 5771.3,
+   "f_hi_mhz": 5775.7,
+   "center_mhz": 5773.5,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "A"
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 8059.999999999999,
+   "end_us": 8834.895833333334,
+   "f_lo_mhz": 5775.8,
+   "f_hi_mhz": 5780.2,
+   "center_mhz": 5778.0,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "A"
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 13015.0,
+   "end_us": 13834.895833333334,
+   "f_lo_mhz": 5776.24,
+   "f_hi_mhz": 5780.639999999999,
+   "center_mhz": 5778.44,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "A"
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 1205.0,
+   "end_us": 1984.8958333333333,
+   "f_lo_mhz": 5771.3,
+   "f_hi_mhz": 5775.7,
+   "center_mhz": 5773.5,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "B"
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 6184.999999999999,
+   "end_us": 6984.895833333333,
+   "f_lo_mhz": 5780.3,
+   "f_hi_mhz": 5784.7,
+   "center_mhz": 5782.5,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "B"
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 11225.0,
+   "end_us": 11984.895833333334,
+   "f_lo_mhz": 5775.8,
+   "f_hi_mhz": 5780.2,
+   "center_mhz": 5778.0,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "B"
+   }
+  }
+ ],
+ "emissions_out": [
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_link_15kHz",
+   "start_us": 0.0,
+   "end_us": 2854.166666666667,
+   "f_lo_mhz": 5757.5,
+   "f_hi_mhz": 5766.5,
+   "center_mhz": 5762.0,
+   "snr_db": 15.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "cfo_wrapped_hz": 6600.2468366622925,
+    "cfo_wrapped_sigma_hz": 3.822776169550752,
+    "cfo_wrap_hz": 14999.992500003751,
+    "raster_nominal_hz": 5762000000.0,
+    "raster_step_hz": 500000.0,
+    "t_start_us": 0.0,
+    "t_sigma_us": 0.18765027406542661,
+    "timing_source": "cp_grid",
+    "cp_coherence": 1.0,
+    "n_cp_symbols": 39
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_link_15kHz",
+   "start_us": 5000.0,
+   "end_us": 7854.166666666667,
+   "f_lo_mhz": 5757.5,
+   "f_hi_mhz": 5766.5,
+   "center_mhz": 5762.0,
+   "snr_db": 15.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "cfo_wrapped_hz": 6611.215991973877,
+    "cfo_wrapped_sigma_hz": 5.656829255492928,
+    "cfo_wrap_hz": 14999.992500003751,
+    "raster_nominal_hz": 5762000000.0,
+    "raster_step_hz": 500000.0,
+    "t_start_us": 4999.872291601562,
+    "t_sigma_us": 0.18528979929534425,
+    "timing_source": "cp_grid",
+    "cp_coherence": 1.0,
+    "n_cp_symbols": 40
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_link_15kHz",
+   "start_us": 10000.0,
+   "end_us": 12854.166666666666,
+   "f_lo_mhz": 5757.5,
+   "f_hi_mhz": 5766.5,
+   "center_mhz": 5762.0,
+   "snr_db": 15.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "cfo_wrapped_hz": 6596.464569091797,
+    "cfo_wrapped_sigma_hz": 6.027428968360555,
+    "cfo_wrap_hz": 14999.992500003751,
+    "raster_nominal_hz": 5762000000.0,
+    "raster_step_hz": 500000.0,
+    "t_start_us": 9999.874791601562,
+    "t_sigma_us": 0.18528979929534425,
+    "timing_source": "cp_grid",
+    "cp_coherence": 1.0,
+    "n_cp_symbols": 40
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 3030.0,
+   "end_us": 3834.8958333333335,
+   "f_lo_mhz": 5771.3,
+   "f_hi_mhz": 5775.7,
+   "center_mhz": 5773.5,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "A",
+    "cfo_wrapped_hz": 6584.46176815033,
+    "cfo_wrapped_sigma_hz": 17.535363326608962,
+    "cfo_wrap_hz": 14999.992500003751,
+    "raster_nominal_hz": 5773500000.0,
+    "raster_step_hz": 500000.0,
+    "t_start_us": 3050.02355637952,
+    "t_sigma_us": 0.3705795985906885,
+    "timing_source": "cp_grid",
+    "cp_coherence": 1.0,
+    "n_cp_symbols": 10
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 8059.999999999999,
+   "end_us": 8834.895833333334,
+   "f_lo_mhz": 5775.8,
+   "f_hi_mhz": 5780.2,
+   "center_mhz": 5778.0,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "A",
+    "cfo_wrapped_hz": 6621.985548019409,
+    "cfo_wrapped_sigma_hz": 9.7378719961808,
+    "cfo_wrap_hz": 14999.992500003751,
+    "raster_nominal_hz": 5778000000.0,
+    "raster_step_hz": 500000.0,
+    "t_start_us": 8050.067819984536,
+    "t_sigma_us": 0.3705795985906885,
+    "timing_source": "cp_grid",
+    "cp_coherence": 1.0,
+    "n_cp_symbols": 10
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 13015.0,
+   "end_us": 13834.895833333334,
+   "f_lo_mhz": 5776.24,
+   "f_hi_mhz": 5780.639999999999,
+   "center_mhz": 5778.44,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "A",
+    "cfo_wrapped_hz": 6601.676740102974,
+    "cfo_wrapped_sigma_hz": 16.847891371134004,
+    "cfo_wrap_hz": 14999.992500003751,
+    "raster_nominal_hz": 5778000000.0,
+    "raster_step_hz": 500000.0,
+    "t_start_us": 13050.033434040837,
+    "t_sigma_us": 0.3705795985906885,
+    "timing_source": "cp_grid",
+    "cp_coherence": 1.0,
+    "n_cp_symbols": 10
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 1205.0,
+   "end_us": 1984.8958333333333,
+   "f_lo_mhz": 5771.3,
+   "f_hi_mhz": 5775.7,
+   "center_mhz": 5773.5,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "B",
+    "cfo_wrapped_hz": -1982.3231182098389,
+    "cfo_wrapped_sigma_hz": 21.353833837729624,
+    "cfo_wrap_hz": 14999.992500003751,
+    "raster_nominal_hz": 5773500000.0,
+    "raster_step_hz": 500000.0,
+    "t_start_us": 1200.0512851971166,
+    "t_sigma_us": 0.3705795985906885,
+    "timing_source": "cp_grid",
+    "cp_coherence": 1.0,
+    "n_cp_symbols": 10
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 6184.999999999999,
+   "end_us": 6984.895833333333,
+   "f_lo_mhz": 5780.3,
+   "f_hi_mhz": 5784.7,
+   "center_mhz": 5782.5,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "B",
+    "cfo_wrapped_hz": -1999.9343585968018,
+    "cfo_wrapped_sigma_hz": 15.279564148714128,
+    "cfo_wrap_hz": 14999.992500003751,
+    "raster_nominal_hz": 5782500000.0,
+    "raster_step_hz": 500000.0,
+    "t_start_us": 6200.011070819168,
+    "t_sigma_us": 0.3705795985906885,
+    "timing_source": "cp_grid",
+    "cp_coherence": 1.0,
+    "n_cp_symbols": 10
+   }
+  },
+  {
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "start_us": 11225.0,
+   "end_us": 11984.895833333334,
+   "f_lo_mhz": 5775.8,
+   "f_hi_mhz": 5780.2,
+   "center_mhz": 5778.0,
+   "snr_db": 10.0,
+   "confidence": 0.6,
+   "decoded": null,
+   "features": {
+    "tu_us": 66.6667,
+    "cp_us": 4.6875,
+    "symbol_us": 71.3542,
+    "scs_khz": 15.0,
+    "hop_period_ms": 5.0,
+    "hop_bw_mhz": 4.4,
+    "radio": "B",
+    "cfo_wrapped_hz": -1972.418104171753,
+    "cfo_wrapped_sigma_hz": 16.006892078796508,
+    "cfo_wrap_hz": 14999.992500003751,
+    "raster_nominal_hz": 5778000000.0,
+    "raster_step_hz": 500000.0,
+    "t_start_us": 11200.068212189608,
+    "t_sigma_us": 0.3705795985906885,
+    "timing_source": "cp_grid",
+    "cp_coherence": 1.0,
+    "n_cp_symbols": 10
+   }
+  }
+ ],
+ "emitters": [
+  {
+   "emitter_id": "E1",
+   "family": "digital_vtx",
+   "label": "ofdm_link_15kHz",
+   "members": [
+    0,
+    1,
+    2
+   ],
+   "frequencies": [
+    5762.0
+   ],
+   "hop_pattern": {
+    "n_bursts": 3,
+    "n_channels": 1,
+    "sequence": [
+     [
+      0.0,
+      5762.0
+     ],
+     [
+      4.9999,
+      5762.0
+     ],
+     [
+      9.9999,
+      5762.0
+     ]
+    ],
+    "intervals_ms": [
+     4.9999,
+     5.0
+    ]
+   },
+   "frame_period_ms": null,
+   "fingerprint": {
+    "cfo_wrapped_hz": 6602.6,
+    "cfo_wrapped_sigma_hz": 332.7,
+    "cfo_wrapped_spread_hz": 6.3,
+    "cfo_wrap_hz": 14999.993,
+    "cfo_raster_step_hz": 500000.0,
+    "cfo_n_nominals": 1,
+    "cfo_outliers": 0,
+    "cfo_wrapped_per_burst_hz": [
+     6600.0,
+     6611.0,
+     6596.0
+    ],
+    "timing_source": {
+     "cp_grid": 3
+    },
+    "snr_db": [
+     15.0,
+     15.0,
+     15.0
+    ],
+    "bw_mhz": 9.0,
+    "burst_us": 2854.2
+   },
+   "confidence": 0.9526,
+   "evidence": [
+    "cohesion: weakest member's mean LLR to the rest +3.0 nats (mean pairwise +3.0)",
+    "oscillator: carrier offset +6603 Hz modulo 15 kHz on 3 bursts (spread 6 Hz) across 5762.0-5762.0 MHz: one crystal; another radio's is uniform over the spacing"
+   ],
+   "separation": [],
+   "linked": [
+    {
+     "other": "E3",
+     "label": "ofdm_hop_15kHz",
+     "dhz": -0.1,
+     "p_chance": 0.298,
+     "note": "same carrier offset modulo 15 kHz within error (-0 Hz, sigma 745 Hz; an unrelated radio matches by chance with p ~ 0.30): likely one drone system, the controller locked to the drone"
+    }
+   ]
+  },
+  {
+   "emitter_id": "E2",
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "members": [
+    6,
+    7,
+    8
+   ],
+   "frequencies": [
+    5773.5,
+    5778.0,
+    5782.5
+   ],
+   "hop_pattern": {
+    "n_bursts": 3,
+    "n_channels": 3,
+    "sequence": [
+     [
+      1.2001,
+      5773.5
+     ],
+     [
+      6.2,
+      5782.5
+     ],
+     [
+      11.2001,
+      5778.0
+     ]
+    ],
+    "intervals_ms": [
+     5.0,
+     5.0001
+    ],
+    "frame_ms": 5.0,
+    "slot_offsets_in_frame_ms": [
+     0.0
+    ],
+    "frame_phase_us": 1200.035
+   },
+   "frame_period_ms": 5.0000085,
+   "fingerprint": {
+    "cfo_wrapped_hz": -1984.9,
+    "cfo_wrapped_sigma_hz": 333.8,
+    "cfo_wrapped_spread_hz": 11.4,
+    "cfo_wrap_hz": 14999.993,
+    "cfo_raster_step_hz": 500000.0,
+    "cfo_n_nominals": 3,
+    "cfo_outliers": 0,
+    "cfo_wrapped_per_burst_hz": [
+     -1982.0,
+     -2000.0,
+     -1972.0
+    ],
+    "timing_residual_rms_ns": 22.9,
+    "timing_residual_ns": [
+     16.2,
+     -32.5,
+     16.2
+    ],
+    "clock_ppm": -1.696,
+    "clock_ppm_sigma": 287.798,
+    "timing_source": {
+     "cp_grid": 3
+    },
+    "snr_db": [
+     10.0,
+     10.0,
+     10.0
+    ],
+    "bw_mhz": 4.4,
+    "burst_us": 779.9
+   },
+   "confidence": 0.9985,
+   "evidence": [
+    "cohesion: weakest member's mean LLR to the rest +6.5 nats (mean pairwise +6.6)",
+    "timing: 3 burst starts on ONE frame clock (5 ms frame, slots at [0.0] ms, phase 1.2000 ms): residual rms 23 ns over 10.0 ms; an independent radio's start is uniform over ~5 ms",
+    "oscillator: carrier offset -1985 Hz modulo 15 kHz on 3 bursts (spread 11 Hz) across 5773.5-5782.5 MHz: one crystal; another radio's is uniform over the spacing"
+   ],
+   "separation": [
+    {
+     "other": "E3",
+     "mean_llr": -5.54,
+     "p_same": 0.0039,
+     "verdict": "DIFFERENT radio",
+     "cue_mean_llr": {
+      "oscillator_wrapped": -2.73,
+      "timing_lattice": -3.51,
+      "power": 0.69
+     }
+    }
+   ],
+   "linked": []
+  },
+  {
+   "emitter_id": "E3",
+   "family": "digital_vtx",
+   "label": "ofdm_hop_15kHz",
+   "members": [
+    3,
+    4,
+    5
+   ],
+   "frequencies": [
+    5773.5,
+    5778.0,
+    5778.44
+   ],
+   "hop_pattern": {
+    "n_bursts": 3,
+    "n_channels": 3,
+    "sequence": [
+     [
+      3.05,
+      5773.5
+     ],
+     [
+      8.0501,
+      5778.0
+     ],
+     [
+      13.05,
+      5778.44
+     ]
+    ],
+    "intervals_ms": [
+     5.0,
+     5.0
+    ],
+    "frame_ms": 5.0,
+    "slot_offsets_in_frame_ms": [
+     0.0
+    ],
+    "frame_phase_us": 3050.037
+   },
+   "frame_period_ms": 5.0000049,
+   "fingerprint": {
+    "cfo_wrapped_hz": 6602.7,
+    "cfo_wrapped_sigma_hz": 333.6,
+    "cfo_wrapped_spread_hz": 15.3,
+    "cfo_wrap_hz": 14999.993,
+    "cfo_raster_step_hz": 500000.0,
+    "cfo_n_nominals": 2,
+    "cfo_outliers": 0,
+    "cfo_wrapped_per_burst_hz": [
+     6584.0,
+     6622.0,
+     6602.0
+    ],
+    "timing_residual_rms_ns": 18.5,
+    "timing_residual_ns": [
+     -13.1,
+     26.2,
+     -13.1
+    ],
+    "clock_ppm": -0.985,
+    "clock_ppm_sigma": 287.799,
+    "timing_source": {
+     "cp_grid": 3
+    },
+    "snr_db": [
+     10.0,
+     10.0,
+     10.0
+    ],
+    "bw_mhz": 4.4,
+    "burst_us": 804.9
+   },
+   "confidence": 0.9985,
+   "evidence": [
+    "cohesion: weakest member's mean LLR to the rest +6.5 nats (mean pairwise +6.7)",
+    "timing: 3 burst starts on ONE frame clock (5 ms frame, slots at [0.0] ms, phase 3.0500 ms): residual rms 18 ns over 10.0 ms; an independent radio's start is uniform over ~5 ms",
+    "oscillator: carrier offset +6603 Hz modulo 15 kHz on 3 bursts (spread 15 Hz) across 5773.5-5778.4 MHz: one crystal; another radio's is uniform over the spacing"
+   ],
+   "separation": [
+    {
+     "other": "E2",
+     "mean_llr": -5.54,
+     "p_same": 0.0039,
+     "verdict": "DIFFERENT radio",
+     "cue_mean_llr": {
+      "oscillator_wrapped": -2.73,
+      "timing_lattice": -3.51,
+      "power": 0.69
+     }
+    }
+   ],
+   "linked": [
+    {
+     "other": "E1",
+     "label": "ofdm_link_15kHz",
+     "dhz": 0.1,
+     "p_chance": 0.298,
+     "note": "same carrier offset modulo 15 kHz within error (+0 Hz, sigma 745 Hz; an unrelated radio matches by chance with p ~ 0.30): likely one drone system, the controller locked to the drone"
+    }
+   ]
+  }
+ ],
+ "pairs": [
+  {
+   "i": 3,
+   "j": 4,
+   "llr": 6.824562107826134,
+   "evidence": [
+    {
+     "cue": "oscillator_wrapped",
+     "llr": 2.01,
+     "dhz": 37.52377986907959,
+     "detail": "carrier offset modulo 15 kHz vs the 0.5 MHz raster: +6584 vs +6622 Hz, diff +38 Hz; one crystal => 0 +- 578 Hz, independent crystals => uniform over 15 kHz"
+    },
+    {
+     "cue": "timing_lattice",
+     "llr": 4.13,
+     "detail": "dt +5.0000 ms = 1 x 5 ms + 0 ms +44 ns (sigma 25086 ns, cross-channel); an independent radio's phase is uniform over ~5 ms",
+     "residual_us": 0.04426360501565796,
+     "sigma_us": 25.086040933249464
+    },
+    {
+     "cue": "power",
+     "llr": 0.69,
+     "detail": "SNR 10.0 vs 10.0 dB (hop-to-hop fading ~5 dB; different ranges ~10 dB)"
+    },
+    {
+     "cue": "total",
+     "llr": 6.82,
+     "detail": "sum LLR +6.8 nats -> P(same | prior 0.5) = 0.9989",
+     "p_same": 0.998914428029844
+    }
+   ]
+  },
+  {
+   "i": 3,
+   "j": 5,
+   "llr": 6.217988978845083,
+   "evidence": [
+    {
+     "cue": "oscillator_wrapped",
+     "llr": 2.01,
+     "dhz": 17.21497195264419,
+     "detail": "carrier offset modulo 15 kHz vs the 0.5 MHz raster: +6584 vs +6602 Hz, diff +17 Hz; one crystal => 0 +- 578 Hz, independent crystals => uniform over 15 kHz"
+    },
+    {
+     "cue": "timing_lattice",
+     "llr": 3.52,
+     "detail": "dt +10.0000 ms = 2 x 5 ms + 0 ms +10 ns (sigma 50043 ns, cross-channel); an independent radio's phase is uniform over ~5 ms",
+     "residual_us": 0.009877661317659658,
+     "sigma_us": 50.043499666533634
+    },
+    {
+     "cue": "power",
+     "llr": 0.69,
+     "detail": "SNR 10.0 vs 10.0 dB (hop-to-hop fading ~5 dB; different ranges ~10 dB)"
+    },
+    {
+     "cue": "total",
+     "llr": 6.22,
+     "detail": "sum LLR +6.2 nats -> P(same | prior 0.5) = 0.998",
+     "p_same": 0.9980107154840424
+    }
+   ]
+  },
+  {
+   "i": 4,
+   "j": 5,
+   "llr": 7.123207783838952,
+   "evidence": [
+    {
+     "cue": "oscillator_wrapped",
+     "llr": 2.31,
+     "dhz": -20.3088079164354,
+     "detail": "carrier offset modulo 15 kHz vs the 0.5 MHz raster: +6622 vs +6602 Hz, diff -20 Hz; one crystal => 0 +- 578 Hz, independent crystals => uniform over 15 kHz"
+    },
+    {
+     "cue": "timing_lattice",
+     "llr": 4.13,
+     "detail": "dt +5.0000 ms = 1 x 5 ms + 0 ms -34 ns (sigma 25085 ns); an independent radio's phase is uniform over ~5 ms",
+     "residual_us": -0.034385943698907795,
+     "sigma_us": 25.08548757362525
+    },
+    {
+     "cue": "power",
+     "llr": 0.69,
+     "detail": "SNR 10.0 vs 10.0 dB (hop-to-hop fading ~5 dB; different ranges ~10 dB)"
+    },
+    {
+     "cue": "total",
+     "llr": 7.12,
+     "detail": "sum LLR +7.1 nats -> P(same | prior 0.5) = 0.9992",
+     "p_same": 0.9991944728382954
+    }
+   ]
+  },
+  {
+   "i": 3,
+   "j": 6,
+   "llr": -6.326097336021393,
+   "evidence": [
+    {
+     "cue": "oscillator_wrapped",
+     "llr": -3.51,
+     "dhz": 6433.207613643583,
+     "detail": "carrier offset modulo 15 kHz vs the 0.5 MHz raster: +6584 vs -1982 Hz, diff +6433 Hz; one crystal => 0 +- 578 Hz, independent crystals => uniform over 15 kHz"
+    },
+    {
+     "cue": "timing_lattice",
+     "llr": -3.51,
+     "detail": "dt -1.8500 ms = 0 x 5 ms + 0 ms -1849972 ns (sigma 9478 ns); an independent radio's phase is uniform over ~5 ms",
+     "residual_us": -1849.9722711824033,
+     "sigma_us": 9.478224125845271
+    },
+    {
+     "cue": "power",
+     "llr": 0.69,
+     "detail": "SNR 10.0 vs 10.0 dB (hop-to-hop fading ~5 dB; different ranges ~10 dB)"
+    },
+    {
+     "cue": "total",
+     "llr": -6.33,
+     "detail": "sum LLR -6.3 nats -> P(same | prior 0.5) = 0.001786",
+     "p_same": 0.0017858072238992376
+    }
+   ]
+  },
+  {
+   "i": 0,
+   "j": 1,
+   "llr": 2.999690687735361,
+   "evidence": [
+    {
+     "cue": "oscillator_wrapped",
+     "llr": 2.31,
+     "dhz": 10.969155311584473,
+     "detail": "carrier offset modulo 15 kHz vs the 0.5 MHz raster: +6600 vs +6611 Hz, diff +11 Hz; one crystal => 0 +- 576 Hz, independent crystals => uniform over 15 kHz"
+    },
+    {
+     "cue": "power",
+     "llr": 0.69,
+     "detail": "SNR 15.0 vs 15.0 dB (hop-to-hop fading ~5 dB; different ranges ~10 dB)"
+    },
+    {
+     "cue": "total",
+     "llr": 3.0,
+     "detail": "sum LLR +3.0 nats -> P(same | prior 0.5) = 0.9526",
+     "p_same": 0.9525601511712086
+    }
+   ]
+  },
+  {
+   "i": 5,
+   "j": 8,
+   "llr": -6.326097336021393,
+   "evidence": [
+    {
+     "cue": "oscillator_wrapped",
+     "llr": -3.51,
+     "dhz": 6425.897655729024,
+     "detail": "carrier offset modulo 15 kHz vs the 0.5 MHz raster: +6602 vs -1972 Hz, diff +6426 Hz; one crystal => 0 +- 578 Hz, independent crystals => uniform over 15 kHz"
+    },
+    {
+     "cue": "timing_lattice",
+     "llr": -3.51,
+     "detail": "dt -1.8500 ms = 0 x 5 ms + 0 ms -1849965 ns (sigma 9478 ns); an independent radio's phase is uniform over ~5 ms",
+     "residual_us": -1849.9652218512292,
+     "sigma_us": 9.478189727544827
+    },
+    {
+     "cue": "power",
+     "llr": 0.69,
+     "detail": "SNR 10.0 vs 10.0 dB (hop-to-hop fading ~5 dB; different ranges ~10 dB)"
+    },
+    {
+     "cue": "total",
+     "llr": -6.33,
+     "detail": "sum LLR -6.3 nats -> P(same | prior 0.5) = 0.001786",
+     "p_same": 0.0017858072238992376
+    }
+   ]
+  }
+ ]
+}

@@ -52,6 +52,10 @@ from . import blind as BL
 from . import streams as ST
 from . import catalog as CAT
 from . import hdzero as HZ
+from . import sync as SY
+SYNC_SNR_MIN = 0.0                   # links at or above this SNR keep their slice for sync.fingerprint / tx_streams
+SYNC_FRAME_SPREAD_US = 50.0          # a sync sequence this close to its frame grid gives the catalog its frame
+LOWSNR_SNR_MAX = 20.0                # unsegmented and this strong: not weak (weak drone 13.1 dB, artifacts 23-35)
 # ============================================================== numerology table
 # tu_us = useful symbol, cp_us = (normal) cyclic prefix. "verified" means measured on a capture
 # in testdata/ (or tmpdata/) by this library; everything else is public info only. role: what a
@@ -747,7 +751,7 @@ def generic_detect(x, fs, fc, X, ctx, info, exclude=()):
 
     sl = _SliceCache(X, fs)
     links = BL.blind_links(sl, fs, fc, usable, noise, log=log, tf=tf,
-                           keep_slice_snr=ST.SNR_MIN, skip=cellular)
+                           keep_slice_snr=SYNC_SNR_MIN, skip=cellular)
     out = []
     info["generic_links"] = []
     for lk in links:
@@ -756,30 +760,61 @@ def generic_detect(x, fs, fc, X, ctx, info, exclude=()):
         if any(abs(tu_us / e.features.get("tu_us", 66.667) - 1) < 0.03
                and min(hi, e.f_hi_mhz) - max(lo, e.f_lo_mhz) > 0.5 * (hi - lo) for e in exclude):
             continue
+        # a weak (low_snr) candidate overlapping a strong decoded link (HDZero / Herelink) is that link's artifact
+        # at a nearby numerology, not a second drone: the segmentation gate used to drop it
+        if lk.get("low_snr") and any(min(hi, e.f_hi_mhz) - max(lo, e.f_lo_mhz) > 0.3 * (hi - lo) for e in exclude):
+            continue
         cp_us = ts_us - tu_us
         scs = 1e3 / tu_us
+        low = bool(lk.get("low_snr"))
         name, matches = classify_numerology(tu_us, cp_us, lk["bw"] / 1e6)
         role = next((n["role"] for n in KNOWN_NUMEROLOGIES if n["name"] == name), "unknown")
         feats = dict(numerology=name, matches=matches, role=role, tu_us=round(tu_us, 3), symbol_us=round(ts_us, 3),
                      cp_us=round(cp_us, 3), cp_fraction=round(cp_us / tu_us, 4), scs_khz=round(scs, 3),
                      bw_mhz=round(lk["bw"] / 1e6, 2), carrier_mhz=round((fc + lk["cen"]) / 1e6, 3),
-                     n_bursts=len(lk["runs"]), duty_cycle=round(lk["duty"], 3),
+                     n_bursts=0 if low else len(lk["runs"]),
+                     duty_cycle=None if lk["duty"] is None else round(lk["duty"], 3),
                      frame_period_ms=None if lk["frame_s"] is None else round(lk["frame_s"] * 1e3, 3),
                      frame_contrast=round(lk["frame_contrast"], 1), symbol_grids=lk["n_grids"],
                      line_z=round(lk["line_z"], 1), strong_windows=lk["win_z"], acf_z=round(lk["acf_z"], 1),
-                     link_snr_db=round(lk["snr_db"], 1), cfo_frac_hz=round(lk["cfo_frac_hz"], 1),
+                     link_snr_db=round(lk["snr_db"], 1), cfo_frac_hz=round(lk["cfo_frac_hz"], 1), low_snr=low,
                      cfo_note="CP phase: carrier offset modulo the subcarrier spacing, vs band centre",
                      band_context=BI.uav_link_band(fc + lk["cen"]))
         # transmit streams per subcarrier (1 TX vs 2-TX STBC/SFBC), from the link's slice at N / Tu samples/s
         yb, ofs2 = lk.pop("slice", (None, None))
-        feats["tx_antennas"] = ST.tx_streams(yb, ofs2, lk["tu"], lk["ts"], lk["bw"], lk["runs"], lk["snr_db"],
-                                             len(x) / fs)
-        # research catalog: which system / model the measured PHY most resembles
+        feats["tx_antennas"] = ({"tx_antennas": None, "note": "below segmentation floor (low SNR)"} if low
+                                else ST.tx_streams(yb, ofs2, lk["tu"], lk["ts"], lk["bw"], lk["runs"], lk["snr_db"],
+                                                   len(x) / fs))
+        # sync / reference sequences (sync.py): the protocol's fixed symbols, then the system they identify
+        if not low:
+            fp = SY.fingerprint(yb, ofs2, lk["tu"], lk["ts"], lk["bw"], lk["runs"], lk["frame_s"])
+            feats["sync"] = fp["sequences"]
+            sid = CAT.sync_match(fp["sequences"], scs)
+            if sid:
+                feats["system_id"] = sid
+        # research catalog: which system / model the measured PHY most resembles; the frame from a sync sequence on
+        # the frame grid (sync.py refines it from the sequence times) beats the burst estimate
+        fr_ms = None if lk["frame_s"] is None else lk["frame_s"] * 1e3
+        on_grid = [q for q in feats.get("sync", []) if q.get("frame_us") and q["n_symbols"] >= SY.FRAME_REFINE_MIN
+                   and q["frame_phase_spread_us"] < SYNC_FRAME_SPREAD_US]
+        if on_grid:
+            fr_ms = on_grid[0]["frame_us"] / 1e3
         feats["system_candidates"] = CAT.candidates(tu_us, cp_us / tu_us, lk["bw"] / 1e6, (fc + lk["cen"]) / 1e6,
-                                                    feats["tx_antennas"].get("tx_antennas"),
-                                                    None if lk["frame_s"] is None else lk["frame_s"] * 1e3)
+                                                    feats["tx_antennas"].get("tx_antennas"), fr_ms)
         info["generic_links"].append({k: v for k, v in feats.items() if k != "cfo_note"})
-        conf = 0.45 if role == "unknown" else 0.6           # inferred from the PHY alone: "-like" / unknown
+        if low:
+            # a far / minimal-hardware drone: CP-OFDM confirmed over the whole capture but each burst is below the
+            # per-symbol floor. One whole-capture emission, '-like (low SNR)'; no bursts / streams / decode. A link
+            # this strong that still has no burst segments is not weak: short / hopping bursts (an RC uplink) or a
+            # piece of a stronger signal (bench 2026-11-01: all 3 such links in testdata were), so no role is claimed
+            strong = lk["snr_db"] >= LOWSNR_SNR_MAX
+            feats["unsegmented"] = "short_or_hopping_bursts" if strong else "low_snr"
+            conf = 0.45 if strong else 0.5 if role == "unknown" else 0.6
+            lab = (f"ofdm_link_{scs:.0f}kHz" if abs(scs - round(scs)) < 0.05 else f"ofdm_link_{scs:.2f}kHz") + "_lowsnr"
+            out.append(Emission("digital_vtx", lab, 0.0, round(len(x) / fs * 1e6, 1), round(lo, 3), round(hi, 3),
+                                round((lo + hi) / 2, 3), round(lk["snr_db"], 1), conf, features=feats))
+            continue
+        conf = 0.85 if feats.get("system_id") else 0.45 if role == "unknown" else 0.6   # sync-identified, else "-like"
         lab = f"ofdm_link_{scs:.0f}kHz" if abs(scs - round(scs)) < 0.05 else f"ofdm_link_{scs:.2f}kHz"
         for t0, t1, nsym in lk["runs"]:
             f = dict(feats, burst_us=round((t1 - t0) * 1e6, 1), n_symbols=int(nsym))

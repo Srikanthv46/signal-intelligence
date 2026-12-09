@@ -54,7 +54,13 @@
       "lon": 76.8928889,
       "alt_msl_m": 250.0,
       "alt_rel_m": 12.0,
-      "heading_deg": 90.0
+      "heading_deg": 90.0,
+      "frame_roles": {
+       "telemetry": 2
+      },
+      "role": "telemetry",
+      "role_certainty": "certain",
+      "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+1 frame(s) agree)"
      }
     },
     "addr1_vendor": "broadcast",
@@ -122,7 +128,13 @@
       "autopilot": "ArduPilot",
       "armed": true,
       "state": "active",
-      "flight_mode": "STABILIZE"
+      "flight_mode": "STABILIZE",
+      "frame_roles": {
+       "telemetry": 1
+      },
+      "role": "telemetry",
+      "role_certainty": "certain",
+      "role_basis": "HEARTBEAT with a valid autopilot: the flight controller"
      }
     },
     "addr1_vendor": "broadcast",
@@ -185,7 +197,13 @@
       "sysid": 255,
       "messages": [
        "HEARTBEAT"
-      ]
+      ],
+      "frame_roles": {
+       "control": 1
+      },
+      "role": "control",
+      "role_certainty": "certain",
+      "role_basis": "HEARTBEAT type 6 (GCS), autopilot 8 (none): a ground control station"
      }
     },
     "addr1_vendor": "broadcast",
@@ -723,7 +741,13 @@
     "autopilot": "ArduPilot",
     "armed": true,
     "state": "active",
-    "flight_mode": "STABILIZE"
+    "flight_mode": "STABILIZE",
+    "frame_roles": {
+     "telemetry": 1
+    },
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "HEARTBEAT with a valid autopilot: the flight controller"
    }
   },
   "hb_gpi": {
@@ -744,7 +768,13 @@
     "lon": 76.8928889,
     "alt_msl_m": 250.0,
     "alt_rel_m": 12.0,
-    "heading_deg": 90.0
+    "heading_deg": 90.0,
+    "frame_roles": {
+     "telemetry": 2
+    },
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+1 frame(s) agree)"
    }
   },
   "split": {

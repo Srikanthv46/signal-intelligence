@@ -16,6 +16,7 @@
 #include "receivers/digital_vtx/detector.hpp"
 #include "receivers/digital_vtx/catalog.hpp"
 #include "receivers/digital_vtx/streams.hpp"
+#include "receivers/digital_vtx/sync.hpp"
 
 namespace si::rx::digital_vtx {
 
@@ -109,7 +110,11 @@ std::vector<Emission> generic_detect(const cfvec& x, double fs, double fc, const
   // a candidate inside a licensed cellular band, and whose IQ mirror is too, is the operator's carrier: the plugin
   // drops it, so it is not confirmed here (PLAN G8)
   const blind::SkipFn cellular = [fc](double off) { return bands::cellular_at(fc + off) && bands::cellular_at(fc - off); };
-  auto links = blind::blind_links(sl, fs, fc, usable, noise, &tf, streams::SNR_MIN, cellular);
+  // links at or above SYNC_SNR_MIN keep their slice for sync::fingerprint / tx_streams (python SYNC_SNR_MIN)
+  constexpr double SYNC_SNR_MIN = 0.0;
+  constexpr double SYNC_FRAME_SPREAD_US = 50.0;  // python SYNC_FRAME_SPREAD_US
+  constexpr double LOWSNR_SNR_MAX = 20.0;        // python LOWSNR_SNR_MAX
+  auto links = blind::blind_links(sl, fs, fc, usable, noise, &tf, SYNC_SNR_MIN, cellular);
   std::vector<Emission> out;
   for (auto& lk : links) {
     const double lo = (fc + lk.lo) / 1e6, hi = (fc + lk.hi) / 1e6;
@@ -122,12 +127,20 @@ std::vector<Emission> generic_detect(const cfvec& x, double fs, double fc, const
         hit = hit || (std::fabs(tu_us / etu - 1) < 0.03 && std::min(hi, e.f_hi_mhz) - std::max(lo, e.f_lo_mhz) > 0.5 * (hi - lo));
       }
       if (hit) continue;
+      // a weak (low_snr) candidate overlapping a strong decoded link is that link's artifact at a nearby numerology
+      if (lk.low_snr) {
+        bool over = false;
+        for (const auto& e : exclude)
+          over = over || (std::min(hi, e.f_hi_mhz) - std::max(lo, e.f_lo_mhz) > 0.3 * (hi - lo));
+        if (over) continue;
+      }
     }
     const double cp_us = ts_us - tu_us;
     const double scs = 1e3 / tu_us;
     const auto [name, matches] = classify_numerology(tu_us, lk.bw / 1e6);
     const std::string role = numerology_role(name);
     const bool tn = lk.ts_np;
+    const bool low = lk.low_snr;
     Json feats = Json::object();
     feats["numerology"] = name;
     feats["matches"] = matches;
@@ -139,8 +152,8 @@ std::vector<Emission> generic_detect(const cfvec& x, double fs, double fc, const
     feats["scs_khz"] = py_round(scs, 3);
     feats["bw_mhz"] = py_round(lk.bw / 1e6, 2);
     feats["carrier_mhz"] = py_round((fc + lk.cen) / 1e6, 3);
-    feats["n_bursts"] = lk.runs.size();
-    feats["duty_cycle"] = py_round(lk.duty, 3);
+    feats["n_bursts"] = low ? Json(int64_t(0)) : Json(static_cast<int64_t>(lk.runs.size()));
+    feats["duty_cycle"] = low ? Json(nullptr) : Json(py_round(lk.duty, 3));
     feats["frame_period_ms"] = lk.frame_s ? Json(py_round(*lk.frame_s * 1e3, 3)) : Json(nullptr);
     feats["frame_contrast"] = py_round(lk.frame_contrast, 1);
     feats["symbol_grids"] = lk.n_grids;
@@ -149,24 +162,65 @@ std::vector<Emission> generic_detect(const cfvec& x, double fs, double fc, const
     feats["acf_z"] = py_round(lk.acf_z, 1);
     feats["link_snr_db"] = py_round(lk.snr_db, 1);
     feats["cfo_frac_hz"] = py_round(lk.cfo_frac_hz, 1);
+    feats["low_snr"] = low;
     feats["cfo_note"] = "CP phase: carrier offset modulo the subcarrier spacing, vs band centre";
     {
       const auto bc = bands::uav_link_band(fc + lk.cen);
       feats["band_context"] = bc ? Json(*bc) : Json(nullptr);
     }
     // transmit streams per subcarrier (1 TX vs 2-TX STBC/SFBC), from the link's slice at N / Tu samples/s
-    feats["tx_antennas"] = streams::tx_streams(lk.slice, lk.slice_rate, lk.tu, lk.ts, lk.bw, lk.runs, lk.snr_db,
-                                               static_cast<double>(x.size()) / fs);
+    if (low)
+      feats["tx_antennas"] = Json{{"tx_antennas", nullptr}, {"note", "below segmentation floor (low SNR)"}};
+    else
+      feats["tx_antennas"] = streams::tx_streams(lk.slice, lk.slice_rate, lk.tu, lk.ts, lk.bw, lk.runs, lk.snr_db,
+                                                 static_cast<double>(x.size()) / fs);
+    // sync / reference sequences (sync.cpp): the protocol's fixed symbols, then the system they identify
+    if (!low) {
+      const Json fp = sync::fingerprint(lk.slice, lk.slice_rate, lk.tu, lk.ts, lk.bw, lk.runs, lk.frame_s);
+      feats["sync"] = fp["sequences"];
+      const Json sid = catalog::sync_match(fp["sequences"], scs);
+      if (!sid.is_null()) feats["system_id"] = sid;
+    }
     cdvec().swap(lk.slice);
-    // research catalog: which system / model the measured PHY most resembles
+    // research catalog: which system / model the measured PHY most resembles; the frame from a sync sequence on
+    // the frame grid (sync.cpp refines it from the sequence times) beats the burst estimate
     {
       const Json& tx = feats["tx_antennas"];
       std::optional<int> na;
       if (tx.contains("tx_antennas") && tx["tx_antennas"].is_number()) na = tx["tx_antennas"].get<int>();
-      feats["system_candidates"] = catalog::candidates(tu_us, cp_us / tu_us, lk.bw / 1e6, (fc + lk.cen) / 1e6, na,
-                                                       lk.frame_s ? std::optional<double>(*lk.frame_s * 1e3) : std::nullopt);
+      std::optional<double> fr_ms = lk.frame_s ? std::optional<double>(*lk.frame_s * 1e3) : std::nullopt;
+      if (feats.contains("sync"))
+        for (const auto& q : feats["sync"])
+          if (q.contains("frame_us") && q["frame_us"].get<double>() != 0.0 && q["n_symbols"].get<int64_t>() >= 4 &&
+              q["frame_phase_spread_us"].get<double>() < SYNC_FRAME_SPREAD_US) {
+            fr_ms = q["frame_us"].get<double>() / 1e3;
+            break;
+          }
+      feats["system_candidates"] = catalog::candidates(tu_us, cp_us / tu_us, lk.bw / 1e6, (fc + lk.cen) / 1e6, na, fr_ms);
     }
-    const double conf = role == "unknown" ? 0.45 : 0.6;  // inferred from the PHY alone: "-like" / unknown
+    if (low) {
+      // a far / minimal-hardware drone: one whole-capture '-like (low SNR)' emission, no bursts / streams / decode;
+      // this strong and still unsegmented: short / hopping bursts or a piece of a stronger signal, no role claimed
+      const bool strong = lk.snr_db >= LOWSNR_SNR_MAX;
+      feats["unsegmented"] = strong ? "short_or_hopping_bursts" : "low_snr";
+      const double confw = strong ? 0.45 : role == "unknown" ? 0.5 : 0.6;
+      const std::string labw = (std::fabs(scs - static_cast<double>(py_round_int(scs))) < 0.05 ? fmt("ofdm_link_%.0fkHz", scs)
+                                                                                               : fmt("ofdm_link_%.2fkHz", scs)) + "_lowsnr";
+      Emission e;
+      e.family = "digital_vtx";
+      e.label = labw;
+      e.start_us = 0.0;
+      e.end_us = py_round(static_cast<double>(x.size()) / fs * 1e6, 1);
+      e.f_lo_mhz = py_round(lo, 3);
+      e.f_hi_mhz = py_round(hi, 3);
+      e.center_mhz = py_round((lo + hi) / 2, 3);
+      e.snr_db = py_round(lk.snr_db, 1);
+      e.confidence = confw;
+      e.features = feats;
+      out.push_back(std::move(e));
+      continue;
+    }
+    const double conf = feats.contains("system_id") ? 0.85 : role == "unknown" ? 0.45 : 0.6;  // sync-identified, else "-like"
     const std::string lab = std::fabs(scs - static_cast<double>(py_round_int(scs))) < 0.05 ? fmt("ofdm_link_%.0fkHz", scs)
                                                                                            : fmt("ofdm_link_%.2fkHz", scs);
     for (const auto& r : lk.runs) {

@@ -23,18 +23,24 @@ SYSTEMS = [
          src="M-lib + DJI specs (2T4R drones, O4 Air Unit Pro 2T2R)"),
     dict(name="DJI O4 Air Unit (Lite, 1T1R)", tu=33.33, cp=(0.0703,), bw=(9.0, 18.0, 36.0, 54.0), bands=(U51, ISM58),
          raster="dji_x5", antennas=1, frame_ms=2.5, src="DJI O4 Air Unit specs (1T1R)"),
-    dict(name="DJI O3 / O3+ (Air 2S, Mini 3/3 Pro, Mavic 3, Avata, O3 Air Unit)", tu=66.67, cp=(0.0703,),
+    dict(name="DJI O4+ (Mini 5 Pro, Mavic 4 Pro)", tu=66.67, cp=(0.0703,), bw=(18.6,), bands=(ISM24, U51, ISM58),
+         raster="dji_x5", antennas=None, frame_ms=5.0,
+         src="measured on a user-confirmed Mini 5 Pro (2026-06-30, 5770.51 MHz: 2048 @ 30.72 MSps, CP 144, 1240 sc, "
+             "5 ms frames); its sync (ZC-1201 lead, dual-comb ZC-601) separates it from O3 / O2"),
+    dict(name="DJI O3 / O3+ (Air 2S, Mini 3 Pro, Mavic 3, Avata, O3 Air Unit)", tu=66.67, cp=(0.0703,),
          bw=(9.0, 18.0, 36.0), bands=(ISM24, ISM58), raster="dji_x5", antennas=2, frame_ms=None,
          src="M-3p (Air 2S: 2048 @ 30.72 MSps, CP 144/160, SFBC), O3 Air Unit channels 5768.5 / 5804.5 / 5839.5"),
-    dict(name="DJI OcuSync 2 (Mini 2, Mini SE 2, Air 2, Mavic 2)", tu=66.67, cp=(0.0703, 0.0781), bw=(9.0, 18.0),
-         bands=(ISM24, ISM58), raster=None, antennas=None, frame_ms=None, src="M-lib (Mini 2)"),
+    dict(name="DJI OcuSync 2 (Mini 2, Mini 2 SE, Mini 3, Air 2, Mavic 2)", tu=66.67, cp=(0.0703, 0.0781), bw=(9.0, 18.0),
+         bands=(ISM24, ISM58), raster="dji_x5", antennas=None, frame_ms=None,
+         src="M-lib (Mini 2); x.5 MHz centres measured on a Mini 2 (5770.6) and a Mini 2 SE (2430.51)"),
     dict(name="DJI OcuSync 1 (Mavic Pro)", tu=66.67, cp=(0.0703,), bw=(1.3, 9.0, 18.0), bands=(ISM24,),
          raster="1mhz", antennas=None, frame_ms=None, src="DJI SDK (1.4 / 10 / 20 MHz), 1 MHz raster"),
     dict(name="Herelink (CubePilot)", tu=66.67, cp=(0.0703,), bw=(18.0, 9.0), bands=(ISM24,), raster=None,
          antennas=None, frame_ms=5.0, src="M-lib (LTE PSS/SSS; the herelink path names it when its PSS is found)"),
-    dict(name="Autel SkyLink (EVO II / Lite+ / Nano / Max)", tu=66.67, cp=(0.0703,), bw=(9.0, 18.0),
+    dict(name="Autel SkyLink (EVO II / Lite+ / Nano / Max)", tu=66.67, cp=(0.0703,), bw=(9.0, 13.5, 18.0),
          bands=(ISM24, ISM58, (900, 930)), raster=None, antennas=None, frame_ms=None,
-         src="vendor C-UAS white paper (600 sc); RFUAV (Nano ~20 MHz)"),
+         src="vendor C-UAS white paper (600 sc); measured 18 / 13.6 / 9 MHz (EVO II Pro / Nano / Lite, "
+             "research/drone_transmitters/20_non_dji_links.md)"),
     dict(name="Walksnail Avatar HD (dual-antenna air unit: Pro / V2 / Moonlight / GT)", tu=91.43, cp=(0.125,),
          bw=(18.9,), bands=(ISM58, U51), raster=DJI_FPV_CH + RACEBAND, antennas=2, frame_ms=7.163,
          src="waveshark #226 (802.16e 20 MHz, 1729 sc, STBC matrix A, frame 7.163 ms)"),
@@ -113,9 +119,10 @@ MODELS = {
     "DJI O4 (Mini 4 Pro, Air 3/3S, Avata 2, Neo/Flip, O4 Air Unit Pro)":
         ("DJI O4", ("Mini 4 Pro", "Air 3", "Air 3S", "Avata 2", "Neo", "Flip", "Matrice 4", "O4 Air Unit Pro")),
     "DJI O4 Air Unit (Lite, 1T1R)": ("DJI O4", ("O4 Air Unit (Lite)",)),
-    "DJI O3 / O3+ (Air 2S, Mini 3/3 Pro, Mavic 3, Avata, O3 Air Unit)":
+    "DJI O4+ (Mini 5 Pro, Mavic 4 Pro)": ("DJI O4+", ("Mini 5 Pro", "Mavic 4 Pro")),
+    "DJI O3 / O3+ (Air 2S, Mini 3 Pro, Mavic 3, Avata, O3 Air Unit)":
         ("DJI O3", ("Air 2S", "Mini 3 Pro", "Mavic 3 / 3 Classic / 3 Pro", "Avata", "Matrice 30", "O3 Air Unit")),
-    "DJI OcuSync 2 (Mini 2, Mini SE 2, Air 2, Mavic 2)":
+    "DJI OcuSync 2 (Mini 2, Mini 2 SE, Mini 3, Air 2, Mavic 2)":
         ("DJI OcuSync 2", ("Mini 2 / Mini 4K / Mini 2 SE", "Mini 3", "Mavic Air 2", "Mavic 2 Pro / Zoom")),
     "DJI OcuSync 1 (Mavic Pro)": ("DJI OcuSync 1", ("Mavic Pro",)),
     "Herelink (CubePilot)": ("Herelink", ("Herelink (v1.1 / v2: identical on air)",)),
@@ -194,10 +201,32 @@ def model_candidates(system_candidates, carrier_mhz=None, bw_mhz=None, tx_antenn
 HOP_MODELS = (("DJI FPV", "DJI", 5.0, 0.64, 4.0), ("DJI Avata 2", "DJI", 7.0, 0.41, 2.0),
               ("DJI Mavic 3 Pro", "DJI", 4.78, 1.7, 6.0), ("DJI Mini 3", "DJI", 3.5, 0.56, 5.96),
               ("DJI Mini 4 Pro", "DJI", 6.54, 0.404, 2.5),
+              # measured 2026-11-27 on the user-labelled Mini 5 Pro (O4+) capture LIVE_DJI_O4PLUS_MINI5PRO_5770MHz:
+              # 15 kHz CP-OFDM, 4.39 MHz x ~0.80 ms hops at 5752.5 / 5792.5 MHz, on the video's 5 ms frame
+              ("DJI Mini 5 Pro (O4+)", "DJI", 4.39, 0.80, 5.0),
               ("DJI OcuSync 2 aircraft (Mini 2-class; model unresolved)", "DJI", 1.1, 0.51, None),
-              ("Herelink", "Herelink", 2.96, 0.52, 5.16), ("Skydroid H12", "Skydroid", 6.06, 0.25, 2.97),
-              ("Skydroid T10", "Skydroid", 5.27, 0.27, 2.91), ("Siyi MK15", "Siyi", 3.32, 1.55, 4.99),
-              ("Siyi MK32", "Siyi", 7.23, 0.47, 5.01), ("Siyi FT24", "Siyi", 4.59, 1.61, None))
+              ("Herelink", "Herelink", 2.96, 0.52, 5.16),
+              # RFUAV measurements; the FCC filings of the same models state ~1.5 MHz FHSS (rows below): these
+              # ~6 MHz emissions are not the filed control link (another emission, or merged hops), unresolved
+              # without a recording (research/drone_transmitters/21_fcc_hop_parameters.md)
+              ("Skydroid H12", "Skydroid", 6.06, 0.25, 2.97),
+              ("Skydroid T10", "Skydroid", 5.27, 0.27, 2.91),
+              # FCC test reports, stated values: 31 x 2 MHz FHSS 2420-2480 MHz, 99 % OBW 1.48-1.50 MHz (H12, QPSK) /
+              # 1.45 MHz (T10, GFSK), pulse 0.334 / 0.333 ms; the hop period is not in the documents
+              ("Skydroid H12 (FCC-filed FHSS link)", "Skydroid", 1.49, 0.334, None),
+              ("Skydroid T10 (FCC-filed FHSS link)", "Skydroid", 1.45, 0.333, None),
+              # RFUAV measured "MK15" / "MK32" at 2.44 GHz: the 2.4 GHz versions are the MK15E / MK32E (the MK15 /
+              # MK32 / HM30 are 5.1-5.8 GHz links; research/drone_transmitters/20_non_dji_links.md section 2.2)
+              ("SIYI MK15E (2.4 GHz)", "Siyi", 3.32, 1.55, 4.99),
+              ("SIYI MK32E (2.4 GHz)", "Siyi", 7.23, 0.47, 5.01), ("Siyi FT24", "Siyi", 4.59, 1.61, None),
+              # third-party measured, one unit each (research/drone_transmitters/20_non_dji_links.md section 5):
+              # MDPI Appl. Sci. 16(1):499 (Autel 1.2 MHz x 0.8 ms uplink bursts); RFUAV (YunZhuo / Skydroid)
+              # (the 1.4 MHz mode's 99 % OBW 1.10 MHz on a 1 MHz raster 2403.5-2475.5 MHz: FCC Autel controller
+              # report, research/drone_transmitters/21_fcc_hop_parameters.md; the on-time is not in it)
+              ("Autel EVO II Pro / EVO Lite (SkyLink)", "Autel", 1.2, 0.8, None),
+              ("YunZhuo (Skydroid) H16", "Skydroid", 10.05, 1.05, 5.09),
+              ("YunZhuo (Skydroid) H30", "Skydroid", 4.5, 1.36, 5.0),
+              ("YunZhuo (Skydroid) H12 (second recording)", "Skydroid", 4.68, 2.58, 3.0))
 HOP_RANGES = (("DJI O4 aircraft (model unresolved)", "DJI", (4.4, 7.0), 0.41, (2.0, 2.5)),)
 
 
@@ -219,3 +248,77 @@ def hop_model(hop_bw_mhz, hop_us, period_ms):
     ev = [f"hops {hop_bw_mhz} MHz x {hop_us} us every {period_ms} ms match the published timing of "
           f"{', '.join(names)} (one measured unit per model: low confidence)"]
     return model_block(" / ".join(dict.fromkeys(b for _, b in hits)) + " (hop timing)", names, ev, "inferred")
+
+
+# ---------------------------------------------------------------- sync-sequence signatures (research 2026-10-31)
+# The link's fixed symbols (sync.py) separate systems that share a numerology. (system, models, SCS kHz, mapping,
+# ZC length, cadence, {root: (model, basis)}, source). cadence: "slot" = a ZC symbol every 7 symbols (0.5 ms at
+# 15 kHz: 7 among the spacings, or every spacing a multiple of 7 when a weak link shows only some slots), "block13" =
+# 13-symbol blocks (spacing 6 / 7 / 13), "frame" = at the TDD frame start (phase spread < 50 us, first symbol of the
+# burst), "lead" = the off-grid symbol ahead of the burst (position -1). Roots measured on one labelled unit name a model only
+# "-like"; a root not in the table leaves the model unresolved.
+SYNC_SYSTEMS = (
+    ("DJI O4+", ("Mini 5 Pro", "Mavic 4 Pro"), 15.0, "contiguous", 1201, "lead",
+     {232: ("Mini 5 Pro", "labelled Mini 5 Pro capture (2026-06-30, 5770 MHz) and the public O4+ decoder "
+                          "(github huangjiansheng321-cloud/dji-drone-ocusync-research) agree")},
+     "ZC-1201 once per burst, ~80 us before it; 13-symbol blocks"),
+    ("DJI O4+", ("Mini 5 Pro", "Mavic 4 Pro"), 15.0, "comb2_dual", 601, "block13",
+     {136: ("Mini 5 Pro", "labelled Mini 5 Pro capture (2026-06-30): odd branch root 136, even branch root 116")},
+     "dual-comb ZC-601 references (odd root 136 / even root 116), twice per 13-symbol block (spacing 7 / 6)"),
+    ("DJI O4", ("Mini 4 Pro", "Air 3", "Air 3S", "Avata 2", "Neo", "Flip", "Matrice 4", "O4 Air Unit"), 30.0,
+     "contiguous", 601, "frame",
+     {155: ("Mini 4 Pro", "labelled Mini 4 Pro capture (2026-10-26 firmware, 2480 MHz)"),
+      291: ("Mini 4 Pro", "labelled Mini 4 Pro capture, older firmware (2026-06-09, 5770 MHz, 20 MHz mode); per "
+                          "firmware or per unit is not yet known"),
+      330: ("Air 3S", "public O4 decoder (github huangjiansheng321-cloud/dji-drone-ocusync-research)")},
+     "ZC-601 at every 2.5 ms TDD frame start"),
+    ("DJI OcuSync 2 (O2)", ("Mini 2", "Mini 2 SE", "Mini 4K", "Mini 3", "Mavic Air 2", "Mavic 2"), 15.0,
+     "contiguous", None, "slot", {},
+     "ZC-601 (10 MHz) / ZC-1201 (20 MHz) at every 0.5 ms slot start; the root is per link, not per model (one Mini 2: 820 / 754 / "
+     "218; Mini 2 SE: 365; Mini 3: 1025), so the model needs DroneID (product type)"),
+    ("DJI O3", ("Air 2S", "Mini 3 Pro", "Mavic 3", "Avata", "Matrice 30", "O3 Air Unit"), 15.0, "comb2_dual", 601,
+     "slot", {}, "dual-comb ZC-601 (separate even / odd roots), every 0.5 ms in a burst (public O3 decoder, Air 2S)"),
+)
+
+
+def sync_match(sequences, scs_khz):
+    """System (and model when the root is tabulated) from the link's sync sequences (sync.fingerprint), or None.
+    A DJI-mapped ZC (length 601 / 1201) that matches no row names the DJI OcuSync family, generation unresolved."""
+    from spectrum_intel.core.drone_models import model_block
+    if not sequences:
+        return None
+    for sys_, models, scs, mapping, L, cad, roots, note in SYNC_SYSTEMS:
+        if abs(scs_khz / scs - 1) > 0.03:
+            continue
+        for q in sequences:
+            if q["mapping"] != mapping or (L is not None and q["length"] != L):
+                continue
+            if L is None and q["length"] not in (601, 1201):
+                continue
+            sp = q["spacing_symbols"]
+            if cad == "slot" and (6 in sp or 13 in sp or not (7 in sp or (sp and all(v % 7 == 0 for v in sp)))):
+                continue
+            if cad == "block13" and not (6 in sp or 13 in sp):
+                continue
+            if cad == "lead" and q["burst_position"] != -1:
+                continue
+            if cad == "frame" and not (q.get("frame_phase_spread_us", 1e9) < 50 and q["burst_position"] == 0):
+                continue
+            ev = [f"sync: ZC-{q['length']} root {q['root']} ({q['mapping']}, corr {q['root_corr']}) on "
+                  f"{q['n_symbols']} symbols: {note}"]
+            if q["root"] in roots:
+                m, basis = roots[q["root"]]
+                ev.append(f"root {q['root']} = {m}: {basis}")
+                mb = model_block(sys_, [m], ev, "inferred")
+            else:
+                mb = model_block(sys_, models, ev, "inferred",
+                                 None if roots else "the sync root is not model-specific for this system")
+            return dict(system=sys_, sequence=f"ZC-{q['length']} root {q['root']} ({q['mapping']})", model=mb)
+    q = next((q for q in sequences if q["length"] in (601, 1201) and q["root"] is not None), None)
+    if q is None:
+        return None
+    ev = [f"sync: ZC-{q['length']} root {q['root']} ({q['mapping']}, corr {q['root_corr']}): DJI's ZC lengths, "
+          "no tabulated generation matches"]
+    return dict(system="DJI OcuSync family (generation unresolved)",
+                sequence=f"ZC-{q['length']} root {q['root']} ({q['mapping']})",
+                model=model_block("DJI OcuSync", [], ev, "inferred", "sync sequence not in the table"))

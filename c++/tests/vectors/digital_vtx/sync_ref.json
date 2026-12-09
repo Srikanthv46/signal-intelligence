@@ -1,0 +1,531 @@
+{
+ "o4": {
+  "fs": 19200000.0,
+  "tu": 3.3333333333333335e-05,
+  "ts": 3.5677083333333334e-05,
+  "bw": 18030000.0,
+  "runs": [
+   [
+    5.208333333333334e-05,
+    0.0017645833333333333,
+    48
+   ],
+   [
+    0.0025520833333333333,
+    0.004264583333333333,
+    48
+   ]
+  ],
+  "frame_s": 0.0025,
+  "fingerprint": {
+   "sequences": [
+    {
+     "kind": "zadoff_chu",
+     "mapping": "contiguous",
+     "branch": "contiguous",
+     "length": 601,
+     "root": 155,
+     "length_basis": "span",
+     "u_over_l": 0.2579,
+     "root_corr": 0.95,
+     "coherence": 0.85,
+     "n_symbols": 2,
+     "tones": 600,
+     "spacing_symbols": [],
+     "burst_position": 0,
+     "frame_us": 2500.0,
+     "frame_phase_us": 52.1,
+     "frame_phase_spread_us": 0.0,
+     "per_frame": 1.0
+    }
+   ],
+   "n_symbols": 95
+  },
+  "system_id": {
+   "system": "DJI O4",
+   "sequence": "ZC-601 root 155 (contiguous)",
+   "model": {
+    "family": "DJI O4",
+    "model": "Mini 4 Pro-like",
+    "candidates": [
+     "Mini 4 Pro"
+    ],
+    "basis": "inferred",
+    "evidence": [
+     "sync: ZC-601 root 155 (contiguous, corr 0.95) on 2 symbols: ZC-601 at every 2.5 ms TDD frame start",
+     "root 155 = Mini 4 Pro: labelled Mini 4 Pro capture (2026-10-26 firmware, 2480 MHz)"
+    ]
+   }
+  }
+ },
+ "o4_cut": {
+  "fs": 19200000.0,
+  "tu": 3.3333333333333335e-05,
+  "ts": 3.5677083333333334e-05,
+  "bw": 16230000.0,
+  "runs": [
+   [
+    5.208333333333334e-05,
+    0.0017645833333333333,
+    48
+   ],
+   [
+    0.0025520833333333333,
+    0.004264583333333333,
+    48
+   ]
+  ],
+  "frame_s": 0.0025,
+  "fingerprint": {
+   "sequences": [
+    {
+     "kind": "zadoff_chu",
+     "mapping": "contiguous",
+     "branch": "contiguous",
+     "length": 601,
+     "root": 155,
+     "length_basis": "standard length (band cut)",
+     "u_over_l": 0.2579,
+     "root_corr": 0.97,
+     "coherence": 0.88,
+     "n_symbols": 2,
+     "tones": 512,
+     "spacing_symbols": [],
+     "burst_position": 0,
+     "frame_us": 2500.0,
+     "frame_phase_us": 52.1,
+     "frame_phase_spread_us": 0.0,
+     "per_frame": 1.0
+    }
+   ],
+   "n_symbols": 95
+  },
+  "system_id": {
+   "system": "DJI O4",
+   "sequence": "ZC-601 root 155 (contiguous)",
+   "model": {
+    "family": "DJI O4",
+    "model": "Mini 4 Pro-like",
+    "candidates": [
+     "Mini 4 Pro"
+    ],
+    "basis": "inferred",
+    "evidence": [
+     "sync: ZC-601 root 155 (contiguous, corr 0.97) on 2 symbols: ZC-601 at every 2.5 ms TDD frame start",
+     "root 155 = Mini 4 Pro: labelled Mini 4 Pro capture (2026-10-26 firmware, 2480 MHz)"
+    ]
+   }
+  }
+ },
+ "o2": {
+  "fs": 9600000.0,
+  "tu": 6.666666666666667e-05,
+  "ts": 7.135416666666667e-05,
+  "bw": 9000000.0,
+  "runs": [
+   [
+    5.208333333333334e-05,
+    0.00205,
+    28
+   ],
+   [
+    0.0021354166666666665,
+    0.0041333333333333335,
+    28
+   ]
+  ],
+  "frame_s": null,
+  "fingerprint": {
+   "sequences": [
+    {
+     "kind": "zadoff_chu",
+     "mapping": "contiguous",
+     "branch": "contiguous",
+     "length": 601,
+     "root": 365,
+     "length_basis": "span",
+     "u_over_l": 0.6073,
+     "root_corr": 0.96,
+     "coherence": 0.91,
+     "n_symbols": 8,
+     "tones": 600,
+     "spacing_symbols": [
+      7,
+      8
+     ],
+     "burst_position": 0
+    }
+   ],
+   "n_symbols": 55
+  },
+  "system_id": {
+   "system": "DJI OcuSync 2 (O2)",
+   "sequence": "ZC-601 root 365 (contiguous)",
+   "model": {
+    "family": "DJI OcuSync 2 (O2)",
+    "model": null,
+    "candidates": [
+     "Mini 2",
+     "Mini 2 SE",
+     "Mini 4K",
+     "Mini 3",
+     "Mavic Air 2",
+     "Mavic 2"
+    ],
+    "basis": "inferred",
+    "evidence": [
+     "sync: ZC-601 root 365 (contiguous, corr 0.96) on 8 symbols: ZC-601 (10 MHz) / ZC-1201 (20 MHz) at every 0.5 ms slot start; the root is per link, not per model (one Mini 2: 820 / 754 / 218; Mini 2 SE: 365; Mini 3: 1025), so the model needs DroneID (product type)"
+    ],
+    "unresolved_reason": "the sync root is not model-specific for this system"
+   }
+  }
+ },
+ "o4plus": {
+  "fs": 19200000.0,
+  "tu": 6.666666666666667e-05,
+  "ts": 7.135416666666667e-05,
+  "bw": 18615000.0,
+  "runs": [
+   [
+    0.000184375,
+    0.0020395833333333334,
+    26
+   ],
+   [
+    0.0022677083333333334,
+    0.004122916666666667,
+    26
+   ]
+  ],
+  "frame_s": null,
+  "fingerprint": {
+   "sequences": [
+    {
+     "kind": "zadoff_chu",
+     "mapping": "comb2_dual",
+     "branch": "comb2_odd",
+     "length": 601,
+     "root": 136,
+     "length_basis": "span",
+     "u_over_l": 0.2263,
+     "root_corr": 0.98,
+     "coherence": 0.9,
+     "n_symbols": 8,
+     "tones": 600,
+     "spacing_symbols": [
+      7,
+      6,
+      9
+     ],
+     "burst_position": 2
+    },
+    {
+     "kind": "zadoff_chu",
+     "mapping": "comb2_dual",
+     "branch": "comb2_even",
+     "length": 601,
+     "root": 116,
+     "length_basis": "span",
+     "u_over_l": 0.193,
+     "root_corr": 0.87,
+     "coherence": 0.54,
+     "n_symbols": 8,
+     "tones": 606,
+     "spacing_symbols": [
+      7,
+      6,
+      9
+     ],
+     "burst_position": 2
+    },
+    {
+     "kind": "zadoff_chu",
+     "mapping": "contiguous",
+     "branch": "contiguous",
+     "length": 1201,
+     "root": 232,
+     "length_basis": "span",
+     "u_over_l": 0.1932,
+     "root_corr": 0.99,
+     "coherence": 0.92,
+     "n_symbols": 2,
+     "tones": 1200,
+     "spacing_symbols": [
+      29
+     ],
+     "burst_position": -1
+    }
+   ],
+   "n_symbols": 53
+  },
+  "system_id": {
+   "system": "DJI O4+",
+   "sequence": "ZC-1201 root 232 (contiguous)",
+   "model": {
+    "family": "DJI O4+",
+    "model": "Mini 5 Pro-like",
+    "candidates": [
+     "Mini 5 Pro"
+    ],
+    "basis": "inferred",
+    "evidence": [
+     "sync: ZC-1201 root 232 (contiguous, corr 0.99) on 2 symbols: ZC-1201 once per burst, ~80 us before it; 13-symbol blocks",
+     "root 232 = Mini 5 Pro: labelled Mini 5 Pro capture (2026-06-30, 5770 MHz) and the public O4+ decoder (github huangjiansheng321-cloud/dji-drone-ocusync-research) agree"
+    ]
+   }
+  }
+ },
+ "o4_low": {
+  "fs": 19200000.0,
+  "tu": 3.3333333333333335e-05,
+  "ts": 3.5677083333333334e-05,
+  "bw": 18030000.0,
+  "runs": [
+   [
+    5.208333333333334e-05,
+    0.0017645833333333333,
+    48
+   ],
+   [
+    0.0025520833333333333,
+    0.004264583333333333,
+    48
+   ]
+  ],
+  "frame_s": 0.0025,
+  "fingerprint": {
+   "sequences": [
+    {
+     "kind": "zadoff_chu",
+     "mapping": "contiguous",
+     "branch": "contiguous",
+     "length": 601,
+     "root": 155,
+     "length_basis": "span",
+     "u_over_l": 0.2579,
+     "root_corr": 0.71,
+     "coherence": 0.53,
+     "n_symbols": 2,
+     "tones": 602,
+     "spacing_symbols": [],
+     "burst_position": 0,
+     "frame_us": 2500.0,
+     "frame_phase_us": 52.1,
+     "frame_phase_spread_us": 0.0,
+     "per_frame": 1.0
+    }
+   ],
+   "n_symbols": 95
+  },
+  "system_id": {
+   "system": "DJI O4",
+   "sequence": "ZC-601 root 155 (contiguous)",
+   "model": {
+    "family": "DJI O4",
+    "model": "Mini 4 Pro-like",
+    "candidates": [
+     "Mini 4 Pro"
+    ],
+    "basis": "inferred",
+    "evidence": [
+     "sync: ZC-601 root 155 (contiguous, corr 0.71) on 2 symbols: ZC-601 at every 2.5 ms TDD frame start",
+     "root 155 = Mini 4 Pro: labelled Mini 4 Pro capture (2026-10-26 firmware, 2480 MHz)"
+    ]
+   }
+  }
+ },
+ "o4_jump": {
+  "fs": 19200000.0,
+  "tu": 3.3333333333333335e-05,
+  "ts": 3.5677083333333334e-05,
+  "bw": 18030000.0,
+  "runs": [
+   [
+    0.0018520833333333334,
+    0.0035645833333333332,
+    48
+   ],
+   [
+    0.0025520833333333333,
+    0.004264583333333333,
+    48
+   ],
+   [
+    0.005052083333333333,
+    0.006764583333333333,
+    48
+   ],
+   [
+    0.007552083333333333,
+    0.009264583333333333,
+    48
+   ],
+   [
+    0.010052083333333333,
+    0.011764583333333333,
+    48
+   ]
+  ],
+  "frame_s": 0.002406,
+  "fingerprint": {
+   "sequences": [
+    {
+     "kind": "zadoff_chu",
+     "mapping": "contiguous",
+     "branch": "contiguous",
+     "length": 601,
+     "root": 155,
+     "length_basis": "span",
+     "u_over_l": 0.2579,
+     "root_corr": 0.85,
+     "coherence": 0.67,
+     "n_symbols": 5,
+     "tones": 601,
+     "spacing_symbols": [
+      20
+     ],
+     "burst_position": 0,
+     "frame_us": 2499.8,
+     "frame_phase_us": 52.5,
+     "frame_phase_spread_us": 0.2,
+     "per_frame": 1.0
+    }
+   ],
+   "n_symbols": 240
+  },
+  "system_id": {
+   "system": "DJI O4",
+   "sequence": "ZC-601 root 155 (contiguous)",
+   "model": {
+    "family": "DJI O4",
+    "model": "Mini 4 Pro-like",
+    "candidates": [
+     "Mini 4 Pro"
+    ],
+    "basis": "inferred",
+    "evidence": [
+     "sync: ZC-601 root 155 (contiguous, corr 0.85) on 5 symbols: ZC-601 at every 2.5 ms TDD frame start",
+     "root 155 = Mini 4 Pro: labelled Mini 4 Pro capture (2026-10-26 firmware, 2480 MHz)"
+    ]
+   }
+  }
+ },
+ "catalog_cases": {
+  "o2_weak_slots": {
+   "sequences": [
+    {
+     "kind": "zadoff_chu",
+     "mapping": "contiguous",
+     "branch": "contiguous",
+     "length": 1201,
+     "root": 820,
+     "length_basis": "span",
+     "u_over_l": 0.6828,
+     "root_corr": 0.71,
+     "coherence": 0.55,
+     "n_symbols": 6,
+     "tones": 1202,
+     "spacing_symbols": [
+      42,
+      56
+     ],
+     "burst_position": 0
+    }
+   ],
+   "scs_khz": 15.0,
+   "system_id": {
+    "system": "DJI OcuSync 2 (O2)",
+    "sequence": "ZC-1201 root 820 (contiguous)",
+    "model": {
+     "family": "DJI OcuSync 2 (O2)",
+     "model": null,
+     "candidates": [
+      "Mini 2",
+      "Mini 2 SE",
+      "Mini 4K",
+      "Mini 3",
+      "Mavic Air 2",
+      "Mavic 2"
+     ],
+     "basis": "inferred",
+     "evidence": [
+      "sync: ZC-1201 root 820 (contiguous, corr 0.71) on 6 symbols: ZC-601 (10 MHz) / ZC-1201 (20 MHz) at every 0.5 ms slot start; the root is per link, not per model (one Mini 2: 820 / 754 / 218; Mini 2 SE: 365; Mini 3: 1025), so the model needs DroneID (product type)"
+     ],
+     "unresolved_reason": "the sync root is not model-specific for this system"
+    }
+   }
+  },
+  "o4plus_lead": {
+   "sequences": [
+    {
+     "kind": "zadoff_chu",
+     "mapping": "contiguous",
+     "branch": "contiguous",
+     "length": 1201,
+     "root": 232,
+     "length_basis": "span",
+     "u_over_l": 0.1932,
+     "root_corr": 0.71,
+     "coherence": 0.55,
+     "n_symbols": 2,
+     "tones": 1202,
+     "spacing_symbols": [],
+     "burst_position": -1
+    }
+   ],
+   "scs_khz": 15.0,
+   "system_id": {
+    "system": "DJI O4+",
+    "sequence": "ZC-1201 root 232 (contiguous)",
+    "model": {
+     "family": "DJI O4+",
+     "model": "Mini 5 Pro-like",
+     "candidates": [
+      "Mini 5 Pro"
+     ],
+     "basis": "inferred",
+     "evidence": [
+      "sync: ZC-1201 root 232 (contiguous, corr 0.71) on 2 symbols: ZC-1201 once per burst, ~80 us before it; 13-symbol blocks",
+      "root 232 = Mini 5 Pro: labelled Mini 5 Pro capture (2026-06-30, 5770 MHz) and the public O4+ decoder (github huangjiansheng321-cloud/dji-drone-ocusync-research) agree"
+     ]
+    }
+   }
+  },
+  "zc1201_no_cadence": {
+   "sequences": [
+    {
+     "kind": "zadoff_chu",
+     "mapping": "contiguous",
+     "branch": "contiguous",
+     "length": 1201,
+     "root": 500,
+     "length_basis": "span",
+     "u_over_l": 0.4163,
+     "root_corr": 0.71,
+     "coherence": 0.55,
+     "n_symbols": 6,
+     "tones": 1202,
+     "spacing_symbols": [
+      11
+     ],
+     "burst_position": 3
+    }
+   ],
+   "scs_khz": 15.0,
+   "system_id": {
+    "system": "DJI OcuSync family (generation unresolved)",
+    "sequence": "ZC-1201 root 500 (contiguous)",
+    "model": {
+     "family": "DJI OcuSync",
+     "model": null,
+     "candidates": [],
+     "basis": "inferred",
+     "evidence": [
+      "sync: ZC-1201 root 500 (contiguous, corr 0.71): DJI's ZC lengths, no tabulated generation matches"
+     ],
+     "unresolved_reason": "sync sequence not in the table"
+    }
+   }
+  }
+ }
+}

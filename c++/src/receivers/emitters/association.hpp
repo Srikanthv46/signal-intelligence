@@ -1,7 +1,9 @@
 // Emitter association (python: receivers/emitters/association.py): which bursts (Emission
 // records from any receiver) come from one radio, which radios form one drone system.
 //
-//   measure_fingerprints(x, fs, fc, emissions)   refines 15 kHz-OFDM timing/carrier features in place
+//   measure_fingerprints(x, fs, fc, emissions)   refines 15 kHz-OFDM timing/carrier features in place, and for
+//                                                blind CP-OFDM of any numerology (digital_vtx) the carrier offset
+//                                                modulo the subcarrier spacing + the CP-grid start
 //   same_emitter_score(a, b, models)             pairwise log-likelihood ratio + evidence cues
 //   associate(emissions, models)                 -> emitters (average-linkage on the LLR matrix)
 //
@@ -39,6 +41,9 @@ struct Model {
   double ppm_pop = 5.0;
   double snr_h1_db = 5.0;
   bool single_tx = true;
+  double frame_rel_sigma = 0.0;   // relative sigma of a detector-estimated frame period (digital_vtx hops)
+  bool symbol_slip = false;       // a burst's first symbol found one symbol off (features symbol_us)
+  bool no_frame_lattice = false;  // never take a lattice from the features (re-timed video bursts)
 };
 using ModelKey = std::pair<std::string, std::string>;   // (family, label)
 using Models = std::map<ModelKey, Model>;

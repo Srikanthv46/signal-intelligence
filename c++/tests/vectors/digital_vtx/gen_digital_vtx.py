@@ -165,7 +165,9 @@ ref["catalog"] = [dict(args=list(a), out=CAT.candidates(*a), model=CAT.model_can
 ref["hop_model"] = [[a, CAT.hop_model(*a)] for a in ((6.6, 410.0, 2.48), (7.0, 410.0, 2.0), (4.8, 940.8, 7.17),
                                                     (1.14, 513.0, 4.0), (5.0, 640.0, 4.0), (None, 1.0, 1.0),
                                                     (1.1, 510.0, None), (2.96, 520.0, 5.16), (6.06, 250.0, 2.97),
-                                                    (3.32, 1550.0, 4.99), (4.6, 1610.0, 9.0), (5.5, 410.0, 2.2))]
+                                                    (3.32, 1550.0, 4.99), (4.6, 1610.0, 9.0), (5.5, 410.0, 2.2),
+                                                    (1.2, 800.0, 6.1), (4.5, 1360.0, 5.0), (10.05, 1050.0, 5.09),
+                                                    (4.39, 826.0, 5.02), (1.47, 330.0, 2.95))]
 # HDZero 27 MHz mode (hdzero.py): slice plans, a synthetic link (R1 + 20 kHz, ~10 dB, 30.72 MSps, 90 symbols with an
 # 8-symbol preamble at symbol 30), the channel search and detect() on it, and the model block
 g3 = np.random.default_rng(31)

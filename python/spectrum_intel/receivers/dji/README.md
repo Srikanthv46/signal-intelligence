@@ -16,6 +16,9 @@
 **Decodes** DroneID payloads (serial, GPS) through the external `droneid-decoder-reference` (`droneid_api`, a
 separate repo found next to any parent folder or via `$SPECTRUM_INTEL_DRONEID_SRC`). Video and uplink are
 identified at the physical layer only (`partial`).
+- Real decode on record: `testdata/live/LIVE_DJI_O2_MINI2SE_X4_DRONEID_2440MHz` (four Mini 2 SE at once, 10 MHz
+  video at 2415.5 / 2429.5 / 2442.5 / 2457.5 MHz): DroneID at 2444.53 MHz, serial F6CDC2448003K673, product type 88 =
+  Mini 2 SE (user-confirmed aircraft). The C++ port detects this burst but does not decode the payload (`partial`).
 
 ## How
 - **Video:** a 15/30 kHz CP-OFDM fold on the 0.5 ms slot, plus a DJI ZC-root search over the sync symbols.

@@ -32,10 +32,13 @@ constexpr double LINE_Z = 10.0;
 constexpr double WIN_Z = 8.0;
 constexpr int64_t WIN_N = 3;
 constexpr size_t MAX_CLUSTERS = 24;
+constexpr size_t MAX_RETRIES = 8;        // re-centred candidates beside the links found (blind_links)
+constexpr double ACF_CHUNK_S = 0.5e-3;   // chunked (phase-insensitive) lag profile: one TDD slot per chunk
 constexpr double CP_RATIOS[] = {1.0 / 32, 1.0 / 16, 1.0 / 14, 1.0 / 12, 1.0 / 8, 1.0 / 6, 1.0 / 4};
 constexpr double SEG_WIN_S = 2e-3;
 constexpr double SEG_ZW = 4.0;
 constexpr int64_t MIN_SYMS = 40, MIN_LONGEST = 10;
+constexpr int64_t LOWSNR_WIN = 5;   // a confirmed link whose segmentation fails is still reported (low_snr)
 constexpr size_t ELIDE_CPLX = 256 * 1024 / 16;  // numpy reuses a temporary this large (a * conj(b) -> conj(b) * a)
 
 inline int64_t npround_int(double x) { return static_cast<int64_t>(std::nearbyint(x)); }
@@ -111,6 +114,29 @@ cdvec acf(const cdvec& y, size_t Lmax) {
   return out;
 }
 
+// python _acf_chunked(y, Lmax, C): sum over C-sample chunks of |sum_n y[n+L] conj(y[n])|, over the slice energy.
+// Several emitters of one numerology in a slice (four drones and their RC uplinks, bench 2026-12-05) have CP
+// correlations of different phase: summed coherently over the capture they cancel; per chunk they do not.
+dvec acf_chunked(const cdvec& y, size_t Lmax, int64_t C) {
+  const int64_t n = static_cast<int64_t>(y.size()), Lm = static_cast<int64_t>(Lmax);
+  const int64_t k = C > 0 ? floordiv(n - Lm - 1, C) : 0;
+  dvec acc(Lmax + 1, 0.0);
+  if (k < 1) return acc;
+  const size_t nf = size_t(1) << trunc_i(std::ceil(std::log2(static_cast<double>(C + Lm + 1))));
+  for (int64_t i = 0; i < k; ++i) {
+    const cd* p = y.data() + i * C;
+    const cdvec A = fft::fft(p, static_cast<size_t>(C), nf);
+    const cdvec B = fft::fft(p, static_cast<size_t>(C + Lm), nf);
+    cdvec P(nf);
+    for (size_t j = 0; j < nf; ++j) P[j] = np::cmul(std::conj(A[j]), B[j]);
+    const cdvec r = fft::ifft(P);
+    for (size_t L = 0; L <= Lmax; ++L) acc[L] += np::cabs(r[L]);     // numpy sum(axis=0): rows in order
+  }
+  const double en = np::pairwise_sum(abs2(y).data(), y.size());
+  for (auto& v : acc) v = v / (en + 1e-30);
+  return acc;
+}
+
 // python _symrate(m, N, ofs) -> (symbol period in samples, line z, period is a numpy float)
 std::tuple<double, double, bool> symrate(const dvec& m, int64_t N, double ofs, double seg_s = 4e-3, double lo = 1.02,
                                   double hi = 1.30) {
@@ -142,21 +168,27 @@ std::tuple<double, double, bool> symrate(const dvec& m, int64_t N, double ofs, d
   if (i > 0 && i < acc.size() - 1) {
     const double l = acc[i - 1], c = acc[i], r = acc[i + 1];
     const double den = (l - 2 * c) + r;
-    np_ = den != 0;
-    d = np_ ? (0.5 * (l - r)) / den : 0.0;
+    np_ = den < 0;                          // a peak only, within its bin
+    d = np_ ? std::clamp((0.5 * (l - r)) / den, -0.5, 0.5) : 0.0;
   }
   return {nfd / (static_cast<double>(i) + d), z, np_};
 }
 
-// python _tu_refine(y, ofs, N)
+// python _tu_refine(y, ofs, N): |ACF| summed per ACF_CHUNK_S chunk (other links of the numerology do not pull it)
 double tu_refine(const cdvec& y, double ofs, int64_t N) {
   double r[5];
   const int64_t n = static_cast<int64_t>(y.size());
+  const int64_t C = trunc_i(ACF_CHUNK_S * ofs);
   for (int64_t j = 0; j < 5; ++j) {
     const int64_t L = N - 2 + j;
-    cd s(0.0, 0.0);
-    for (int64_t i = 0; i + L < n; ++i) s += np::cmul(std::conj(y[static_cast<size_t>(i)]), y[static_cast<size_t>(i + L)]);
-    r[j] = np::cabs(s);
+    double tot = 0.0;
+    for (int64_t i = 0; i < n - L; i += C) {
+      const int64_t e = std::min(i + C, n - L);
+      cd s(0.0, 0.0);
+      for (int64_t t = i; t < e; ++t) s += np::cmul(std::conj(y[static_cast<size_t>(t)]), y[static_cast<size_t>(t + L)]);
+      tot += np::cabs(s);
+    }
+    r[j] = tot;
   }
   int64_t j = 1;
   for (int64_t k = 2; k <= 3; ++k)
@@ -255,9 +287,13 @@ std::vector<Hit> scan(const Slicer& sl, double usable, const SkipFn& skip) {
       const cdvec y = agc(sl(off, W / 2, 1.25 * W, &ofs), ofs);
       const int64_t Lmin = trunc_i(TU_SCAN0 * ofs), Lmax = trunc_i(TU_SCAN1 * ofs);
       if (Lmax >= static_cast<int64_t>(y.size() / 2)) continue;
+      // coherent over the capture (a weak single link), then per chunk (several links of one numerology)
       const cdvec r = acf(y, static_cast<size_t>(Lmax));
+      const dvec rc = acf_chunked(y, static_cast<size_t>(Lmax), trunc_i(ACF_CHUNK_S * ofs));
+      for (int pass = 0; pass < 2; ++pass) {
       dvec a(static_cast<size_t>(Lmax - Lmin + 1));
-      for (size_t i = 0; i < a.size(); ++i) a[i] = np::cabs(r[static_cast<size_t>(Lmin) + i]);
+      for (size_t i = 0; i < a.size(); ++i)
+        a[i] = pass == 0 ? np::cabs(r[static_cast<size_t>(Lmin) + i]) : rc[static_cast<size_t>(Lmin) + i];
       const dvec base = ndi::median_filter(a, static_cast<size_t>(std::max<int64_t>(7, trunc_i(1.5e-6 * ofs)) | 1));
       dvec d(a.size());
       for (size_t i = 0; i < a.size(); ++i) d[i] = a[i] - base[i];
@@ -270,6 +306,7 @@ std::vector<Hit> scan(const Slicer& sl, double usable, const SkipFn& skip) {
       po.distance = static_cast<double>(std::max<int64_t>(3, trunc_i(0.5e-6 * ofs)));
       for (int64_t p : sig::find_peaks(d, po).peaks)
         hits.push_back({W, off, p + Lmin, ofs, static_cast<double>(p + Lmin) / ofs, d[static_cast<size_t>(p)] / sd});
+      }
     }
   }
   return hits;
@@ -675,8 +712,136 @@ std::vector<Link> blind_links(const Slicer& sl, double fs, double fc, double usa
     if (!placed) cl.push_back(h);
   }
   std::vector<Link> out;
-  for (size_t ci = 0; ci < cl.size() && ci < MAX_CLUSTERS; ++ci) {
-    const Hit& c = cl[ci];
+  double od = 0.0;
+  const cdvec yd = sl(0.0, std::min(1e6, usable), 2e6, &od);
+  const double dur_cap = static_cast<double>(yd.size()) / od;   // capture duration (a cheap low-rate slice)
+
+  // a confirmed link whose per-symbol segmentation is below the noise: report presence, numerology, band and
+  // aggregate SNR without bursts (python blind.emit_weak; far / minimal-hardware drone, research (low-SNR drone path))
+  auto emit_weak = [&](const Hit& c, double tu, double ts, double zl, int64_t nwin) {
+    if (nwin < LOWSNR_WIN && zl < LINE_Z) return;
+    double oc = 0.0;
+    const cdvec yc = sl(c.off, c.W / 2, 2.5e6, &oc);
+    // python _movsum (valid, left-aligned moving sum of the float64 cumsum: length n - k + 1), not a centred
+    // uniform filter: the > median gate is taken at env[int(g * oc)]
+    const size_t kw = static_cast<size_t>(std::max<int64_t>(4, trunc_i(0.1e-3 * oc)));
+    const dvec p2 = abs2(yc);
+    dvec cs(p2.size() + 1, 0.0);
+    for (size_t i = 0; i < p2.size(); ++i) cs[i + 1] = cs[i] + p2[i];
+    dvec env;
+    if (cs.size() > kw) {
+      env.resize(cs.size() - kw);
+      for (size_t i = 0; i < env.size(); ++i) env[i] = cs[i + kw] - cs[i];
+    }
+    if (env.empty()) return;
+    const double med = np::median(env);
+    // g = np.arange(0.0, dur - ts, ts): ceil((stop - start) / step) values i * ts
+    const double ng_d = std::ceil((dur_cap - ts) / ts);
+    const int64_t ng = ng_d > 0 ? static_cast<int64_t>(ng_d) : 0;
+    dvec g(static_cast<size_t>(ng));
+    for (int64_t kk = 0; kk < ng; ++kk) g[static_cast<size_t>(kk)] = static_cast<double>(kk) * ts;
+    dvec tsym;
+    for (double t : g) {
+      const int64_t gi = std::min<int64_t>(std::max<int64_t>(trunc_i(t * oc), 0), static_cast<int64_t>(env.size()) - 1);
+      if (env[static_cast<size_t>(gi)] > med) tsym.push_back(t);
+    }
+    if (tsym.size() < 8) tsym = g;
+    const auto bd = measure_band(sl, c.off, c.W, tu, ts, tsym, usable);
+    if (!bd) return;
+    const double lo = bd->first, hi = bd->second, B = hi - lo, cen = (lo + hi) / 2;
+    for (const auto& o : out)
+      if (std::fabs(o.tu - tu) < 0.015 * tu && std::min(o.hi, hi) - std::max(o.lo, lo) > 0.5 * std::min(o.hi - o.lo, B))
+        return;
+    double ofs2 = rate_for(tu, B).first;
+    const cdvec yb = sl(cen, B / 2, ofs2, &ofs2);
+    dvec pw;
+    for (const auto& v : yb) pw.push_back(np::cabs2(v));
+    const double p_on = pw.empty() ? 0.0 : np::mean(pw);
+    const double snr = 10 * std::log10(std::max(p_on / (noise_pps * B / fs + 1e-30) - 1, 1e-3));
+    Link lk;
+    lk.tu = tu;
+    lk.ts = ts;
+    lk.lo = lo;
+    lk.hi = hi;
+    lk.cen = cen;
+    lk.bw = B;
+    lk.line_z = zl;
+    lk.win_z = nwin;
+    lk.acf_z = c.z;
+    lk.runs = {{0.0, dur_cap, npround_int(dur_cap / ts)}};
+    lk.n_grids = 0;
+    lk.frame_s = std::nullopt;
+    lk.frame_contrast = 0.0;
+    lk.snr_db = snr;
+    lk.p_on = p_on;
+    lk.duty = 0.0;
+    lk.cfo_frac_hz = 0.0;
+    lk.low_snr = true;
+    if (snr >= keep_slice_snr) {
+      lk.slice = yb;
+      lk.slice_rate = ofs2;
+    }
+    out.push_back(std::move(lk));
+  };
+
+  // python retries(tried): hits the clustering merged into a stronger candidate whose slice is mostly outside every
+  // link found at their Tu (several drones 10-15 MHz apart), re-centred on the uncovered part of the slice
+  std::vector<Hit> tried;
+  auto retries = [&]() {
+    std::vector<Hit> nw;
+    for (const auto& h : hits) {
+      if (tried.size() + nw.size() >= MAX_RETRIES) break;
+      if (h.tu < TU_MIN || (skip && skip(h.off))) continue;
+      std::vector<std::pair<double, double>> same;
+      for (const auto& o : out)
+        if (std::fabs(h.tu - o.tu) < 0.015 * o.tu) same.emplace_back(o.lo, o.hi);
+      bool inside = same.empty();
+      for (const auto& [lo, hi] : same) inside = inside || (lo <= h.off && h.off <= hi);
+      if (inside) continue;
+      const double a = std::max(h.off - h.W / 2, -usable), b = std::min(h.off + h.W / 2, usable);
+      std::sort(same.begin(), same.end());
+      std::vector<std::pair<double, double>> gaps;
+      double x0 = a;
+      for (const auto& [lo, hi] : same) {
+        if (lo > x0) gaps.emplace_back(x0, std::min(lo, b));
+        x0 = std::max(x0, hi);
+      }
+      if (x0 < b) gaps.emplace_back(x0, b);
+      if (gaps.empty()) continue;
+      size_t gi = 0;                       // python max(): the first of equal widths
+      for (size_t i = 1; i < gaps.size(); ++i)
+        if (gaps[i].second - gaps[i].first > gaps[gi].second - gaps[gi].first) gi = i;
+      const auto g = gaps[gi];
+      if (g.second - g.first < h.W / 2) continue;
+      double W2 = 0;
+      for (double w : WIDTHS)
+        if (w <= g.second - g.first) W2 = std::max(W2, w);
+      if (W2 == 0) W2 = *std::min_element(std::begin(WIDTHS), std::end(WIDTHS));
+      const double off2 = (g.first + g.second) / 2;
+      bool dup = false;
+      for (const auto* v : {&tried, &nw})
+        for (const auto& t : *v)
+          dup = dup || (std::fabs(h.tu - t.tu) < 0.015 * t.tu + 0.1e-6 && std::fabs(off2 - t.off) < std::min(W2, t.W) / 2);
+      if (dup) continue;
+      Hit r = h;
+      r.W = W2;
+      r.off = off2;
+      r.ofs = 1.25 * W2;
+      r.N = npround_int(h.tu * 1.25 * W2);
+      nw.push_back(r);
+    }
+    tried.insert(tried.end(), nw.begin(), nw.end());
+    return nw;
+  };
+
+  std::vector<Hit> queue(cl.begin(), cl.begin() + static_cast<std::ptrdiff_t>(std::min(cl.size(), MAX_CLUSTERS)));
+  for (size_t ci = 0;; ++ci) {
+    if (ci == queue.size()) {               // then the hits beside the links found
+      const std::vector<Hit> nw = retries();
+      if (nw.empty()) break;
+      queue.insert(queue.end(), nw.begin(), nw.end());
+    }
+    const Hit c = queue[ci];
     if (c.tu < TU_MIN || (skip && skip(c.off))) continue;
     bool inside = false;
     for (const auto& o : out) inside = inside || (std::fabs(c.tu - o.tu) < 0.015 * o.tu && o.lo <= c.off && c.off <= o.hi);
@@ -685,12 +850,18 @@ std::vector<Link> blind_links(const Slicer& sl, double fs, double fc, double usa
     if (!cf) continue;
     const double tu = cf->tu;
     Segmented sg = segment(sl, c.off, c.W, tu, cf->ts);
-    if (sg.runs.empty()) continue;
+    if (sg.runs.empty()) {
+      emit_weak(c, tu, sg.ts, cf->line_z, cf->nwin);
+      continue;
+    }
     dvec tsym;
     for (size_t i = 0; i < sg.tk.size(); ++i)
       if (sg.zr[i] > 2) tsym.push_back(sg.tk[i]);
     const auto bd = measure_band(sl, c.off, c.W, tu, sg.ts, tsym, usable);
-    if (!bd) continue;
+    if (!bd) {
+      emit_weak(c, tu, sg.ts, cf->line_z, cf->nwin);
+      continue;
+    }
     double lo = bd->first, hi = bd->second, B = hi - lo, cen = (lo + hi) / 2;
     sg = segment(sl, cen, 1.02 * B, tu, sg.ts);
     const double ts = sg.ts;
@@ -704,7 +875,10 @@ std::vector<Link> blind_links(const Slicer& sl, double fs, double fc, double usa
       tot += ns;
       longest = std::max(longest, ns);
     }
-    if (runs.empty() || tot < MIN_SYMS || longest < MIN_LONGEST) continue;
+    if (runs.empty() || tot < MIN_SYMS || longest < MIN_LONGEST) {
+      emit_weak(c, tu, ts, cf->line_z, cf->nwin);
+      continue;
+    }
     if (tf) {
       // band and burst extent from in-band power, seeded by the CP runs (core/bursts)
       bursts::Runs seeds;
@@ -796,6 +970,7 @@ constexpr double HOP_MAX_S = 1.0e-3;
 constexpr double HOP_BW0 = 0.5e6, HOP_BW1 = 8e6;
 constexpr double HOP_PAD_S = 1e-3;
 constexpr double HOP_DUR_TOL = 0.2, HOP_BW_TOL = 0.3;
+constexpr int HOP_WIDEN_MAX = 6;  // band-fit passes of refine_hop (window x1.5 per pass, up to HOP_BW max)
 
 double overlap(double a0, double a1, double b0, double b1) { return std::min(a1, b1) - std::max(a0, b0); }
 
@@ -879,10 +1054,11 @@ std::optional<Hop> refine_hop(const Slicer& sl, double f_off, double t0_s, doubl
   while (s1 < nb - 1 && on[static_cast<size_t>(s1 + 1)]) ++s1;
   const double t0 = static_cast<double>(a2 + s0 * k) / o2, t1 = static_cast<double>(a2 + (s1 + 1) * k) / o2;
   if (t1 - t0 < static_cast<double>(HOP_MIN_SYMS) * ts || t1 - t0 > HOP_MAX_S) return std::nullopt;
-  // band: on-burst vs off-burst spectrum, re-centred once when it reaches the window edge
+  // band: on-burst vs off-burst spectrum; while it reaches the window edge, re-centred and the window widened
+  // (x1.5, or to the band's width) up to HOP_BW max (the O4+ uplink's 4.4 MHz hops need three passes at 15 kHz)
   double c = f_off, hw = 1.5 * W, lo = 0, hi = 0, inn = 0, outv = 0;
   bool edge = true;
-  for (int it = 0; it < 2; ++it) {
+  for (int it = 0; it < HOP_WIDEN_MAX; ++it) {
     double ofs = 0;
     const cdvec y = sl(c, hw, 2.5 * hw, &ofs);
     const size_t nf = size_t(1) << trunc_i(std::ceil(std::log2(ofs * 32e-6)));
@@ -914,8 +1090,8 @@ std::optional<Hop> refine_hop(const Slicer& sl, double f_off, double t0_s, doubl
     lo = fb[inw[r.lo]] - half_bin, hi = fb[inw[r.hi - 1]] + half_bin;
     inn = r.inside, outv = r.outside;
     edge = r.lo <= 1 || r.hi >= inw.size() - 1;
-    if (!edge) break;
-    c = (lo + hi) / 2, hw = std::max(hw, hi - lo);
+    if (!edge || hw >= HOP_BW1) break;
+    c = (lo + hi) / 2, hw = std::min(std::max(1.5 * hw, hi - lo), HOP_BW1);
   }
   if (edge) return std::nullopt;
   const double bw = hi - lo;
@@ -993,8 +1169,11 @@ std::vector<HopLink> blind_hops(const Slicer& sl, double fs, double fc, double u
     const auto [ofs, N] = rate_for(tu, W, tu * cpf);
     const size_t cp = static_cast<size_t>(std::max<int64_t>(1, py_round_int(static_cast<double>(N) * cpf)));
     const double ts = tu * (1 + cpf);
+    // threshold statistics without the found links' bands (a same-numerology video lifts them over the hops)
+    std::vector<std::pair<double, double>> excl;
+    for (const auto& lk : links) excl.emplace_back(lk.lo, lk.hi);
     const ofdm15k::Scan sc = ofdm15k::ofdm15k_scan(ch, {{"hop", ofs, static_cast<size_t>(N), cp, W, W / 2}}, HOP_WIN_S,
-                                                   HOP_K, usable);
+                                                   HOP_K, usable, excl);
     std::vector<const Link*> own;
     for (const auto& lk : links)
       if (std::fabs(lk.tu - tu) < 0.015 * tu) own.push_back(&lk);
@@ -1023,8 +1202,30 @@ std::vector<HopLink> blind_hops(const Slicer& sl, double fs, double fc, double u
       bool covered = false;
       for (const auto& g : hops) covered = covered || (h.t0_s < g.t1 && h.t1_s > g.t0 && g.lo <= h.f_off && h.f_off <= g.hi);
       if (covered || (skip && skip(h.f_off))) continue;
+      // cheap gate: a hit centred in one of its own numerology's links during that link's burst is a piece of the
+      // link (inside_link would reject it after the costly refine)
+      bool in_own = false;
+      for (const Link* lk : own) {
+        if (!(lk->lo <= h.f_off && h.f_off <= lk->hi)) continue;
+        for (const auto& ru : lk->runs)
+          if (overlap(h.t0_s, h.t1_s, ru.t0, ru.t1) > 0.5 * (h.t1_s - h.t0_s)) in_own = true;
+      }
+      if (in_own) continue;
       auto r = refine_hop(sl, h.f_off, h.t0_s, h.t1_s, tu, cpf, W);
-      if (!r || r->z < HOP_Z || r->contrast < HOP_CON_DB || inside_link(*r) || dup(*r, hops)) continue;
+      if (!r || r->z < HOP_Z || r->contrast < HOP_CON_DB || inside_link(*r)) continue;
+      if (dup(*r, hops)) {
+        // the same burst refined twice: keep the stronger CP fold, not the first one
+        bool stronger = true;
+        std::vector<Hop> rest;
+        for (const auto& g : hops) {
+          const bool same = overlap(r->t0, r->t1, g.t0, g.t1) > 0.5 * std::min(r->t1 - r->t0, g.t1 - g.t0) &&
+                            overlap(r->lo, r->hi, g.lo, g.hi) > 0;
+          if (same && !(g.z < r->z)) stronger = false;
+          if (!same) rest.push_back(g);
+        }
+        if (!stronger) continue;
+        hops = std::move(rest);
+      }
       r->tracked = false;
       hops.push_back(*r);
     }

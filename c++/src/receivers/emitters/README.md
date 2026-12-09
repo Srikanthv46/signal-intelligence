@@ -25,6 +25,14 @@ seen on several channels), and which radios form one drone system.
   - separation from each other emitter of the same type;
   - links to other-type emitters that share the oscillator.
 - **Plugin output:** `report["emitters"]`, and `decoded.fields.emitter_ids` on each member signal.
+- **Blind CP-OFDM of any make** (`digital_vtx` `ofdm_link_*` / `ofdm_hop_*`, 2026-11-27, python
+  `_cp_wrapped` ...): the carrier modulo the subcarrier spacing against the 0.5 MHz raster (CP phase; the integer
+  subcarrier of an unknown system is not resolved), bursts less than a raster step apart share the nominal of the
+  best-centred one, the first symbol on the CP grid; wrapped-normal oscillator cue (raster-slip and broad outlier
+  terms), hop lattice from `hop_period_ms` with a 0.5 % period sigma and +-1-symbol slips, circular mean with one
+  outlier-rejection pass, and a controller <-> drone link when the offsets agree and a chance match has p <= 0.5.
+  == python on `vectors/emitters/assoc_ofdm*` (`gen_assoc_ofdm.py`: two controllers + one drone video, misfit band,
+  early / late edges).
 
 ## C++ API (`namespace si::rx::emitters`, depends on core/ only)
 ```cpp

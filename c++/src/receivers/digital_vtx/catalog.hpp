@@ -25,3 +25,11 @@ Json hdzero_model(const std::string& bandwidth_mode);
 Json hop_model(std::optional<double> hop_bw_mhz, std::optional<double> hop_us, std::optional<double> period_ms);
 
 }  // namespace si::rx::digital_vtx::catalog
+
+namespace si::rx::digital_vtx::catalog {
+
+// python sync_match(sequences, scs_khz): {"system", "sequence", "model"} from the link's sync sequences
+// (sync.fingerprint) or null (research 2026-10-31, SYNC_SYSTEMS)
+Json sync_match(const Json& sequences, double scs_khz);
+
+}  // namespace si::rx::digital_vtx::catalog

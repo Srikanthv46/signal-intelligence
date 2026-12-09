@@ -135,3 +135,31 @@ TEST_CASE("emitters: association on a hand-built multi-family emission list") {
   }
   same_emitters(ref["emitters_default_models"], associate(S), "emitters_default_models");
 }
+
+TEST_CASE("emitters: blind CP-OFDM association (wrapped carrier, hop lattice, drone-system link) == python") {
+  const Json ref = load("assoc_ofdm_ref.json");
+  std::ifstream f(std::string(SI_TESTVEC) + "/emitters/assoc_ofdm.cf32", std::ios::binary | std::ios::ate);
+  REQUIRE(f.good());
+  cfvec x(static_cast<size_t>(f.tellg()) / sizeof(cf));
+  f.seekg(0);
+  f.read(reinterpret_cast<char*>(x.data()), static_cast<std::streamsize>(x.size() * sizeof(cf)));
+  std::vector<Emission> em;
+  for (const auto& j : ref["emissions_in"]) em.push_back(from_json(j));
+  std::vector<std::pair<double, double>> notch;
+  for (const auto& n : ref["notch"]) notch.emplace_back(n[0].get<double>(), n[1].get<double>());
+  measure_fingerprints(x, ref["fs"].get<double>(), ref["fc"].get<double>(), em, nullptr, notch);
+  for (size_t i = 0; i < em.size(); ++i)
+    same(ref["emissions_out"][i]["features"], em[i].features, "emissions_out[" + std::to_string(i) + "].features");
+  const auto ems = associate(em);
+  same_emitters(ref["emitters"], ems, "emitters");
+  for (const auto& p : ref["pairs"]) {
+    const auto [llr, ev] = same_emitter_score(em[p["i"].get<size_t>()], em[p["j"].get<size_t>()]);
+    same(p["llr"], llr, "pair.llr");
+    Json evj = Json::array();
+    for (const auto& c : ev) evj.push_back(c.to_json());
+    same(p["evidence"], evj, "pair.evidence");
+  }
+  // two controllers apart, the video linked to one of them
+  REQUIRE(ems.size() == 3);
+  CHECK(ems[0].linked.size() == 1);
+}
