@@ -49,6 +49,24 @@ Json parse(const std::vector<uint8_t>& f) {
       out["frame_bytes"] = kFrameLen;
       out["convention"] = {{"crc_coverage", cov}, {"byte_order", order}};
       out["status_hex"] = st;
+      // python frame_role(status0): research 23 Part C §3; bits 4-6 of status byte 0 (LSB-first bitfields, unconfirmed)
+      const int ft = (f[2] >> 4) & 7;
+      out["frame_type"] = ft;
+      const char* sfx = " (bits 4-6 of status byte 0, LSB-first bitfields: not yet confirmed on a capture)";
+      if (ft > 3) {
+        out["role"] = "unknown";
+        out["role_certainty"] = "unknown";
+        out["role_basis"] = "status frame_type " + std::to_string(ft) + " is not defined (bit layout not confirmed on a capture)";
+      } else {
+        static const char* names[] = {"TX", "RX", "CMD", "CMD_ENCRYPTED"};
+        static const char* roles[] = {"control", "telemetry", "unknown", "control"};
+        out["frame_type_name"] = names[ft];
+        out["role"] = roles[ft];
+        out["role_certainty"] = ft == 2 ? "unknown" : "high";
+        out["role_basis"] = ft == 2 ? std::string("status frame_type 2 (command): either side sends it") + sfx
+                                    : "status frame_type " + std::to_string(ft) + " (" + names[ft] + "): sent only by " +
+                                          (ft == 1 ? "the aircraft receiver" : "the ground module") + sfx;
+      }
       return out;
     }
   }

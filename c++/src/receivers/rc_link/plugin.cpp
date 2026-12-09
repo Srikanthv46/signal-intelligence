@@ -13,10 +13,22 @@
 #include "receivers/rc_link/models.hpp"
 #include "receivers/rc_link/protocols.hpp"
 #include "receivers/rc_link/detector.hpp"
+#include "receivers/rc_link/elrs.hpp"
 #include "receivers/rc_link/label_check.hpp"
 
 namespace si::rx::rc_link {
 namespace {
+
+// python _add_roles(f, ds): control / telemetry counts over decoded packets that carry a role (research 23)
+void add_roles(Json& f, const std::vector<const Json*>& ds) {
+  Json roles = Json::object();
+  for (const char* r : {"control", "telemetry", "unknown"}) {
+    int64_t k = 0;
+    for (const Json* d : ds) k += d->contains("role") && (*d)["role"] == r;
+    if (k) roles[r] = k;
+  }
+  if (!roles.empty()) f["roles"] = roles;
+}
 
 // BLE advertising channel centre +- (receiver ppm + carrier offset), channels 2 MHz apart (python ADV_TOL_HZ)
 constexpr double kAdvTolHz = 0.35e6;
@@ -220,8 +232,22 @@ class RcLinkDecoder : public EmissionReceiver {
   // tuple, not a list), which the generic adapter cannot tell from a list
   DecodeResult summarise(const std::vector<Emission>& em, const Signal* sig) const override {
     DecodeResult r = EmissionReceiver::summarise(em, sig);
-    {  // ExpressLRS 2.4 GHz (SX1280): IQ inverted <=> UID[5] bit 0 = 1 or binding (python summarise; research)
+    {  // research (PLAN I5): 902-928 MHz is the US 915 MHz band, not licence-exempt in India (python summarise)
+      static const char* kNote915 =
+          "902-928 MHz is the US (FCC) 915 MHz band, not licence-exempt in India (865-867 MHz is): an imported "
+          "915 MHz setup (e.g. ExpressLRS / Crossfire FCC915)";
+      bool us915 = false;
+      for (const auto& e : em) us915 = us915 || (e.center_mhz >= 902.0 && e.center_mhz <= 928.0);
+      if (us915) {
+        r.fields["band_note"] = kNote915;
+        const std::string ev = r.evidence.value_or("");
+        r.evidence = ev + (ev.empty() ? "" : "; ") + kNote915;
+      }
+    }
+    {  // ExpressLRS 2.4 GHz: IQ inverted <=> UID[5] bit 0 = 1 or binding (firmware); the sign of our polarity is
+       // measured for the LR1121 dual-band 2.4 GHz side only (research file 24; python summarise)
       int n = 0, ninv = 0;
+      std::set<std::string> modes;
       for (const auto& e : em) {
         const Json& f = e.features;
         if (e.label.find("elrs") == std::string::npos || e.center_mhz < 2400.0 || !f.contains("modulation") ||
@@ -229,11 +255,16 @@ class RcLinkDecoder : public EmissionReceiver {
           continue;
         ++n;
         ninv += f["iq_inverted"].get<bool>();
+        if (f.contains("elrs_modes") && f["elrs_modes"].is_array())
+          for (const auto& m : f["elrs_modes"]) modes.insert(m.get<std::string>());
       }
       if (n && (ninv == 0 || ninv == n)) {
         const bool v = ninv == n;
-        r.fields["elrs_identity"] = {{"uid5_bit0", v ? 1 : 0}, {"iq_inverted", v}, {"packets", n},
-                                     {"note", "binding phrase UID[5] bit 0 from the LoRa IQ polarity (1 also while binding)"}};
+        const int b = modes.size() == 1 ? elrs::uid5_bit0(*modes.begin(), v) : -1;
+        r.fields["elrs_identity"] = {
+            {"uid5_bit0", b < 0 ? (v ? 1 : 0) : b}, {"iq_inverted", v}, {"packets", n},
+            {"sign", b < 0 ? "unmeasured (firmware: inverted <=> 1)" : "measured (bench 2026-12-08)"},
+            {"note", "binding phrase UID[5] bit 0 from the LoRa IQ polarity (inverted also while binding)"}};
       }
     }
     {  // ExpressLRS SYNC packets verified by their own UID bytes (python summarise; research, PLAN R2c)
@@ -254,6 +285,33 @@ class RcLinkDecoder : public EmissionReceiver {
         f["binding"] = (*last)["binding"];
         if (last->contains("hop_recovery")) f["hop_recovery"] = (*last)["hop_recovery"];   // research, PLAN R2d
         r.fields["elrs_sync"] = f;
+      }
+    }
+    {  // ExpressLRS packets verified as a link (bench 2026-12-08; python summarise): the link summary + packets here
+      std::vector<const Json*> links;
+      for (const auto& e : em)
+        if (e.decoded.is_object() && (e.decoded.value("crc_basis", std::string()) == "link" ||
+                                      e.decoded.value("crc_basis", std::string()) == "single"))
+          links.push_back(&e.decoded);
+      if (!links.empty()) {
+        Json f = (*links[0])["link"];
+        Json ph = Json::array();
+        for (const Json* d : links) {
+          Json o = Json::object();
+          o["nonce_offset"] = (*d)["nonce_offset"];
+          o["nonce"] = (*d)["nonce"];
+          o["role"] = (*d)["role"];
+          o["role_certainty"] = (*d)["role_certainty"];
+          o["direction"] = (*d)["direction"];
+          o["crc_basis"] = (*d)["crc_basis"];
+          o["role_basis"] = d->contains("role_basis") ? (*d)["role_basis"] : Json(nullptr);
+          o["packet_type"] = (*d)["packet_type"];
+          o["payload_hex"] = (*d)["payload_hex"];
+          o["fields"] = d->contains("fields") ? (*d)["fields"] : Json(nullptr);
+          ph.push_back(o);
+        }
+        f["packets_here"] = ph;
+        r.fields["elrs_link"] = f;
       }
     }
     {  // OGN tracker / ADS-L / FANET (research, PLAN G10): addresses, aircraft type / category, last position
@@ -489,8 +547,14 @@ class RcLinkDecoder : public EmissionReceiver {
           }
         Json chj = Json::array();
         for (const auto& [l, c] : chs) chj.push_back(Json::array({l, c}));
-        r.fields["crossfire"] = {{"packets", cf.size()}, {"sync", (*cf[0])["sync"]}, {"band", band},
-                                 {"channels", chj}, {"note", "packets read but not CRC-verified (per-hop CRC init unknown)"}};
+        Json roles = Json::object();
+        for (const char* ro : {"control", "telemetry", "unknown"}) {
+          int k = 0;
+          for (const Json* d : cf) k += d->value("role", std::string()) == ro;
+          if (k) roles[ro] = k;
+        }
+        r.fields["crossfire"] = {{"packets", cf.size()}, {"sync", (*cf[0])["sync"]}, {"band", band}, {"channels", chj},
+                                 {"roles", roles}, {"note", "packets read but not CRC-verified (per-hop CRC init unknown)"}};
       }
     }
     {
@@ -508,6 +572,7 @@ class RcLinkDecoder : public EmissionReceiver {
           if ((*d)["tx_id"].is_string()) ids.insert((*d)["tx_id"].get<std::string>());
         r.fields["frsky"] = {{"packets", fr.size()}, {"crc_ok", ok.size()}, {"variants", Json(vars)},
                              {"tx_ids", Json(ids)}, {"sync", (*fr[0])["sync"]}};
+        add_roles(r.fields["frsky"], fr);
       }
     }
     {
@@ -530,6 +595,7 @@ class RcLinkDecoder : public EmissionReceiver {
         r.fields["afhds2a"] = {{"packets", af.size()}, {"crc_ok", ok.size()}, {"tx_ids", Json(tx)}, {"rx_ids", Json(rx)},
                                {"packet_types", Json(types)}, {"binding", bind},
                                {"convention", ok.empty() ? Json(nullptr) : (*ok[0])["convention"]}};
+        add_roles(r.fields["afhds2a"], af);
       }
     }
     auto collect = [&](auto pred) {
@@ -556,6 +622,7 @@ class RcLinkDecoder : public EmissionReceiver {
         r.fields["afhds1"] = {{"packets", a1.size()}, {"crc_ok", ok.size()}, {"tx_ids", Json(tx)},
                               {"hop_checks", Json(hc)}, {"hop_channels", (*a1[0])["hop_channels"]}, {"binding", bind},
                               {"convention", ok.empty() ? Json(nullptr) : (*ok[0])["convention"]}};
+        add_roles(r.fields["afhds1"], a1);
       }
     }
     {
@@ -592,6 +659,7 @@ class RcLinkDecoder : public EmissionReceiver {
         r.fields["radiolink"] = {{"packets", rl.size()}, {"sub_protocols", Json(subs)}, {"tx_ids", Json(ids)},
                                  {"packet_kinds", Json(kinds)}, {"hop_checks", Json(hc)}, {"hop_channels", hop},
                                  {"telemetry_requested", tlm}};
+        add_roles(r.fields["radiolink"], rl);
       }
     }
     {
@@ -613,6 +681,7 @@ class RcLinkDecoder : public EmissionReceiver {
         r.fields["cc2500_rc"] = {{"packets", cc.size()}, {"protocols", Json(pr)}, {"tx_ids", Json(ids)},
                                  {"rx_ids", Json(rx)}, {"packet_kinds", Json(kinds)}, {"hop_table", table},
                                  {"hop_checks", Json(hc)}, {"model_hints", Json(mh)}};
+        add_roles(r.fields["cc2500_rc"], cc);
       }
     }
     {
@@ -627,6 +696,7 @@ class RcLinkDecoder : public EmissionReceiver {
         }
         r.fields["hubsan"] = {{"packets", hb.size()}, {"id_codes", Json(ids)}, {"packet_kinds", Json(kinds)},
                               {"channel_checks", Json(cc)}};
+        add_roles(r.fields["hubsan"], hb);
       }
     }
     {
@@ -663,6 +733,7 @@ class RcLinkDecoder : public EmissionReceiver {
         }
         r.fields["xn297"] = {{"packets", xn.size()}, {"bayang_checksum_ok", ok.size()}, {"addresses", Json(addrs)},
                              {"tx_ids", Json(ids)}, {"packet_kinds", Json(kinds)}, {"crc_residuals", Json(res)}};
+        add_roles(r.fields["xn297"], xn);
       }
     }
     {
@@ -708,14 +779,19 @@ class RcLinkDecoder : public EmissionReceiver {
       // mLRS (research, PLAN R3 / T6): air modes; CRC-verified frames give the per-binding FrameSyncWord
       int64_t n = 0, nok = 0;
       std::set<std::string> sws, modes;
+      std::vector<const Json*> mok;
       for (const auto& e : em) {
         if (e.label.rfind("mlrs", 0) != 0) continue;
         ++n;
-        if (e.decoded.is_object() && e.decoded.value("crc_ok", false)) ++nok, sws.insert(e.decoded["frame_sync_word"].get<std::string>());
+        if (e.decoded.is_object() && e.decoded.value("crc_ok", false))
+          ++nok, sws.insert(e.decoded["frame_sync_word"].get<std::string>()), mok.push_back(&e.decoded);
         if (e.features.contains("mlrs_modes"))
           for (const auto& m : e.features["mlrs_modes"]) modes.insert(m.get<std::string>());
       }
-      if (n) r.fields["mlrs"] = {{"packets", n}, {"crc_ok", nok}, {"frame_sync_words", Json(sws)}, {"modes", Json(modes)}};
+      if (n) {
+        r.fields["mlrs"] = {{"packets", n}, {"crc_ok", nok}, {"frame_sync_words", Json(sws)}, {"modes", Json(modes)}};
+        add_roles(r.fields["mlrs"], mok);
+      }
     }
     {
       // blind FSK frame structure (research): sync-word candidates on their first 24 bits (python Counter.most_common:

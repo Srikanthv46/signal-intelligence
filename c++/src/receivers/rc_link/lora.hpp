@@ -97,6 +97,9 @@ std::optional<Walk> walk_packet(const cfvec& z_up, const cfvec& z_dn, double b_s
 Emission lora_emission(const Walk& w, double fc, double fs);
 Emission lora_preamble_emission(const Partial& p, double fc);
 std::vector<Emission> dedup(std::vector<Emission> ems, double f_tol_frac = 0.5);
+// python _chirp_ghost / GHOST_F_BW, GHOST_RATIO: e is a sub-band copy of the stronger detection k
+constexpr double kGhostFBw = 1.02, kGhostRatio = 4.0;
+bool chirp_ghost(const Emission& k, const Emission& e);
 
 }  // namespace detail
 }  // namespace si::rx::rc_link

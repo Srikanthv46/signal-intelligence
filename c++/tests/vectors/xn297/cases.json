@@ -4276,6 +4276,9 @@
     "crc_residual": "0x0000",
     "payload_hex": "a5fa00007c007e007d2c7ebc330ab9",
     "packet_type": "0xA5",
+    "role": "control",
+    "role_certainty": "certain",
+    "role_basis": "header 0xA5: only the transmitter sends it (the aircraft's telemetry is 0x85)",
     "packet_name": "data",
     "sticks": {
      "aileron": 0,
@@ -8564,6 +8567,9 @@
     "crc_residual": "0xF031",
     "payload_hex": "a5fa00007c647e007d2c7ebc330a1d",
     "packet_type": "0xA5",
+    "role": "control",
+    "role_certainty": "certain",
+    "role_basis": "header 0xA5: only the transmitter sends it (the aircraft's telemetry is 0x85)",
     "packet_name": "data",
     "sticks": {
      "aileron": 100,
@@ -12871,6 +12877,9 @@
    "crc_residual": "0x0000",
    "payload_hex": "a41122334455001434541122330aaf",
    "packet_type": "0xA4",
+   "role": "control",
+   "role_certainty": "certain",
+   "role_basis": "header 0xA4: only the transmitter sends it (the aircraft's telemetry is 0x85)",
    "packet_name": "bind",
    "tx_id": "1122334455",
    "hop_channels": [
@@ -12891,6 +12900,9 @@
    "crc_residual": "0x0000",
    "payload_hex": "a5fa00007ebc7e007c647d2c330a1d",
    "packet_type": "0xA5",
+   "role": "control",
+   "role_certainty": "certain",
+   "role_basis": "header 0xA5: only the transmitter sends it (the aircraft's telemetry is 0x85)",
    "packet_name": "data",
    "sticks": {
     "aileron": 700,
@@ -12915,6 +12927,9 @@
    "crc_residual": "0x0000",
    "payload_hex": "a5fa00007c0a7fe87f847e00330a4a",
    "packet_type": "0xA5",
+   "role": "control",
+   "role_certainty": "certain",
+   "role_basis": "header 0xA5: only the transmitter sends it (the aircraft's telemetry is 0x85)",
    "packet_name": "data",
    "sticks": {
     "aileron": 10,
@@ -12954,7 +12969,10 @@
   ],
   "crc_residuals": [
    "0x0000"
-  ]
+  ],
+  "roles": {
+   "control": 3
+  }
  },
  "model": {
   "family": "Bayang (XN297) toy drone",

@@ -27,6 +27,10 @@ inline const std::vector<ElrsMode>& elrs_lora() {
       {"900_200hz", "900", 6, 500e3, 7, 8, 8, 4, 5000},         {"900_100hz_8ch", "900", 6, 500e3, 8, 8, 13, 4, 10000},
       {"900_100hz", "900", 7, 500e3, 7, 8, 8, 4, 10000},        {"900_50hz", "900", 8, 500e3, 7, 10, 8, 4, 20000},
       {"900_25hz", "900", 9, 500e3, 7, 10, 8, 2, 40000},
+      // dual-band 150 Hz (LR1121), 900 MHz side (bench 2026-12-08, testdata/live/LIVE_ELRS_DUAL150_915MHz)
+      {"dual_150hz", "900", 6, 500e3, 8, 12, 8, 4, 6666},
+      // its 2.4 GHz side: SX1280 / LR1121 long interleaving CR 4/6 (lora_phy::decode_li; bench 2026-12-08)
+      {"dual_150hz_2g4", "2G4", 7, 812.5e3, 6, 12, 8, 4, 6666},
   };
   return t;
 }

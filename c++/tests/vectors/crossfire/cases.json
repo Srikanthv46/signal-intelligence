@@ -14,7 +14,14 @@
     "band": "868",
     "channel": 3,
     "link": "uplink"
-   }
+   },
+   "length_cue": {
+    "bytes": 23,
+    "tail_to_head_power": 0.97
+   },
+   "role": "control",
+   "role_certainty": "high",
+   "role_basis": "23-byte packet (handset module uplink), length from the burst's power after the sync (g3gg0's reverse engineering, one source); the channel agrees (normal mode: uplink 0-49, downlink +50)"
   },
   {
    "sync": "0x3E6B3E",
@@ -28,7 +35,14 @@
     "band": "868",
     "channel": 9,
     "link": "uplink"
-   }
+   },
+   "length_cue": {
+    "bytes": 23,
+    "tail_to_head_power": 0.948
+   },
+   "role": "control",
+   "role_certainty": "high",
+   "role_basis": "23-byte packet (handset module uplink), length from the burst's power after the sync (g3gg0's reverse engineering, one source); the channel agrees (normal mode: uplink 0-49, downlink +50)"
   },
   {
    "sync": "0x3E6B3E",
@@ -42,11 +56,39 @@
     "band": "868",
     "channel": 15,
     "link": "uplink"
-   }
+   },
+   "length_cue": {
+    "bytes": 23,
+    "tail_to_head_power": 1.0
+   },
+   "role": "control",
+   "role_certainty": "high",
+   "role_basis": "23-byte packet (handset module uplink), length from the burst's power after the sync (g3gg0's reverse engineering, one source); the channel agrees (normal mode: uplink 0-49, downlink +50)"
+  },
+  {
+   "sync": "0x3E6B3E",
+   "polarity_inverted": false,
+   "packet_bytes": 13,
+   "packet_hex": "774537ebc82979f17894e6f9e7",
+   "dewhitened_hex": "88c28fb27f88b5d52fcaad65e9",
+   "crc_ok": null,
+   "crc_note": "per-hop CRC init unknown: packet not verifiable (research)",
+   "grid": {
+    "band": "868",
+    "channel": 12,
+    "link": "uplink"
+   },
+   "length_cue": {
+    "bytes": 13,
+    "tail_to_head_power": 0.058
+   },
+   "role": "telemetry",
+   "role_certainty": "high",
+   "role_basis": "13-byte packet (receiver downlink), length from the burst's power after the sync (g3gg0's reverse engineering, one source); the channel says otherwise (RACE mode keeps one channel both ways)"
   }
  ],
  "field": {
-  "packets": 3,
+  "packets": 4,
   "sync": "0x3E6B3E",
   "band": "868",
   "channels": [
@@ -60,9 +102,17 @@
    ],
    [
     "uplink",
+    12
+   ],
+   [
+    "uplink",
     15
    ]
   ],
+  "roles": {
+   "control": 3,
+   "telemetry": 1
+  },
   "note": "packets read but not CRC-verified (per-hop CRC init unknown)"
  },
  "grid": [
@@ -101,6 +151,15 @@
   [
    861000000.0,
    null
+  ],
+  [
+   917765000.0,
+   {
+    "band": "915",
+    "channel": 10,
+    "link": "unknown",
+    "au_overlap": true
+   }
   ]
  ]
 }

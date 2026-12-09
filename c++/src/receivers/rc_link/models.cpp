@@ -276,6 +276,29 @@ Json model(const std::vector<Emission>& em) {
       ev.push_back("sub-GHz SF5 (200 Hz Full / 250 Hz) exists only on LR1121");
       return model_block("ExpressLRS", {"LR1121-based module"}, ev, "inferred");
     }
+    {  // bench 2026-12-08: 900 MHz SF6, preamble 12, CR 4/8 on 8 bytes is only the dual-band 150 Hz rate (LR1121)
+      std::set<std::string> modes;
+      bool ok = false;
+      for (const auto& x : em) {
+        if (x.label.find("elrs") == std::string::npos || x.features.value("modulation", Json(nullptr)) != "lora") continue;
+        if (x.features.contains("elrs_modes") && x.features["elrs_modes"].is_array())
+          for (const auto& m : x.features["elrs_modes"]) modes.insert(m.get<std::string>());
+        ok = ok || (x.decoded.is_object() && x.decoded.contains("crc_ok") && x.decoded["crc_ok"].is_boolean() &&
+                    x.decoded["crc_ok"].get<bool>());
+      }
+      if (sub && modes == std::set<std::string>{"dual_150hz"}) {
+        ev.push_back(std::string("air mode dual-band 150 Hz (900 MHz side: SF6, CR 4/8, preamble 12, 6.666 ms): LR1121 "
+                                 "firmware only") + (ok ? "; link CRC-verified packets" : ""));
+        return model_block("ExpressLRS", {"LR1121 dual-band (900 MHz + 2.4 GHz) module"}, ev, ok ? "decoded" : "inferred");
+      }
+      // bench 2026-12-08: 2.4 GHz SF7 with long-interleaved CR 4/6 on 8 bytes (16 symbols) is only the dual-band
+      // 150 Hz rate's 2.4 GHz side (the SX1280 150 Hz rate uses CR_LI 4/8): LR1121 only
+      if (!sub && modes == std::set<std::string>{"dual_150hz_2g4"}) {
+        ev.push_back(std::string("air mode dual-band 150 Hz (2.4 GHz side: SF7, long-interleaved CR 4/6, 6.666 ms): "
+                                 "LR1121 firmware only") + (ok ? "; link CRC-verified packets" : ""));
+        return model_block("ExpressLRS", {"LR1121 dual-band (900 MHz + 2.4 GHz) module"}, ev, ok ? "decoded" : "inferred");
+      }
+    }
     return model_block("ExpressLRS", sub ? std::vector<std::string>{"SX127x-based module", "LR1121-based module"}
                                          : std::vector<std::string>{"SX1280-based module", "LR1121-based module"},
                        ev, "inferred", "this LoRa mode exists on both radio chips");

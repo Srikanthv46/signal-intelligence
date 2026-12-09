@@ -69,6 +69,9 @@ Json parse(unsigned sync, const char* sub, const std::vector<uint8_t>& raw) {
     out["channels"] = ch;
     out["next_channel"] = f[15];
     out["checksum_ok"] = nullptr;
+    out["role"] = "control";
+    out["role_certainty"] = "certain";
+    out["role_basis"] = "RC4G packet (sync 0xABA5, channels): RC4G receivers have no transmit path";
     return out;
   }
   if (L == 0x21) {
@@ -97,6 +100,9 @@ Json parse(unsigned sync, const char* sub, const std::vector<uint8_t>& raw) {
     out["hop_slot"] = pseudo & 0x0F;
     out["replaced_slot"] = f[32];
     out["checksum_ok"] = true;
+    out["role"] = "control";
+    out["role_certainty"] = "certain";
+    out["role_basis"] = "33-byte data packet (channels, hop counter): only the transmitter sends it";
     auto [hf, rep] = hop_table(f + 2);
     if (f[32] < 16) hf[f[32]] = rep;
     out["hop_channels"] = hf;
@@ -112,6 +118,14 @@ Json parse(unsigned sync, const char* sub, const std::vector<uint8_t>& raw) {
   out["echoed_header"] = h2(f[6]);
   out["rssi_raw"] = f[7];
   out["checksum_ok"] = true;
+  // research 23 Part D §12: certain under the surface / air sync, high under DumboRC's
+  const unsigned eh = f[6] & ~0x02u;
+  const bool echo = eh == 0x01 || eh == 0x21;
+  out["role"] = "telemetry";
+  out["role_certainty"] = sync == 0xABCD && echo ? "certain" : "high";
+  out["role_basis"] = std::string("15-byte receiver reply") + (echo ? " echoing a transmitter header" : "") +
+                      (sync == 0xBADC ? " (DumboRC: its command / telemetry frames vary, so the length rule is not proven there)"
+                                      : "");
   return out;
 }
 }  // namespace

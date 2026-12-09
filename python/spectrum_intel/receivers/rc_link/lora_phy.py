@@ -29,6 +29,9 @@ SF (no reduced rate: 4*SF bits, 5 nibbles), as the SX126x time-on-air term
 ceil((8PL + 16CRC - 4SF + 20H) / 4SF) and its 6.25 (not 4.25) symbols of overhead imply.
 With an implicit header these 5 nibbles are payload; length and CR are found by the CRC.
 Explicit-header SF5 and SF6 are not verified and not decoded.
+
+SX1280 long interleaving (CR_LI, ExpressLRS 2.4 GHz), decode_li: measured from captures (2026-12-08), see the
+note at decode_li.
 """
 from __future__ import annotations
 
@@ -211,6 +214,55 @@ def decode_implicit(raw_syms, sf, cr, length, ldro=False):
 
 
 SF5_EXTRA_SYMS = 2          # symbols between the SFD and the first block (SX126x SF5/6)
+
+
+# SX1280 long interleaving (CR_LI, the coding of every ExpressLRS 2.4 GHz LoRa mode). Not published by Semtech; measured
+# from captures (bench 2026-12-08, bench/elrs_li/, ~500 ExpressLRS packets in five air modes, every one verified by the
+# ExpressLRS CRC seed shared by the link):
+#   - symbol -> bits as legacy: (s - 1) mod 2^SF, Gray g = v ^ (v >> 1); SF >= 7: the first 8 symbols carry SF-2 bits
+#     (reduced rate, the 2 low bits dropped); SF 5 / 6: 2 symbols after the SFD, then every symbol at the full SF;
+#   - the frame's coded bits are numbered g = 0, 1, ... symbol by symbol, LSB first; codeword c = g mod n_cw and its
+#     bit k = g // n_cw (n_cw = 2 x payload bytes: bit 0 of every codeword, then bit 1, ...);
+#   - each codeword is the legacy Hamming 4/5..4/8 (same parity bits), bytes low nibble first, legacy whitening.
+LI_SKIP_SF56, LI_REDUCED = 2, 8
+
+
+def li_layout(sf):
+    """(symbols skipped after the SFD, reduced-rate symbols) of an SX1280 long-interleaved payload."""
+    return (LI_SKIP_SF56, 0) if sf <= 6 else (0, LI_REDUCED)
+
+
+def n_symbols_li(sf, length, cw_len):
+    """Payload symbols (after the SFD) of an implicit-header long-interleaved packet of length bytes."""
+    skip, red = li_layout(sf)
+    bits, rb = 2 * length * cw_len, red * (sf - 2)
+    if bits <= rb:
+        return skip + int(np.ceil(bits / (sf - 2)))
+    return skip + red + int(np.ceil((bits - rb) / sf))
+
+
+def decode_li(raw_syms, sf, cw_len, length):
+    """Implicit-header SX1280 long-interleaved payload of known length and codeword length (5..8 bits = CR 4/5..4/8)
+    -> dict(payload bytes, FEC counts) or None when too few symbols."""
+    if not 5 <= sf <= 12 or not 5 <= cw_len <= 8 or len(raw_syms) < n_symbols_li(sf, length, cw_len):
+        return None
+    skip, red = li_layout(sf)
+    N, n_cw = 1 << sf, 2 * length
+    bits = []
+    for i, s in enumerate(raw_syms[skip:n_symbols_li(sf, length, cw_len)]):
+        v = (int(s) - 1) % N
+        w = sf - 2 if i < red else sf
+        if i < red:
+            v >>= 2
+        g = v ^ (v >> 1)
+        bits += [(g >> j) & 1 for j in range(w)]
+    nib, corr, bad = [], 0, 0
+    for c in range(n_cw):
+        n, cc, bb = _hamming([bits[k * n_cw + c] for k in range(cw_len)], cw_len)
+        nib.append(n); corr += cc; bad += bb
+    raw = np.array([(nib[2 * i + 1] << 4) | nib[2 * i] for i in range(length)], np.uint8)
+    return dict(implicit_header=True, long_interleaving=True, length=length, cr=f"4/{cw_len} LI",
+                payload=bytes(raw ^ whitening_sequence(length)), fec_corrected=int(corr), fec_detected_errors=int(bad))
 
 
 def n_symbols_sf5(length, cr, crc=True, sf=5):

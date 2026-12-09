@@ -11,7 +11,9 @@ bits (TI DN504; the clean-room coder reproduces its test vector).
   byte (0x00 / 0x01; 0x40 / 0x41 failsafe), 12 channels u16 LE in 0.5 us, sensor byte, mode byte, 9 x 0xFF, 0x07,
   TX ID (5 bytes; bind: FA x 5), RX ID (5 bytes).
 - RX telemetry (22 bytes): TX ID, RX ID, warnings, page, page data (page 0: RX voltage, temperature, RSSI, LQI).
-A packet is reported only when the CRC passes. MSK polarity (the CC2500 inverts it) is tried both ways. Nothing is
+Control vs telemetry (research/drone_transmitters/23_control_vs_telemetry.md Part D §8, MPM Hott): fixed lengths, 50
+bytes only from the transmitter, 22 only from the receiver (sync D391, or 2C6E in "Sync" mode): certain once the CRC
+passes. A packet is reported only when the CRC passes. MSK polarity (the CC2500 inverts it) is tried both ways. Nothing is
 transmitted or controlled.
 """
 from __future__ import annotations
@@ -29,6 +31,10 @@ SYNC_TX, SYNC_TLM = 0xD391, 0x2C6E
 LEN_TX, LEN_TLM = 50, 22
 TABLE_TAGS = (0xC06B, 0xC34A, 0xDB24, 0x8E09, 0x272E, 0x217F, 0x155B, 0xEDE8, 0x1D31, 0x0986, 0x56F7, 0x6454,
               0xC42D, 0x01D2, 0xC253, 0x1180)
+ROLE = {LEN_TX: dict(role="control", role_certainty="certain",
+                     role_basis="50-byte packet: only the transmitter sends it (receiver replies are 22 bytes)"),
+        LEN_TLM: dict(role="telemetry", role_certainty="certain",
+                      role_basis="22-byte packet: only the receiver sends it (transmitter packets are 50 bytes)")}
 # trellis: symbol of (state = x[n-3] x[n-2] x[n-1], input x[n]) = T[8 x[n-3] + 4 x[n-2] + 2 x[n-1] + x[n]] (DN504)
 _T = (0, 3, 1, 2, 3, 0, 2, 1, 3, 0, 2, 1, 0, 3, 1, 2)
 
@@ -143,7 +149,7 @@ def _parse_tlm(p: bytes):
 def try_decode(y, ofs, f_hz=None, rate=RATE):
     """One burst at ~8 samples/symbol centred on the carrier -> dict or None (CRC-verified only)."""
     for ph, bits in SIK.demod_bits_mid(y, ofs, rate):
-        for sync, n, parse in ((SYNC_TX, LEN_TX, _parse_tx), (SYNC_TLM, LEN_TLM, _parse_tlm)):
+        for sync, n, parse in ((SYNC_TX, LEN_TX, _parse_tx), (SYNC_TX, LEN_TLM, _parse_tlm), (SYNC_TLM, LEN_TLM, _parse_tlm)):
             nc = coded_len(n)
             for pos, inv, err in CC._find_sync(bits, [sync >> 8, sync & 0xFF] * 2):
                 b = bits[pos:pos + nc]
@@ -157,7 +163,7 @@ def try_decode(y, ofs, f_hz=None, rate=RATE):
                     continue
                 d = parse(raw[:n])
                 d.update(sync=f"0x{sync:04X}", sync_bit_errors=err, polarity_inverted=bool(inv),
-                         fec_corrected_bits=metric)
+                         fec_corrected_bits=metric, **ROLE[n])
                 if f_hz is not None:
                     k = (f_hz - F0) / STEP
                     d["channel"] = int(round(k))

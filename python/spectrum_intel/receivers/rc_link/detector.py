@@ -88,6 +88,12 @@ ELRS_LORA = {
     "900_100hz":     ("900", 7, 500e3, 7, 8, 8, 4, 10000),
     "900_50hz":      ("900", 8, 500e3, 7, 10, 8, 4, 20000),
     "900_25hz":      ("900", 9, 500e3, 7, 10, 8, 2, 40000),
+    # LR1121 dual band (RATE_LORA_DUAL_150HZ): the 900 MHz side; the 2.4 GHz side is SF7 / LI 4/6.
+    # Bench 2026-12-08 (testdata/live/LIVE_ELRS_DUAL150_915MHz): FCC915, 3 link-CRC-verified packets.
+    "dual_150hz":    ("900", 6, 500e3, 8, 12, 8, 4, 6666),
+    # its 2.4 GHz side, decoded with the measured SX1280 / LR1121 long interleaving (lora_phy.decode_li): bench
+    # 2026-12-08, signal-vault captures 2440MHz_*: ~500 packets, 16 symbols, all sharing the 900 MHz side's CRC seed
+    "dual_150hz_2g4": ("2G4", 7, 812.5e3, 6, 12, 8, 4, 6666),
 }
 ELRS_DOMAINS = {   # FHSS.cpp: (f_start, f_stop, n_channels)
     "ISM2G4": (2400.4e6, 2479.4e6, 80), "FCC915": (903.5e6, 926.9e6, 40),
@@ -530,29 +536,49 @@ def _mlrs_match(sf, bw, n_pre, n_pay, fc_hz):
 
 def _elrs_match(sf, bw, n_pre, n_pay, fc_hz):
     """ELRS air-rate modes consistent with the measured LoRa parameters."""
+    from . import lora_phy as P
     out = []
     for name, (band, msf, mbw, cr, pre, pl, hop, ival) in ELRS_LORA.items():
         if msf != sf or abs(mbw - bw) > 1e3:
             continue
         # SX127x counts programmed preamble + 4.25 internally -- accept +-3 symbols
-        exp_pay = lora_payload_symbols(sf, pl, cr)
+        # 2.4 GHz: SX1280 / LR1121 long interleaving (every ELRS 2.4 GHz LoRa rate), else the SX127x implicit header
+        exp_pay = P.n_symbols_li(sf, pl, cr) if band == "2G4" else lora_payload_symbols(sf, pl, cr)
         out.append(dict(mode=name, interval_us=ival, hop_every=hop, preamble=pre, exp_payload_syms=exp_pay,
                         pre_ok=abs(n_pre - pre) <= 3, pay_ok=abs(n_pay - exp_pay) <= 4))
     return out
 
 
 def _elrs_ota(w, sf, bw, matches):
+    """(verified SYNC decode or None, non-SYNC candidates). A SYNC packet verifies itself; any other packet whose
+    implicit-header payload decodes without a detected FEC error becomes a candidate for the link-level CRC check
+    (_elrs_link): its payload and the CRC init that makes it pass. 2.4 GHz modes: the SX1280 / LR1121 long
+    interleaving (lora_phy.decode_li, measured on the bench 2026-12-08); sub-GHz: the SX127x implicit header."""
     from . import lora_phy as P
-    for cr_den, pl in dict.fromkeys((ELRS_LORA[m["mode"]][3], ELRS_LORA[m["mode"]][5]) for m in matches):
-        d = P.decode_implicit(w["all_vals"], sf, cr_den - 4, pl, P.default_ldro(sf, bw))
+    cands = []
+    for band, cr_den, pl in dict.fromkeys((ELRS_LORA[m["mode"]][0], ELRS_LORA[m["mode"]][3], ELRS_LORA[m["mode"]][5])
+                                          for m in matches):
+        if band == "2G4":
+            d = P.decode_li(w["all_vals"], sf, cr_den, pl)
+        else:
+            d = P.decode_implicit(w["all_vals"], sf, cr_den - 4, pl, P.default_ldro(sf, bw))
         if not d:
             continue
         e = ELRS.parse(d["payload"])
         if e and e.get("crc_ok"):
             e.update(cr=d["cr"], ldro=False, sync_word=None, implicit_header=True, fec_corrected=d["fec_corrected"],
                      fec_detected_errors=d["fec_detected_errors"])
-            return e
-    return None
+            if d.get("long_interleaving"):
+                e["long_interleaving"] = True
+            return e, []
+        if e and e["packet_type"] != "SYNC" and d["fec_detected_errors"] == 0:
+            ci = ELRS.crc_init(d["payload"])
+            if ci:
+                cands.append(dict(modes=[m["mode"] for m in matches if ELRS_LORA[m["mode"]][3] == cr_den
+                                         and ELRS_LORA[m["mode"]][5] == pl and ELRS_LORA[m["mode"]][0] == band],
+                                  payload_hex=d["payload"].hex(), cr=d["cr"], fec_corrected=d["fec_corrected"],
+                                  init=ci[0], bits=ci[1]))
+    return None, cands
 
 
 def _nominal_channel(f_hz):
@@ -589,11 +615,13 @@ def lora_emission(w, fc, fs):
     nom = _nominal_channel(f)
     matches = [] if dec else _elrs_match(sf, bw, w["n_pre"], w["n_pay"], f)   # ELRS uses implicit headers
     full = [m for m in matches if m["pre_ok"] and m["pay_ok"]]
-    if not dec and matches and f < 1.5e9:
-        # ExpressLRS sub-GHz (SX127x, standard coding): implicit-header payload of each matching mode; a SYNC packet
-        # verifies itself (its own UID4 / UID5 seed the CRC) -> hop index, nonce, rate, TLM ratio, UID bytes
-        # (research, PLAN R2c). 2.4 GHz uses the SX1280's undocumented long-interleaving code: not decoded.
-        dec = _elrs_ota(w, sf, bw, matches)
+    if not dec and matches:
+        # ExpressLRS implicit-header payload of each matching mode (sub-GHz: SX127x standard coding; 2.4 GHz: SX1280 /
+        # LR1121 long interleaving, measured on the bench 2026-12-08); a SYNC packet verifies itself (its own UID4 /
+        # UID5 seed the CRC) -> hop index, nonce, rate, TLM ratio, UID bytes (research, PLAN R2c)
+        dec, ota_cands = _elrs_ota(w, sf, bw, matches)
+    else:
+        ota_cands = []
     # mLRS (research, PLAN R3 / T6): never IQ-inverted, preamble 12, 91-byte frames; the SX127x-framed SF6 mode decodes
     ml = [] if (dec or full or w["pol"] < 0) else _mlrs_match(sf, bw, w["n_pre"], w["n_pay"], f)
     if ml and any(m["decodable"] for m in ml):
@@ -631,6 +659,8 @@ def lora_emission(w, fc, fs):
                  preamble_ratio=w["pre_ratio"], sfd_ratio=w["sfd_ratio"], z_pre=w["z"], z_sfd=w["z_sfd"])
     if dec:
         feats.update(sync_word=dec.get("sync_word"), coding_rate=dec["cr"], ldro=dec["ldro"])
+    if ota_cands:
+        feats["elrs_ota_candidates"] = ota_cands         # for _elrs_link (a list: not serialised per burst)
     return Emission(family=family, label=label, start_us=t0, end_us=t1,
                     f_lo_mhz=(f - bw / 2) / 1e6, f_hi_mhz=(f + bw / 2) / 1e6, center_mhz=f / 1e6,
                     snr_db=float(w["snr_db"]), confidence=conf, features=feats, decoded=dec)
@@ -744,12 +774,39 @@ def _dedup(ems, f_tol_frac=0.5):
         # packet's preamble also lights up the neighbouring sub-bands: a preamble-only
         # detection within one BW of it is that ghost
         tol = 1.0 if e.features.get("sfd_found") is False else f_tol_frac
-        if any(abs(k.center_mhz - e.center_mhz) < tol * bw and
-               min(k.end_us, e.end_us) - max(k.start_us, e.start_us) > 0.3 * (e.end_us - e.start_us)
-               for k in keep):
+        if any((abs(k.center_mhz - e.center_mhz) < tol * bw and
+                min(k.end_us, e.end_us) - max(k.start_us, e.start_us) > 0.3 * (e.end_us - e.start_us))
+               or _chirp_ghost(k, e) for k in keep):
             continue
         keep.append(e)
     return sorted(keep, key=lambda e: e.start_us)
+
+
+GHOST_F_BW, GHOST_RATIO = 1.02, 4.0
+
+
+def _lora_strength(e):
+    """Preamble correlation of a LoRa detection: preamble_ratio (packet walked) or stage1_ratio (preamble only)."""
+    f = e.features
+    return f.get("stage1_ratio") if f.get("sfd_found") is False else f.get("preamble_ratio")
+
+
+def _chirp_ghost(k, e):
+    """e is a copy of the stronger detection k: a chirp shifted in frequency is the same chirp shifted in time (modulo
+    BW), so a packet also correlates in the sub-bands up to one BW away. Same SF and BW, same kind (walked / preamble
+    only), carrier within 1.02 BW, overlapping over half the shorter one, and a preamble correlation >= 4x weaker.
+    (Bench 2026-12-08, ELRS 2.4 GHz SF7: copies at +-BW/2 and +-BW, 7-10x weaker, their own band at the floor.)"""
+    fk, fe = k.features, e.features
+    if fk.get("sf") != fe.get("sf") or fk.get("bw_hz") != fe.get("bw_hz") or \
+            (fk.get("sfd_found") is False) != (fe.get("sfd_found") is False):
+        return False
+    if abs(k.center_mhz - e.center_mhz) > GHOST_F_BW * (e.f_hi_mhz - e.f_lo_mhz):
+        return False
+    ov = min(k.end_us, e.end_us) - max(k.start_us, e.start_us)
+    if ov <= 0.5 * min(k.end_us - k.start_us, e.end_us - e.start_us):
+        return False
+    sk, se = _lora_strength(k), _lora_strength(e)
+    return bool(sk and se and sk >= GHOST_RATIO * se)
 
 
 # ============================================================== FSK / GFSK bursts
@@ -1627,6 +1684,7 @@ def detect(x, fs, fc, ctx=None):
     ems = [e for e in ems if not _is_raw_image(x, fs, fc, e)]
     ems = sorted(ems, key=lambda e: e.start_us)
     _elrs_hops(ems)
+    _elrs_link(ems)
     return ems
 
 
@@ -1662,9 +1720,223 @@ def _elrs_hops(ems):
             d["hop_recovery"] = dict(fits[0], other_domains=[f["domain"] for f in fits[1:]])
 
 
+LINK_PPM_SPLIT = 0.3    # ppm: two radios of one link differ by more (2026-12-08 bench: +6.79 vs +7.39 ppm)
+
+
+def _osc_groups(ppm):
+    """Oscillator group (0 / 1) per packet from the carrier ppm: two groups when the largest gap is > LINK_PPM_SPLIT
+    and > twice the spread inside either side, else None for all (unknown). A small spread does NOT mean one
+    oscillator: the ExpressLRS receiver corrects its frequency to the handset's, and the two radios of one link
+    differ by only ~0.25 ppm (bench 2026-12-08: 9 telemetry packets were labelled control when this read "one")."""
+    n = len(ppm)
+    if n < 2 or any(p is None for p in ppm):
+        return [None] * n
+    order = np.argsort(ppm, kind="stable")
+    v = np.array(ppm, float)[order]
+    k = int(np.argmax(np.diff(v)))
+    gap = float(v[k + 1] - v[k])
+    if gap <= LINK_PPM_SPLIT or gap <= 2 * max(float(v[k] - v[0]), float(v[-1] - v[k + 1])):
+        return [None] * n
+    hi = set(order[k + 1:].tolist())
+    return [1 if i in hi else 0 for i in range(n)]
+
+
+def _elrs_link(ems):
+    """ExpressLRS non-SYNC packets verified, and each one's role (control / telemetry), by the protocol's slot
+    schedule (research/drone_transmitters/23_control_vs_telemetry.md Part A). RC data / telemetry / data packets
+    cannot verify their own CRC (its seed holds UID4 / UID5 and the slot nonce N):
+    - with a CRC-verified SYNC packet of the same air mode in the block, a packet verifies when its CRC seed equals
+      the SYNC's UID with the slot nonce its time gives (+-1 slot tried); N and the telemetry ratio are known, so
+      its role is certain: the receiver transmits only in slots with N % TlmDenom == 0, the handset in the others;
+    - else >= 3 FEC-clean packets sharing the seed's UID byte, nonces stepping with the slots, verify one another
+      (elrs.link_check); roles from elrs.slot_roles over every UID5 / TlmDenom hypothesis with one role per
+      oscillator (carrier ppm group); a packet the hypotheses disagree on stays "unknown".
+    Verified packets get decoded = parse() + crc_ok (crc_basis "link"), role, role_certainty, the fields of their
+    packet type (OTA4, role known) and one shared link summary."""
+    pool = {}
+    for e in ems:
+        if (e.decoded or {}).get("crc_ok"):
+            continue
+        for c in e.features.get("elrs_ota_candidates") or []:
+            for m in c["modes"]:
+                pool.setdefault(m, []).append((e, c))
+    syncs = [e for e in ems if (e.decoded or {}).get("packet_type") == "SYNC" and e.decoded.get("crc_ok")
+             and not e.decoded.get("binding")]
+    used = set()
+    for mode, items in sorted(pool.items(), key=lambda kv: -len(kv[1])):
+        items = [(e, c) for e, c in items if id(e) not in used]
+        if not items:
+            continue
+        ival = ELRS_LORA[mode][7]
+        mem, slots, den, verified_by = None, None, None, None
+        s = next((x for x in syncs if mode in (x.features.get("elrs_modes") or [])), None)
+        if s is not None:
+            sy, ver = s.decoded["sync"], s.decoded["ota_version"]
+            hit = []
+            for e, c in items:
+                k0 = int(round((e.start_us - s.start_us) / ival))
+                k = next((k for k in (k0, k0 - 1, k0 + 1) if ELRS.sync_match(c["init"], c["bits"], sy, ver,
+                                                                              sy["nonce"] + k)), None)
+                if k is not None:
+                    hit.append(((e, c), k))
+            if hit:
+                hit.sort(key=lambda m: m[1])
+                mem = [(ec, k - hit[0][1]) for ec, k in hit]
+                slots = [(sy["nonce"] + k) % 256 for _, k in hit]
+                den = ELRS.tlm_denom(sy["tlm_ratio_code"])
+                verified_by = (f"SYNC packet at {s.start_us / 1e3:.3f} ms (UID4 / UID5 + slot nonce predict the CRC "
+                               "seed)")
+        if mem is None:
+            if len(items) < ELRS.LINK_MIN_PACKETS:
+                continue
+            r = ELRS.link_check([(e.start_us, c["init"], c["bits"]) for e, c in items], ival)
+            if not r:
+                continue
+            mem = sorted(((items[i], dn) for i, dn in zip(r["members"], r["nonce_offsets"])), key=lambda m: m[1])
+            verified_by = (f"{len(mem)} packets share the CRC seed's UID byte and their nonces step with the slots")
+        ppm = [m[0][0].features.get("cfo_ppm") for m in mem]
+        groups = _osc_groups(ppm)
+        n_osc = len(set(groups)) if groups[0] is not None else None
+        bit0 = _elrs_bit0(mode, [m[0][0] for m in mem])
+        if den is not None:
+            roles = ["telemetry" if den != 1 and n % den == 0 else "control" for n in slots]
+            dens = [den]
+            basis = (f"SYNC: slot nonces and telemetry ratio {'off' if den == 1 else f'1:{den}'} known; the receiver "
+                     "transmits only in slots N % TlmDenom == 0, the handset in the others")
+        else:
+            lo = [m[0][1]["init"] & 0xFF for m in mem]
+            roles, dens = ELRS.slot_roles(lo, [m[1] for m in mem], groups, bit0)
+            basis = ("slot schedule: the receiver transmits only in slots N % TlmDenom == 0 and the handset is silent "
+                     "then; every UID5 / TlmDenom hypothesis that fits the packets' slot spacing"
+                     + ("" if n_osc is None else (" and one role per oscillator (" + (
+                         "one oscillator" if n_osc == 1 else "two oscillators: handset and receiver") + ")"))
+                     + ("" if bit0 is None else f" and UID5 bit 0 = {bit0} from the IQ polarity")
+                     + " agrees" + ("" if "unknown" not in roles else "; packets marked unknown fit both roles"))
+        certs = ["certain" if ro != "unknown" else "unknown" for ro in roles]
+        why = [None] * len(roles)
+        if bit0 is not None:                     # the slot schedule left it open: the packet's own slot and content
+            for i, ((e, c), _) in enumerate(mem):
+                if roles[i] == "unknown":
+                    r = ELRS.single_role(bytes.fromhex(c["payload_hex"]), c["init"], bit0)
+                    if r is not None:
+                        roles[i], certs[i], why[i] = r[0], "high", r[1]
+        radios = {}
+        for ro, p in zip(roles, ppm):
+            radios.setdefault(ro, []).append(p)
+        link = dict(mode=mode, interval_us=ival, ota=("OTA4" if mem[0][0][1]["bits"] == 14 else "OTA8"),
+                    packets=len(mem), verified_by=verified_by,
+                    crc_seed_uid4_xor_version=(f"0x{(mem[0][0][1]['init'] >> 8):02X}"
+                                               + (" (low 6 bits)" if mem[0][0][1]["bits"] == 14 else "")),
+                    nonce_span=int(mem[-1][1] - mem[0][1]),
+                    tlm_ratio=[("off" if d == 1 else f"1:{d}") for d in dens], role_basis=basis,
+                    radios=[dict(role=ro, packets=len(v),
+                                 carrier_ppm=(round(float(np.mean(v)), 3) if all(x is not None for x in v) else None))
+                            for ro, v in radios.items()])
+        for i, (((e, c), dn), ro) in enumerate(zip(mem, roles)):
+            p = bytes.fromhex(c["payload_hex"])
+            d = ELRS.parse(p)
+            d.update(crc_ok=True, crc_basis="link", cr=c["cr"], ldro=False, sync_word=None, implicit_header=True,
+                     fec_corrected=c["fec_corrected"], fec_detected_errors=0, nonce_offset=int(dn),
+                     nonce=(slots[i] if slots is not None else None), role=ro, role_certainty=certs[i],
+                     direction={"control": "uplink", "telemetry": "downlink"}.get(ro, "unknown"),
+                     air_mode=mode, link=link)
+            if why[i]:
+                d["role_basis"] = why[i]
+            if c["bits"] == 14 and ro != "unknown":
+                d["fields"] = ELRS.ota4_fields(p, ro == "control")
+            e.decoded = d
+            e.confidence = max(e.confidence, 0.97)
+            e.features["elrs_modes"] = [mode]
+            if e.label.startswith("elrs_like_"):
+                e.label = e.label.replace("elrs_like_", "elrs_", 1)
+            used.add(id(e))
+        streams = _elrs_streams(mem, roles)
+        if streams:
+            link["streams"] = streams
+    _elrs_single(ems, used)
+
+
+def _elrs_bit0(mode, es):
+    """UID5 bit 0 of a link from its packets' IQ polarity (all must agree), or None (elrs.uid5_bit0)."""
+    inv = {e.features.get("iq_inverted") for e in es}
+    return ELRS.uid5_bit0(mode, inv.pop()) if len(inv) == 1 else None
+
+
+def _elrs_single(ems, used):
+    """ExpressLRS packets no link verified (fewer than 3 in the block, research file 24): one FEC-clean OTA4 packet
+    of an air mode whose IQ polarity gives UID5 bit 0 still has a role, from its slot parity and content
+    (elrs.single_role, certainty "high"). Its CRC cannot be checked alone (the seed holds UID4 / UID5 and the
+    nonce): crc_ok None, crc_basis "single"; the FEC (every LI codeword valid) and the symbol count vouch for it."""
+    by_mode = {}
+    for e in ems:
+        if id(e) in used or (e.decoded or {}).get("crc_ok") is not None:
+            continue
+        cs = [c for c in e.features.get("elrs_ota_candidates") or [] if len(c["modes"]) == 1 and c["bits"] == 14]
+        if len(cs) != 1:
+            continue
+        c = cs[0]
+        bit0 = ELRS.uid5_bit0(c["modes"][0], e.features.get("iq_inverted"))
+        if bit0 is None:
+            continue
+        p = bytes.fromhex(c["payload_hex"])
+        r = ELRS.single_role(p, c["init"], bit0)
+        if r is None:
+            continue
+        by_mode.setdefault(c["modes"][0], []).append((e, c, p, r))
+    for mode, items in by_mode.items():
+        link = dict(mode=mode, interval_us=ELRS_LORA[mode][7], ota="OTA4", packets=len(items), verified_by=None,
+                    crc_seed_uid4_xor_version=f"0x{(items[0][1]['init'] >> 8):02X} (low 6 bits, unverified)",
+                    role_basis=("single packets (fewer than 3 in the block, CRC not checkable alone): slot parity from "
+                                "the CRC seed and UID5 bit 0 from the IQ polarity, then the packet's content"))
+        for e, c, p, (ro, why) in items:
+            d = ELRS.parse(p)
+            d.update(crc_ok=None, crc_basis="single", cr=c["cr"], ldro=False, sync_word=None, implicit_header=True,
+                     fec_corrected=c["fec_corrected"], fec_detected_errors=0, nonce_offset=None, nonce=None, role=ro,
+                     role_certainty="high", role_basis=why,
+                     direction={"control": "uplink", "telemetry": "downlink"}[ro], air_mode=mode, link=link,
+                     fields=ELRS.ota4_fields(p, ro == "control"))
+            e.decoded = d
+            e.features["elrs_modes"] = [mode]
+            if e.label.startswith("elrs_like_"):
+                e.label = e.label.replace("elrs_like_", "elrs_", 1)
+
+
+def _elrs_streams(mem, roles):
+    """Each direction's data stream of a verified OTA4 link (research Part B §3.c): chunks rejoined in slot order
+    as the stubborn receiver does, and the CRSF frames read from them, each with its own direction from its type
+    or destination (Part B §2.4), checked against the slot-schedule role."""
+    if not mem or mem[0][0][1]["bits"] != 14:
+        return []
+    out = []
+    for role in ("telemetry", "control"):
+        ch = []
+        for ((e, c), dn), ro in zip(mem, roles):
+            if ro == role:
+                x = ELRS.ota4_chunk(bytes.fromhex(c["payload_hex"]), role)
+                if x is not None:
+                    ch.append((int(dn), x[0], x[1]))
+        if not ch:
+            continue
+        msgs = []
+        for m in ELRS.reassemble(ch, ELRS.OTA4_MAX_INDEX[role]):
+            frames = ELRS.crsf_frames(m["data"])
+            for f in frames:
+                if f.get("role") not in (None, "unknown"):
+                    f["agrees_with_slot_role"] = f["role"] == role
+            msgs.append(dict(slot_offsets=m["slot_offsets"], package_indices=m["indices"], data_hex=m["data"].hex(),
+                             complete=m["complete"], crsf_frames=frames))
+        out.append(dict(role=role, chunks=len(ch), messages=msgs))
+    return out
+
+
 def _is_raw_image(x, fs, fc, e, min_db=3.0):
     """Mirror test on the raw signal (catches images whose parent burst was
-    not itself detected, e.g. hidden under a wideband video burst)."""
+    not itself detected, e.g. hidden under a wideband video burst). A walked LoRa packet (preamble, SFD and payload)
+    is not tested: its parent, stronger by the image rejection, would itself be a LoRa detection (suppress_images
+    handles that), while raw power at the mirror is often another signal (bench 2026-12-08: Wi-Fi channels 1-3 at
+    the mirror of ExpressLRS 2.4 GHz packets near 2460 MHz dropped 4 of 5 real, IQ-inverted packets)."""
+    if e.features.get("modulation") == "lora" and e.features.get("payload_syms") is not None:
+        return False
     bw = max((e.f_hi_mhz - e.f_lo_mhz) * 1e6, 200e3)
     ofs = float(min(max(2 * bw, 1e6), 8e6, fs))
     X, off = _local_fft(x, fs, e.start_us, e.end_us, 50.0)

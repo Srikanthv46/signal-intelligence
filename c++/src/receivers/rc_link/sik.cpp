@@ -138,6 +138,8 @@ Json decode_packet(const std::vector<uint8_t>& bits, bool inverted) {
                  {"mavlink_crc_ok", n_ok},
                  {"tdm_trailer_hex", L >= 2 ? Json(hexs(d.data() + 3 + L - 2, 2)) : Json(nullptr)},
                  {"data_hex", hexs(data.data(), data.size())}};
+    const Json pr = mavlink::packet_role(frames);   // control / telemetry from the frames (research 23 Part C)
+    for (auto it = pr.begin(); it != pr.end(); ++it) cand[it.key()] = it.value();
     if (score > best_score) best = cand, best_score = score;
   }
   return best;

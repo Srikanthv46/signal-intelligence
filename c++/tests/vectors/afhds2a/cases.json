@@ -26,7 +26,10 @@
     "nibble": "high first",
     "crc_poly": "0x1021",
     "crc_init": "0x0000"
-   }
+   },
+   "role": "control",
+   "role_certainty": "certain",
+   "role_basis": "type 0x58 (sticks): only the transmitter sends it"
   },
   {
    "protocol": "FlySky AFHDS 2A (A7105)",
@@ -46,7 +49,10 @@
     "nibble": "high first",
     "crc_poly": "0x1021",
     "crc_init": "0x0000"
-   }
+   },
+   "role": "telemetry",
+   "role_certainty": "high",
+   "role_basis": "type 0xAA with byte 9 = 0x3A: receiver telemetry (sensor entries, or 0xFC = asking for settings)"
   },
   {
    "protocol": "FlySky AFHDS 2A (A7105)",
@@ -66,7 +72,10 @@
     "nibble": "low first",
     "crc_poly": "0x8005",
     "crc_init": "0xFFFF"
-   }
+   },
+   "role": "control",
+   "role_certainty": "certain",
+   "role_basis": "type 0x58 (sticks): only the transmitter sends it"
   },
   {
    "protocol": "FlySky AFHDS 2A-like (A7105 ID code)",
@@ -96,6 +105,10 @@
    "nibble": "high first",
    "crc_poly": "0x1021",
    "crc_init": "0x0000"
+  },
+  "roles": {
+   "control": 2,
+   "telemetry": 1
   }
  },
  "crc": [

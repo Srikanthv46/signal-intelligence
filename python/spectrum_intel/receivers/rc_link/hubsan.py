@@ -26,6 +26,11 @@ HEADERS = {0x20: "data", 0x40: "vtx", 0xE0: "telemetry", 0xE1: "telemetry", 0xE8
            0x01: "bind 1", 0x03: "bind 3", 0x09: "bind 9"}
 
 
+# control vs telemetry (research/drone_transmitters/23_control_vs_telemetry.md Part D §13, MPM Hubsan): same length
+# both ways; the header decides (0xE0 / 0xE1 + checksum is never sent by the transmitter)
+ROLES = {0x20: "control", 0x40: "control", 0xE8: "control", 0xE9: "control", 0xE0: "telemetry", 0xE1: "telemetry"}
+
+
 def checksum(p: bytes) -> int:
     return (256 - (sum(p[:15]) & 0xFF)) & 0xFF
 
@@ -86,6 +91,11 @@ def try_decode(y, ofs, f_hz=None, rate=RATE):
                     out = dict(protocol="Hubsan (A7105)", id_code=f"0x{idc:08X}",
                                id_kind=BIND_IDS.get(idc, "session"), packet_type=f"0x{p[0]:02X}", packet_name=kind,
                                checksum_ok=True, polarity_inverted=bool(inv), packet_hex=p.hex(), models=models)
+                    ro = ROLES.get(p[0], "unknown")
+                    out.update(role=ro, role_certainty="unknown" if ro == "unknown" else "certain",
+                               role_basis=(f"header 0x{p[0]:02X} ({kind}): only the "
+                                           + ("transmitter" if ro == "control" else "aircraft") + " sends it")
+                               if ro != "unknown" else "bind handshake: both sides use these headers")
                     if p[0] == 0x20:
                         out["sticks"] = dict(throttle=p[2], rudder=255 - p[4], elevator=255 - p[6], aileron=p[8])
                     if kind.startswith("bind"):

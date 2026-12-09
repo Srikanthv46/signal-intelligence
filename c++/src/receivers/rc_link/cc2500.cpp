@@ -13,6 +13,7 @@ namespace {
 constexpr uint8_t kD8Sync[] = {0xD3, 0x91};
 constexpr uint8_t kD16Sync[] = {0xD3, 0x91, 0xD3, 0x91};
 constexpr uint8_t kD8Len = 0x11;
+constexpr uint8_t kD16TlmLen = 0x0E;   // receiver telemetry frame (research 23 Part D §2)
 
 const std::array<uint16_t, 256>& table() {
   static const std::array<uint16_t, 256> t = [] {
@@ -70,23 +71,47 @@ std::string hex_sync(const uint8_t* s, int n) {
   return out;
 }
 
-struct Check { std::string variant; bool crc_ok; Json crc; size_t len; };
+// role fields (research 23 Part D §1-3; python D8_ROLE / _check_d16): role, role_certainty, role_basis [+ telemetry]
+struct Check { std::string variant; bool crc_ok; Json crc; size_t len; Json role; };
 
 std::optional<Check> check_d8(const std::vector<uint8_t>& raw) {
   if (raw.size() < kD8Len + 3u || raw[0] != kD8Len) return std::nullopt;
   const size_t n = kD8Len + 1;
   const bool ok = crc16_cc2500(raw.data(), n) == ((raw[n] << 8) | raw[n + 1]);
-  return Check{"D8", ok, ok ? Json("hardware 0x8005") : Json(nullptr), n + 2};
+  Json role = Json::object();
+  role["role"] = "unknown";
+  role["role_certainty"] = "unknown";
+  role["role_basis"] = "D8 control and telemetry frames share length 0x11, sync, TX ID and CRC (no type field)";
+  return Check{"D8", ok, ok ? Json("hardware 0x8005") : Json(nullptr), n + 2, role};
 }
 
 std::optional<Check> check_d16(const std::vector<uint8_t>& raw) {
-  if (raw.empty() || (raw[0] != 0x1D && raw[0] != 0x20)) return std::nullopt;
+  if (raw.empty() || (raw[0] != 0x1D && raw[0] != 0x20 && raw[0] != kD16TlmLen)) return std::nullopt;
   const size_t L = raw[0] + 1u;
   if (raw.size() < L) return std::nullopt;
   const bool ok = crc16_d16(raw.data() + 3, L - 5) == ((raw[L - 2] << 8) | raw[L - 1]);
   const bool hw = raw.size() >= L + 2 && crc16_cc2500(raw.data(), L) == ((raw[L] << 8) | raw[L + 1]);
-  const std::string var = ok && hw ? "D16 v2" : ok ? (raw[0] == 0x1D ? "D16 v1" : "D16 LBT v1") : "D16";
-  return Check{var, ok, ok ? Json(hw ? "software + hardware" : "software") : Json(nullptr), hw ? L + 2 : L};
+  const bool tlm = raw[0] == kD16TlmLen;
+  const std::string var = ok ? (hw ? "D16 v2" : tlm ? "D16" : (raw[0] == 0x1D ? "D16 v1" : "D16 LBT v1")) : "D16";
+  Json role = Json::object();
+  if (ok) {
+    char b[8];
+    std::snprintf(b, sizeof b, "0x%02X", raw[0]);
+    role["role"] = tlm ? "telemetry" : "control";
+    role["role_certainty"] = "certain";
+    role["role_basis"] = std::string("length ") + b + ": only the " +
+                         (tlm ? "receiver (telemetry frame)" : "transmitter (control frame)") + " sends it";
+    if (tlm) {
+      Json t = Json::object();
+      t["rssi_or_a1"] = raw[4];
+      t["rssi_flag"] = static_cast<bool>(raw[4] & 0x80);
+      t["sequence"] = raw[5];
+      t["sport_bytes"] = raw[6];
+      t["sport_hex"] = hexs(raw.data() + 7, std::min<size_t>(raw[6], 6));
+      role["telemetry"] = t;
+    }
+  }
+  return Check{var, ok, ok ? Json(hw ? "software + hardware" : "software") : Json(nullptr), hw ? L + 2 : L, role};
 }
 }  // namespace
 
@@ -159,7 +184,10 @@ Json try_identify(const cfvec& y, double ofs, double rate) {
         out["crc"] = r->crc;
         out["packet_hex"] = hexs(raw.data(), r->len);
         out["polarity_inverted"] = h.inv;
-        if (r->crc_ok) return out;
+        if (r->crc_ok) {
+          for (auto it = r->role.begin(); it != r->role.end(); ++it) out[it.key()] = it.value();
+          return out;
+        }
         if (h.err < best_err) best_err = h.err, best = std::move(out);
       }
     if (!best.is_null()) return best;   // D16 sync contains D8's: do not fall through

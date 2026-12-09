@@ -294,7 +294,16 @@ increase robustness to burst interference/strong Doppler; complexity kept the sa
 header; previously only 0x0-0x4 valid. Compatible with implicit header. Scrambling (whitening) occurs with long
 interleaving as with legacy." Time-on-air formulas for LI are in [S1] §7.4.4.2 (p.51-52).
 
-**Public documentation of the LI interleaver pattern: essentially none.** The datasheet gives ToA formulas but
+**Measured 2026-12-08 (bench, `bench/elrs_li/`, python `lora_phy.decode_li`): the LI layout is now known.** From ~500
+ExpressLRS packets in signal-vault Pluto captures at 2440 MHz (blind GF(2) code recognition; no hardware): coded bits
+are numbered over the whole frame, symbol by symbol, LSB first (symbol -> bits as legacy: (s-1) mod 2^SF, Gray; SF >= 7:
+first 8 symbols at SF-2 bits; SF 5/6: 2 leading symbols then full SF); codeword c = g mod (2 x bytes), its bit
+k = g // (2 x bytes); legacy Hamming, low nibble first, legacy whitening. Proof: all clean packets share one ExpressLRS
+CRC seed byte and re-encode to the exact captured symbols. Measured rates: dual-band 150 Hz 2.4 GHz side SF7 CR_LI
+4/6 (16 symbols), 500 Hz SF5 4/6 (22), 333 Hz 8ch SF5 4/8 (44), 250 Hz SF6 4/8 (24), 50 Hz SF8 4/8 (18). Payload
+symbols: `lora_phy.n_symbols_li`.
+
+**Before 2026-12-08 — public documentation of the LI interleaver pattern: essentially none.** The datasheet gives ToA formulas but
 **not the bit-level interleaver map**. gr-lora_sdr (EPFL, GPL-3) implements the **legacy** LoRa interleaver only;
 its SX1280 issue #143 is unresolved and does not cover CR_LI. [U] No open-source or published reverse-engineered
 description of the SX1280 long-interleaver was found. A passive decoder of 2G4 LoRa payload would have to
@@ -323,6 +332,9 @@ on air, plus the IQ-polarity bit.
 
 - **2.4 GHz LoRa (SF5-8, BW 812.5 kHz, CR_LI, implicit header):** demod = LoRa CSS (standard chirp detection).
   **IQ polarity = 1 bit of identity** (= UID[5]&0x01; inverted means that bit is 1, or the link is binding).
+  *Bench 2026-12-08 (research file 24):* the physical sign differs by chip / band: on the LR1121 2.4 GHz side our
+  measured `iq_inverted == True` means bit 0 = **0** (34 / 34 links whose nonce walk fixes the bit); the LR1121
+  never inverts on 900 MHz. SX1280 sign not yet measured.
   Detecting/labelling the link needs only CSS preamble + chirp-slope/polarity — no payload decode. Decoding the
   payload (to read the SYNC packet) additionally needs de-whitening + the unpublished LI de-interleaver + Hamming
   decode + the 14/16-bit CRC with UID-derived init — not feasible without reversing LI [U].

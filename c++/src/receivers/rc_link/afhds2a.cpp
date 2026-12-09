@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "receivers/rc_link/sik.hpp"
@@ -22,6 +23,26 @@ const char* type_name(uint8_t t) {
     case 0xBB: case 0xBC: return "bind";
     default: return nullptr;
   }
+}
+
+// python afhds2a_role(raw): research 23 Part D §7 (MPM AFHDS2A)
+std::tuple<std::string, std::string, std::string> afhds2a_role(const std::vector<uint8_t>& raw) {
+  const unsigned t = raw[0];
+  char h[8];
+  std::snprintf(h, sizeof h, "0x%02X", t);
+  if (t == 0x58 || t == 0x56)
+    return {"control", "certain", std::string("type ") + h + " (" + type_name(raw[0]) + "): only the transmitter sends it"};
+  if (t == 0xAC) return {"telemetry", "certain", "type 0xAC (extended telemetry): only the receiver sends it"};
+  if (t == 0xBB) return {"control", "certain", "type 0xBB (bind): only the transmitter sends it"};
+  if (t == 0xAA) {
+    if (raw[9] == 0xFD)
+      return {"control", "high", "type 0xAA with byte 9 = 0xFD: the transmitter's settings packet (a receiver may echo it)"};
+    char b[8];
+    std::snprintf(b, sizeof b, "0x%02X", raw[9]);
+    return {"telemetry", "high",
+            std::string("type 0xAA with byte 9 = ") + b + ": receiver telemetry (sensor entries, or 0xFC = asking for settings)"};
+  }
+  return {"unknown", "unknown", std::string("type ") + h + ": sent by both sides during binding"};
 }
 constexpr const char* kLayouts[] = {"systematic", "classic"};
 constexpr unsigned kCrc[][2] = {{0x1021, 0x0000}, {0x1021, 0xFFFF}, {0x8005, 0x0000}, {0x8005, 0xFFFF}};
@@ -113,6 +134,10 @@ Json afhds1(const std::vector<uint8_t>& raw, std::optional<double> f_hz) {
   out["hop_channels"] = hops;
   out["packet_hex"] = hexs(p, kA1Len);
   out["crc_ok"] = nullptr;
+  out["role"] = "control";
+  out["role_certainty"] = p[0] == 0x55 ? "certain" : "high";
+  out["role_basis"] = p[0] == 0x55 ? "channel data: the transmitter's packet"
+                                   : "bind packet: AFHDS 1 receivers are not known to transmit (MPM has no receive path)";
   for (const auto& cv : kCrc)
     if (crc16(p, kA1Len, cv[0], cv[1]) == ((raw[kA1Len] << 8) | raw[kA1Len + 1])) {
       char cp[8], ci[8];
@@ -219,6 +244,10 @@ Json try_identify(const cfvec& y, double ofs, double rate, std::optional<double>
               out["packet_hex"] = hexs(raw.data(), kPayload);
               out["convention"] = {{"fec", kLayouts[l]}, {"nibble", high_first ? "high first" : "low first"},
                                    {"crc_poly", cp}, {"crc_init", ci}};
+              const auto [ro, cert, basis] = afhds2a_role(raw);
+              out["role"] = ro;
+              out["role_certainty"] = cert;
+              out["role_basis"] = basis;
               return out;
             }
           }

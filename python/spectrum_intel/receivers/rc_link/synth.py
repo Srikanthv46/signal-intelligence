@@ -157,6 +157,40 @@ def lora_implicit_symbols(payload, sf, cr):
     return out
 
 
+def lora_li_symbols(payload, sf, cw_len):
+    """Raw payload symbols of an implicit-header SX1280 / LR1121 long-interleaved packet (CR 4/(cw_len) LI): the
+    inverse of lora_phy.decode_li (SF 5 / 6: 2 leading symbols; SF >= 7: 8 reduced-rate symbols, 2 LSBs 0; coded bit
+    g of the frame, LSB first per symbol, is bit g // n_cw of codeword g % n_cw)."""
+    from .lora_phy import whitening_sequence, li_layout, n_symbols_li
+    N = 2 ** sf
+    pay = np.frombuffer(bytes(payload), np.uint8)
+    data = [int(b) for b in (pay ^ whitening_sequence(len(pay)))]
+    nib = [v for b in data for v in (b & 0xF, b >> 4)]
+    n_cw = len(nib)
+    cws = []
+    for n in nib:
+        d = [(n >> i) & 1 for i in range(4)]
+        p = [d[0] ^ d[1] ^ d[2], d[1] ^ d[2] ^ d[3], d[0] ^ d[1] ^ d[3]]
+        cw = d + (p if cw_len >= 7 else p[:2] if cw_len == 6 else [d[0] ^ d[1] ^ d[2] ^ d[3]])
+        if cw_len == 8:
+            cw.append(sum(cw) % 2)
+        cws.append(cw[:cw_len])
+    bits = [cws[g % n_cw][g // n_cw] for g in range(n_cw * cw_len)]
+    skip, red = li_layout(sf)
+    out, k = [1] * skip, 0
+    for i in range(n_symbols_li(sf, len(pay), cw_len) - skip):
+        w = sf - 2 if i < red else sf
+        g = sum(((bits[k + j] if k + j < len(bits) else 0) << j) for j in range(w))
+        k += w
+        v, s = g, g >> 1
+        while s:
+            v ^= s; s >>= 1                                           # inverse Gray
+        if i < red:
+            v <<= 2
+        out.append((v + 1) % N)
+    return out
+
+
 def lora_payload_symbols(sf, pl_bytes, cr_den, crc=False, implicit=True, ldro=False):
     """Semtech SX127x time-on-air formula (n_payload symbols). PAYLOAD_SYMS note:
     SX128x SF5/SF6 use a slightly different formula -- unverified; good to +-a few symbols."""

@@ -1,0 +1,519 @@
+{
+ "cases": [
+  {
+   "kind": "frsky",
+   "offset": 0,
+   "n": 1536,
+   "ofs": 560000.0,
+   "rate": 70000.0,
+   "out": {
+    "protocol": "FrSky D16 (ACCST)",
+    "variant": "D16",
+    "sync": "0xD391D391",
+    "length": 14,
+    "tx_id": "0x1234",
+    "crc_ok": true,
+    "crc": "software",
+    "packet_hex": "0e3412ccda130398077c2566edcf3a",
+    "polarity_inverted": false,
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "length 0x0E: only the receiver (telemetry frame) sends it",
+    "telemetry": {
+     "rssi_or_a1": 218,
+     "rssi_flag": true,
+     "sequence": 19,
+     "sport_bytes": 3,
+     "sport_hex": "98077c"
+    }
+   }
+  },
+  {
+   "kind": "frsky",
+   "offset": 1536,
+   "n": 2688,
+   "ofs": 799840.0,
+   "rate": 99980.0,
+   "out": {
+    "protocol": "FrSky D16 LBT v1 (ACCST)",
+    "variant": "D16 LBT v1",
+    "sync": "0xD391D391",
+    "length": 32,
+    "tx_id": "0x1234",
+    "crc_ok": true,
+    "crc": "software",
+    "packet_hex": "203412c1f2fa9fde5e258271a9fe46db2359c93fab7583f0d1d68cfbfb2234a6fd",
+    "polarity_inverted": false,
+    "role": "control",
+    "role_certainty": "certain",
+    "role_basis": "length 0x20: only the transmitter (control frame) sends it"
+   }
+  },
+  {
+   "kind": "frsky",
+   "offset": 4224,
+   "n": 1728,
+   "ofs": 248320.0,
+   "rate": 31040.0,
+   "out": {
+    "protocol": "FrSky D8 (ACCST)",
+    "variant": "D8",
+    "sync": "0xD391",
+    "length": 17,
+    "tx_id": "0x1234",
+    "crc_ok": true,
+    "crc": "hardware 0x8005",
+    "packet_hex": "113412fb5aed97b83c97cde2def720c777af30e7",
+    "polarity_inverted": false,
+    "role": "unknown",
+    "role_certainty": "unknown",
+    "role_basis": "D8 control and telemetry frames share length 0x11, sync, TX ID and CRC (no type field)"
+   }
+  },
+  {
+   "kind": "hott",
+   "offset": 5952,
+   "n": 3937,
+   "ofs": 1999526.627218935,
+   "rate": 249939.0,
+   "out": {
+    "protocol": "Graupner HoTT receiver telemetry",
+    "packet_name": "telemetry",
+    "tx_id": "7c94000d50",
+    "rx_id": "31bd010090",
+    "warnings": 0,
+    "page": 0,
+    "crc_ok": true,
+    "rx_voltage_v": 5.2,
+    "temperature_c": 25,
+    "rx_rssi_raw": 200,
+    "lqi_pct": 100,
+    "sync": "0xD391",
+    "sync_bit_errors": 0,
+    "polarity_inverted": false,
+    "fec_corrected_bits": 0,
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "22-byte packet: only the receiver sends it (transmitter packets are 50 bytes)"
+   }
+  },
+  {
+   "kind": "hott",
+   "offset": 9889,
+   "n": 3937,
+   "ofs": 1999526.627218935,
+   "rate": 249939.0,
+   "out": {
+    "protocol": "Graupner HoTT receiver telemetry",
+    "packet_name": "telemetry",
+    "tx_id": "7c94000d50",
+    "rx_id": "31bd010090",
+    "warnings": 0,
+    "page": 0,
+    "crc_ok": true,
+    "rx_voltage_v": 5.2,
+    "temperature_c": 25,
+    "rx_rssi_raw": 200,
+    "lqi_pct": 100,
+    "sync": "0x2C6E",
+    "sync_bit_errors": 0,
+    "polarity_inverted": false,
+    "fec_corrected_bits": 0,
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "22-byte packet: only the receiver sends it (transmitter packets are 50 bytes)"
+   }
+  },
+  {
+   "kind": "hitec",
+   "offset": 13826,
+   "n": 2849,
+   "ofs": 1999526.627218935,
+   "rate": 249939.0,
+   "out": {
+    "protocol": "Hitec receiver telemetry",
+    "packet_name": "telemetry",
+    "tx_id": "00036a",
+    "length": 12,
+    "crc_ok": true,
+    "sync_matches_tx_id": true,
+    "packet_hex": "0c00036a0011009c0000000000",
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "length 0x0C (telemetry): only the receiver sends it",
+    "frame": "0x11",
+    "rx_battery_v": 5.57,
+    "sync": "0x6A03",
+    "polarity_inverted": false
+   }
+  },
+  {
+   "kind": "radiolink",
+   "offset": 16675,
+   "n": 1733,
+   "ofs": 303782.4474660074,
+   "rate": 37987.0,
+   "out": {
+    "sync": "0xABCD",
+    "length": 15,
+    "crc_ok": true,
+    "packet_hex": "0f05fc110d2023502a000000000000dc",
+    "protocol": "RadioLink receiver telemetry (surface / air)",
+    "sub_protocol": "surface / air",
+    "packet_name": "telemetry",
+    "telemetry_type": 5,
+    "tx_id": "fc110d20",
+    "echoed_header": "0x23",
+    "rssi_raw": 80,
+    "checksum_ok": true,
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "15-byte receiver reply echoing a transmitter header",
+    "sync_bit_errors": 0,
+    "polarity_inverted": false
+   }
+  },
+  {
+   "kind": "radiolink",
+   "offset": 18408,
+   "n": 1733,
+   "ofs": 303782.4474660074,
+   "rate": 37987.0,
+   "out": {
+    "sync": "0xBADC",
+    "length": 15,
+    "crc_ok": true,
+    "packet_hex": "0f05fc110d2023502a000000000000dc",
+    "protocol": "RadioLink receiver telemetry (DumboRC)",
+    "sub_protocol": "DumboRC",
+    "packet_name": "telemetry",
+    "telemetry_type": 5,
+    "tx_id": "fc110d20",
+    "echoed_header": "0x23",
+    "rssi_raw": 80,
+    "checksum_ok": true,
+    "role": "telemetry",
+    "role_certainty": "high",
+    "role_basis": "15-byte receiver reply echoing a transmitter header (DumboRC: its command / telemetry frames vary, so the length rule is not proven there)",
+    "sync_bit_errors": 0,
+    "polarity_inverted": false
+   }
+  },
+  {
+   "kind": "afhds2a",
+   "offset": 20141,
+   "n": 5056,
+   "ofs": 4000000.0,
+   "rate": 500000.0,
+   "out": {
+    "protocol": "FlySky AFHDS 2A (A7105)",
+    "id_code": "0x5475C52A",
+    "id_bit_errors": 0,
+    "polarity_inverted": false,
+    "crc_ok": true,
+    "packet_type": "0xAC",
+    "packet_name": "telemetry",
+    "tx_id": "01020304",
+    "rx_id": "05060708",
+    "binding": false,
+    "fec_corrections": 0,
+    "packet_hex": "ac0102030405060708014690e6fe379c082c337158ba7856e7a0b2be56e4044e2801ff1675d1",
+    "convention": {
+     "fec": "systematic",
+     "nibble": "high first",
+     "crc_poly": "0x1021",
+     "crc_init": "0x0000"
+    },
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "type 0xAC (extended telemetry): only the receiver sends it"
+   }
+  },
+  {
+   "kind": "afhds2a",
+   "offset": 25197,
+   "n": 5056,
+   "ofs": 4000000.0,
+   "rate": 500000.0,
+   "out": {
+    "protocol": "FlySky AFHDS 2A (A7105)",
+    "id_code": "0x5475C52A",
+    "id_bit_errors": 0,
+    "polarity_inverted": false,
+    "crc_ok": true,
+    "packet_type": "0xAA",
+    "packet_name": "settings / telemetry",
+    "tx_id": "01020304",
+    "rx_id": "05060708",
+    "binding": false,
+    "fec_corrections": 0,
+    "packet_hex": "aa0102030405060708fdb07f0831d81296054fee514f16c62c7f0605d602776d20a5bdfc32ec",
+    "convention": {
+     "fec": "systematic",
+     "nibble": "high first",
+     "crc_poly": "0x1021",
+     "crc_init": "0x0000"
+    },
+    "role": "control",
+    "role_certainty": "high",
+    "role_basis": "type 0xAA with byte 9 = 0xFD: the transmitter's settings packet (a receiver may echo it)"
+   }
+  },
+  {
+   "kind": "afhds2a",
+   "offset": 30253,
+   "n": 5056,
+   "ofs": 4000000.0,
+   "rate": 500000.0,
+   "out": {
+    "protocol": "FlySky AFHDS 2A (A7105)",
+    "id_code": "0x5475C52A",
+    "id_bit_errors": 0,
+    "polarity_inverted": false,
+    "crc_ok": true,
+    "packet_type": "0xAA",
+    "packet_name": "settings / telemetry",
+    "tx_id": "01020304",
+    "rx_id": "05060708",
+    "binding": false,
+    "fec_corrections": 0,
+    "packet_hex": "aa0102030405060708010fdee5bd066ace8730ae17b2045c4bf0baa77e49daf2373e507a4267",
+    "convention": {
+     "fec": "systematic",
+     "nibble": "high first",
+     "crc_poly": "0x1021",
+     "crc_init": "0x0000"
+    },
+    "role": "telemetry",
+    "role_certainty": "high",
+    "role_basis": "type 0xAA with byte 9 = 0x01: receiver telemetry (sensor entries, or 0xFC = asking for settings)"
+   }
+  },
+  {
+   "kind": "afhds2a",
+   "offset": 35309,
+   "n": 5056,
+   "ofs": 4000000.0,
+   "rate": 500000.0,
+   "out": {
+    "protocol": "FlySky AFHDS 2A (A7105)",
+    "id_code": "0x5475C52A",
+    "id_bit_errors": 0,
+    "polarity_inverted": false,
+    "crc_ok": true,
+    "packet_type": "0xBC",
+    "packet_name": "bind",
+    "tx_id": "01020304",
+    "rx_id": "05060708",
+    "binding": false,
+    "fec_corrections": 0,
+    "packet_hex": "bc010203040506070801fa8057ef6fc650ffbfe00a1b118867fa3e2bd84dbd4a8b14a9eab1e1",
+    "convention": {
+     "fec": "systematic",
+     "nibble": "high first",
+     "crc_poly": "0x1021",
+     "crc_init": "0x0000"
+    },
+    "role": "unknown",
+    "role_certainty": "unknown",
+    "role_basis": "type 0xBC: sent by both sides during binding"
+   }
+  },
+  {
+   "kind": "hubsan",
+   "offset": 40365,
+   "n": 1614,
+   "ofs": 800000.0,
+   "rate": 100000.0,
+   "out": {
+    "protocol": "Hubsan (A7105)",
+    "id_code": "0x12ABCDEF",
+    "id_kind": "session",
+    "packet_type": "0xE0",
+    "packet_name": "telemetry",
+    "checksum_ok": true,
+    "polarity_inverted": false,
+    "packet_hex": "e00000000000000000000000002a00f6",
+    "models": [],
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "header 0xE0 (telemetry): only the aircraft sends it",
+    "battery_v": 4.2
+   }
+  },
+  {
+   "kind": "xn297",
+   "offset": 41979,
+   "n": 1728,
+   "ofs": 8000000.0,
+   "rate": 1000000.0,
+   "out": {
+    "protocol": "Bayang (XN297)",
+    "prefix": "0x710F55",
+    "prefix_bit_errors": 0,
+    "polarity_inverted": false,
+    "address": "1122334455",
+    "checksum_ok": true,
+    "crc_ok": null,
+    "crc_residual": "0x0000",
+    "payload_hex": "850000019a019032000000000000e3",
+    "packet_type": "0x85",
+    "packet_name": "telemetry",
+    "telemetry_hex": "0000019a019032000000000000",
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "header 0x85 with its checksum: only the aircraft (Silverware telemetry) sends it"
+   }
+  }
+ ],
+ "mlrs": [
+  {
+   "hex": "efbe050102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555675f4",
+   "out": {
+    "protocol": "mLRS",
+    "crc_ok": true,
+    "frame_sync_word": "0xBEEF",
+    "frame_bytes": 91,
+    "convention": {
+     "crc_coverage": "all bytes 0-88",
+     "byte_order": "little"
+    },
+    "status_hex": "0501020304",
+    "frame_type": 0,
+    "frame_type_name": "TX",
+    "role": "control",
+    "role_certainty": "high",
+    "role_basis": "status frame_type 0 (TX): sent only by the ground module (bits 4-6 of status byte 0, LSB-first bitfields: not yet confirmed on a capture)"
+   }
+  },
+  {
+   "hex": "efbe150102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50515253545556cbcc",
+   "out": {
+    "protocol": "mLRS",
+    "crc_ok": true,
+    "frame_sync_word": "0xBEEF",
+    "frame_bytes": 91,
+    "convention": {
+     "crc_coverage": "all bytes 0-88",
+     "byte_order": "little"
+    },
+    "status_hex": "1501020304",
+    "frame_type": 1,
+    "frame_type_name": "RX",
+    "role": "telemetry",
+    "role_certainty": "high",
+    "role_basis": "status frame_type 1 (RX): sent only by the aircraft receiver (bits 4-6 of status byte 0, LSB-first bitfields: not yet confirmed on a capture)"
+   }
+  },
+  {
+   "hex": "efbe250102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455560985",
+   "out": {
+    "protocol": "mLRS",
+    "crc_ok": true,
+    "frame_sync_word": "0xBEEF",
+    "frame_bytes": 91,
+    "convention": {
+     "crc_coverage": "all bytes 0-88",
+     "byte_order": "little"
+    },
+    "status_hex": "2501020304",
+    "frame_type": 2,
+    "frame_type_name": "CMD",
+    "role": "unknown",
+    "role_certainty": "unknown",
+    "role_basis": "status frame_type 2 (command): either side sends it (bits 4-6 of status byte 0, LSB-first bitfields: not yet confirmed on a capture)"
+   }
+  },
+  {
+   "hex": "efbe350102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50515253545556b7bd",
+   "out": {
+    "protocol": "mLRS",
+    "crc_ok": true,
+    "frame_sync_word": "0xBEEF",
+    "frame_bytes": 91,
+    "convention": {
+     "crc_coverage": "all bytes 0-88",
+     "byte_order": "little"
+    },
+    "status_hex": "3501020304",
+    "frame_type": 3,
+    "frame_type_name": "CMD_ENCRYPTED",
+    "role": "control",
+    "role_certainty": "high",
+    "role_basis": "status frame_type 3 (CMD_ENCRYPTED): sent only by the ground module (bits 4-6 of status byte 0, LSB-first bitfields: not yet confirmed on a capture)"
+   }
+  },
+  {
+   "hex": "efbe450102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455568d16",
+   "out": {
+    "protocol": "mLRS",
+    "crc_ok": true,
+    "frame_sync_word": "0xBEEF",
+    "frame_bytes": 91,
+    "convention": {
+     "crc_coverage": "all bytes 0-88",
+     "byte_order": "little"
+    },
+    "status_hex": "4501020304",
+    "frame_type": 4,
+    "role": "unknown",
+    "role_certainty": "unknown",
+    "role_basis": "status frame_type 4 is not defined (bit layout not confirmed on a capture)"
+   }
+  },
+  {
+   "hex": "efbe550102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50515253545556332e",
+   "out": {
+    "protocol": "mLRS",
+    "crc_ok": true,
+    "frame_sync_word": "0xBEEF",
+    "frame_bytes": 91,
+    "convention": {
+     "crc_coverage": "all bytes 0-88",
+     "byte_order": "little"
+    },
+    "status_hex": "5501020304",
+    "frame_type": 5,
+    "role": "unknown",
+    "role_certainty": "unknown",
+    "role_basis": "status frame_type 5 is not defined (bit layout not confirmed on a capture)"
+   }
+  },
+  {
+   "hex": "efbe650102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50515253545556f167",
+   "out": {
+    "protocol": "mLRS",
+    "crc_ok": true,
+    "frame_sync_word": "0xBEEF",
+    "frame_bytes": 91,
+    "convention": {
+     "crc_coverage": "all bytes 0-88",
+     "byte_order": "little"
+    },
+    "status_hex": "6501020304",
+    "frame_type": 6,
+    "role": "unknown",
+    "role_certainty": "unknown",
+    "role_basis": "status frame_type 6 is not defined (bit layout not confirmed on a capture)"
+   }
+  },
+  {
+   "hex": "efbe750102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455564f5f",
+   "out": {
+    "protocol": "mLRS",
+    "crc_ok": true,
+    "frame_sync_word": "0xBEEF",
+    "frame_bytes": 91,
+    "convention": {
+     "crc_coverage": "all bytes 0-88",
+     "byte_order": "little"
+    },
+    "status_hex": "7501020304",
+    "frame_type": 7,
+    "role": "unknown",
+    "role_certainty": "unknown",
+    "role_basis": "status frame_type 7 is not defined (bit layout not confirmed on a capture)"
+   }
+  }
+ ]
+}

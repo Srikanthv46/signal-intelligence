@@ -10,6 +10,17 @@ RC_BANDS = {"ism_24", "ism_433", "ism_865", "b8_gap"}
 # off-band telemetry radios (live: SX126x SF5 at 890.03 MHz). A capture that touches no RC band but this range
 # gets the LoRa scan only (preamble + SFD verified; FSK would mistake GSM/LTE uplink bursts for RC links).
 LORA_HZ = (860e6, 930e6)
+US915_LO_MHZ, US915_HI_MHZ = 902.0, 928.0
+BAND_NOTE_915 = ("902-928 MHz is the US (FCC) 915 MHz band, not licence-exempt in India (865-867 MHz is): an imported "
+                 "915 MHz setup (e.g. ExpressLRS / Crossfire FCC915)")
+
+
+def _add_roles(f: dict, ds) -> None:
+    """Control / telemetry counts over a protocol's decoded packets (research/drone_transmitters/
+    23_control_vs_telemetry.md): added only when the decoder gave packets a role."""
+    rs = [d["role"] for d in ds if d.get("role")]
+    if rs:
+        f["roles"] = {r: rs.count(r) for r in ("control", "telemetry", "unknown") if r in rs}
 
 
 def _lora_overlap(lo, hi):
@@ -132,17 +143,29 @@ class RcLinkDecoder(EmissionReceiver):
 
     def summarise(self, em, sig):
         out = super().summarise(em, sig)
+        if any(US915_LO_MHZ <= e.center_mhz <= US915_HI_MHZ for e in em):
+            # research (PLAN I5, research/drone_transmitters/22_india_defence_drones.md): 902-928 MHz is the US / FCC
+            # 915 MHz band; India exempts only 865-867 MHz, yet Army GeM bids buy 915 MHz ELRS modules
+            out["fields"]["band_note"] = BAND_NOTE_915
+            ev = out.get("evidence") or ""
+            out["evidence"] = ev + ("; " if ev else "") + BAND_NOTE_915
         elrs = [e for e in em if "elrs" in e.label and e.features.get("modulation") == "lora"
                 and e.center_mhz >= 2400.0 and e.features.get("iq_inverted") is not None]
         if elrs:
-            # ExpressLRS 2.4 GHz (SX1280): IQ inverted <=> UID[5] bit 0 = 1, or binding mode (always inverted); the
-            # SX127x sub-GHz driver never inverts (research: research/drone_transmitters/07_elrs_details.md)
+            # ExpressLRS 2.4 GHz: both radios invert IQ when UID[5] bit 0 = 1, or while binding; the sub-GHz side never
+            # inverts (research: research/drone_transmitters/07_elrs_details.md). The sign of our polarity is measured
+            # for the LR1121 dual-band 2.4 GHz side only: there iq_inverted <=> bit 0 = 0 (research file 24); other
+            # modes keep the firmware reading (inverted <=> 1), unmeasured
+            from .elrs import uid5_bit0
             inv = {bool(e.features["iq_inverted"]) for e in elrs}
+            modes = {m for e in elrs for m in (e.features.get("elrs_modes") or [])}
             if len(inv) == 1:
                 v = inv.pop()
+                b = uid5_bit0(next(iter(modes)), v) if len(modes) == 1 else None
                 out["fields"]["elrs_identity"] = {
-                    "uid5_bit0": int(v), "iq_inverted": v, "packets": len(elrs),
-                    "note": "binding phrase UID[5] bit 0 from the LoRa IQ polarity (1 also while binding)"}
+                    "uid5_bit0": int(v) if b is None else b, "iq_inverted": v, "packets": len(elrs),
+                    "sign": "unmeasured (firmware: inverted <=> 1)" if b is None else "measured (bench 2026-12-08)",
+                    "note": "binding phrase UID[5] bit 0 from the LoRa IQ polarity (inverted also while binding)"}
         syncs = [e.decoded for e in em if (e.decoded or {}).get("protocol") == "ExpressLRS"
                  and e.decoded.get("packet_type") == "SYNC" and e.decoded.get("crc_ok")]
         if syncs:
@@ -153,6 +176,17 @@ class RcLinkDecoder(EmissionReceiver):
             if d.get("hop_recovery"):                    # research, PLAN R2d
                 f["hop_recovery"] = d["hop_recovery"]
             out["fields"]["elrs_sync"] = f
+        links = [e.decoded for e in em if (e.decoded or {}).get("crc_basis") in ("link", "single")]
+        if links:
+            # ExpressLRS RC data / telemetry packets verified as a link (bench 2026-12-08): one shared CRC seed, nonces
+            # walking with the slots; the summary covers the whole link (all channels), the packets this signal holds
+            f = dict(links[0]["link"])
+            f["packets_here"] = [dict(nonce_offset=d["nonce_offset"], nonce=d["nonce"], role=d["role"],
+                                      role_certainty=d["role_certainty"], direction=d["direction"],
+                                      crc_basis=d["crc_basis"], role_basis=d.get("role_basis"),
+                                      packet_type=d["packet_type"], payload_hex=d["payload_hex"],
+                                      fields=d.get("fields")) for d in links]
+            out["fields"]["elrs_link"] = f
         og = [e.decoded for e in em if e.label == "ogn_like" and e.decoded]
         if og:
             # OGN tracker (research, PLAN G10): addresses, aircraft type (13 = UAV), last position; no LDPC check
@@ -274,6 +308,8 @@ class RcLinkDecoder(EmissionReceiver):
                 "packets": len(cf), "sync": cf[0]["sync"],
                 "band": grid[0]["band"] if grid else None,
                 "channels": sorted({(g["link"], g["channel"]) for g in grid}),
+                "roles": {r: sum(d.get("role") == r for d in cf) for r in ("control", "telemetry", "unknown")
+                          if any(d.get("role") == r for d in cf)},
                 "note": "packets read but not CRC-verified (per-hop CRC init unknown)"}
         fr = [e.decoded for e in em if e.label.startswith("frsky_") and e.decoded]
         if fr:
@@ -282,6 +318,7 @@ class RcLinkDecoder(EmissionReceiver):
             out["fields"]["frsky"] = {
                 "packets": len(fr), "crc_ok": len(ok), "variants": sorted({d["variant"] for d in (ok or fr)}),
                 "tx_ids": sorted({d["tx_id"] for d in ok if d.get("tx_id")}), "sync": fr[0]["sync"]}
+            _add_roles(out["fields"]["frsky"], fr)
         af = [e.decoded for e in em if e.label.startswith("afhds2a") and e.decoded]
         if af:
             # FlySky AFHDS 2A (research, PLAN R7): ID-code packets; CRC-verified ones give the IDs and packet types
@@ -291,6 +328,7 @@ class RcLinkDecoder(EmissionReceiver):
                 "rx_ids": sorted({d["rx_id"] for d in ok}), "packet_types": sorted({d["packet_type"] for d in ok}),
                 "binding": any(d["binding"] for d in ok),
                 "convention": ok[0]["convention"] if ok else None}
+            _add_roles(out["fields"]["afhds2a"], af)
         a1 = [e.decoded for e in em if e.label.startswith("afhds1") and e.decoded]
         if a1:
             # FlySky AFHDS 1 (research, PLAN G5): TX ID, hop table check, CRC convention when one passes
@@ -300,6 +338,7 @@ class RcLinkDecoder(EmissionReceiver):
                 "hop_checks": sorted({d.get("hop_check") for d in a1 if d.get("hop_check")}),
                 "hop_channels": a1[0]["hop_channels"], "binding": any(d["packet_name"] == "bind" for d in a1),
                 "convention": ok[0]["convention"] if ok else None}
+            _add_roles(out["fields"]["afhds1"], a1)
         eg = [e.decoded for e in em if e.label == "elrs_gfsk" and e.decoded]
         if eg:
             # ExpressLRS LR1121 GFSK (research, PLAN G3): verified SYNC packets -> UID bytes, OTA version, whitening
@@ -317,6 +356,7 @@ class RcLinkDecoder(EmissionReceiver):
                 "hop_checks": sorted({d["hop_check"] for d in rl if d.get("hop_check")}),
                 "hop_channels": next((d["hop_channels"] for d in rl if d.get("hop_channels")), None),
                 "telemetry_requested": any(d.get("telemetry_request") for d in rl)}
+            _add_roles(out["fields"]["radiolink"], rl)
         cc = [e.decoded for e in em if e.label in ("hott", "hitec", "sfhss") and e.decoded]
         if cc:
             # HoTT / Hitec / S-FHSS (CC2500; research, PLAN G12): TX IDs, packet kinds, hop table / index, model hint
@@ -328,6 +368,7 @@ class RcLinkDecoder(EmissionReceiver):
                 "hop_table": next((d["hop_table"] for d in cc if d.get("hop_table") is not None), None),
                 "hop_checks": sorted({d["hop_check"] for d in cc if d.get("hop_check")}),
                 "model_hints": sorted({d["model_hint"] for d in cc if d.get("model_hint")})}
+            _add_roles(out["fields"]["cc2500_rc"], cc)
         hb = [e.decoded for e in em if e.label == "hubsan" and e.decoded]
         if hb:
             # Hubsan (research, PLAN G5): session ID codes, packet kinds, model from constant bytes
@@ -335,6 +376,7 @@ class RcLinkDecoder(EmissionReceiver):
                 "packets": len(hb), "id_codes": sorted({d["id_code"] for d in hb}),
                 "packet_kinds": sorted({d["packet_name"] for d in hb}),
                 "channel_checks": sorted({d["channel_check"] for d in hb if d.get("channel_check")})}
+            _add_roles(out["fields"]["hubsan"], hb)
         ty = [e.decoded for e in em if e.label == "toy_drone" and e.decoded]
         if ty:
             # toy-drone protocols on nRF24 / XN297 (research, PLAN G6): protocol, addresses, TX IDs
@@ -351,6 +393,7 @@ class RcLinkDecoder(EmissionReceiver):
                 "tx_ids": sorted({d["tx_id"] for d in ok if d.get("tx_id")}),
                 "packet_kinds": sorted({d["packet_name"] for d in ok}),
                 "crc_residuals": sorted({d["crc_residual"] for d in ok})}
+            _add_roles(out["fields"]["xn297"], xn)
         zb = [e.decoded for e in em if e.label.startswith("ieee802154") and e.decoded]
         if zb:
             # IEEE 802.15.4 (research, PLAN T4): CRC-verified frames, channel, PANs, addresses, vendors
@@ -374,6 +417,7 @@ class RcLinkDecoder(EmissionReceiver):
             out["fields"]["mlrs"] = {"packets": len(ml), "crc_ok": len(ok),
                                      "frame_sync_words": sorted({d["frame_sync_word"] for d in ok}),
                                      "modes": sorted({m for e in ml for m in e.features.get("mlrs_modes") or []})}
+            _add_roles(out["fields"]["mlrs"], ok)
         frames = [e.features["frame"] for e in em if e.features.get("frame")]
         if frames:
             # blind FSK frame structure (research): sync-word candidates seen (a repeated one identifies the link),

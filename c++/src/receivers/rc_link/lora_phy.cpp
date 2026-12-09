@@ -147,6 +147,52 @@ std::optional<Implicit> decode_implicit(const std::vector<int64_t>& raw, int sf,
   return out;
 }
 
+std::pair<int, int> li_layout(int sf) { return sf <= 6 ? std::pair<int, int>{LI_SKIP_SF56, 0} : std::pair<int, int>{0, LI_REDUCED}; }
+
+int64_t n_symbols_li(int sf, int length, int cw_len) {
+  const auto [skip, red] = li_layout(sf);
+  const int64_t bits = 2LL * length * cw_len, rb = static_cast<int64_t>(red) * (sf - 2);
+  if (bits <= rb) return skip + (bits + (sf - 2) - 1) / (sf - 2);
+  return skip + red + (bits - rb + sf - 1) / sf;
+}
+
+std::optional<Implicit> decode_li(const std::vector<int64_t>& raw, int sf, int cw_len, int length) {
+  if (sf < 5 || sf > 12 || cw_len < 5 || cw_len > 8) return std::nullopt;
+  const int64_t n_sym = n_symbols_li(sf, length, cw_len);
+  if (static_cast<int64_t>(raw.size()) < n_sym) return std::nullopt;
+  const auto [skip, red] = li_layout(sf);
+  const int64_t N = int64_t{1} << sf;
+  const int n_cw = 2 * length;
+  std::vector<int> bits;
+  for (int64_t i = 0; i < n_sym - skip; ++i) {
+    int64_t v = ((raw[static_cast<size_t>(skip + i)] - 1) % N + N) % N;
+    const int w = i < red ? sf - 2 : sf;
+    if (i < red) v >>= 2;
+    const int64_t g = v ^ (v >> 1);
+    for (int j = 0; j < w; ++j) bits.push_back(static_cast<int>((g >> j) & 1));
+  }
+  std::vector<int> nib;
+  int corr = 0, bad = 0;
+  for (int c = 0; c < n_cw; ++c) {
+    std::vector<int> cw;
+    for (int k = 0; k < cw_len; ++k) cw.push_back(bits[static_cast<size_t>(k * n_cw + c)]);
+    const auto h = hamming(cw, cw_len);
+    nib.push_back(h.nib);
+    corr += h.corrected;
+    bad += h.bad;
+  }
+  const auto wh = whitening_sequence(static_cast<size_t>(length));
+  Implicit out;
+  out.payload.resize(static_cast<size_t>(length));
+  for (int i = 0; i < length; ++i)
+    out.payload[static_cast<size_t>(i)] = static_cast<uint8_t>(((nib[2 * i + 1] << 4) | nib[2 * i]) ^ wh[static_cast<size_t>(i)]);
+  out.cr = "4/" + std::to_string(cw_len) + " LI";
+  out.fec_corrected = corr;
+  out.fec_detected_errors = bad;
+  out.symbols_used = n_sym;
+  return out;
+}
+
 std::vector<uint8_t> whitening_sequence(size_t n) {
   std::vector<uint8_t> out;
   unsigned r = 0xFF;

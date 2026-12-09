@@ -28,6 +28,27 @@ ID_MAX_ERR = 3
 PAYLOAD = 38
 TYPES = {0x58: "sticks", 0x56: "failsafe", 0xAA: "settings / telemetry", 0xAC: "telemetry", 0xBB: "bind",
          0xBC: "bind"}
+# control vs telemetry (research/drone_transmitters/23_control_vs_telemetry.md Part D §6-7, MPM AFHDS2A / FlySky)
+
+
+def afhds2a_role(raw: bytes):
+    """(role, certainty, basis) of a CRC-verified AFHDS 2A packet from its type byte (and byte 9 for 0xAA)."""
+    t = raw[0]
+    if t in (0x58, 0x56):
+        return "control", "certain", f"type 0x{t:02X} ({TYPES[t]}): only the transmitter sends it"
+    if t == 0xAC:
+        return "telemetry", "certain", "type 0xAC (extended telemetry): only the receiver sends it"
+    if t == 0xBB:
+        return "control", "certain", "type 0xBB (bind): only the transmitter sends it"
+    if t == 0xAA:
+        if raw[9] == 0xFD:
+            return "control", "high", ("type 0xAA with byte 9 = 0xFD: the transmitter's settings packet (a receiver "
+                                       "may echo it)")
+        return "telemetry", "high", (f"type 0xAA with byte 9 = 0x{raw[9]:02X}: receiver telemetry (sensor entries, "
+                                     "or 0xFC = asking for settings)")
+    return "unknown", "unknown", f"type 0x{t:02X}: sent by both sides during binding"
+
+
 # (7,4) Hamming layouts, codeword bits sent MSB first; d3 is the nibble's MSB
 FEC_LAYOUTS = ("systematic", "classic")
 CRC_VARIANTS = ((0x1021, 0x0000), (0x1021, 0xFFFF), (0x8005, 0x0000), (0x8005, 0xFFFF))
@@ -112,7 +133,10 @@ def _afhds1(raw, f_hz):
         return None
     hops = afhds1_hops(p[1])
     out = dict(protocol="FlySky AFHDS 1 (A7105)", packet_type=f"0x{p[0]:02X}", packet_name=AFHDS1_HEADERS[p[0]],
-               tx_id=p[1:5][::-1].hex(), channels_us=ch, hop_channels=hops, packet_hex=p.hex(), crc_ok=None)
+               tx_id=p[1:5][::-1].hex(), channels_us=ch, hop_channels=hops, packet_hex=p.hex(), crc_ok=None,
+               role="control", role_certainty="certain" if p[0] == 0x55 else "high",
+               role_basis=("channel data: the transmitter's packet" if p[0] == 0x55 else
+                           "bind packet: AFHDS 1 receivers are not known to transmit (MPM has no receive path)"))
     for poly, init in CRC_VARIANTS:
         if crc16(p, poly, init) == (raw[AFHDS1_LEN] << 8 | raw[AFHDS1_LEN + 1]):
             out.update(crc_ok=True, convention=dict(crc_poly=f"0x{poly:04X}", crc_init=f"0x{init:04X}"))
@@ -190,7 +214,8 @@ def try_identify(y, ofs, rate=RATE, f_hz=None):
                                             fec_corrections=fixes, packet_hex=raw[:PAYLOAD].hex(),
                                             convention=dict(fec=layout, nibble="high first" if high_first else
                                                             "low first", crc_poly=f"0x{poly:04X}",
-                                                            crc_init=f"0x{init:04X}"))
+                                                            crc_init=f"0x{init:04X}"),
+                                            **dict(zip(("role", "role_certainty", "role_basis"), afhds2a_role(raw))))
             if best is None or err < best["id_bit_errors"]:
                 best = dict(protocol="FlySky AFHDS 2A-like (A7105 ID code)", id_code=f"0x{ID_CODE:08X}",
                             id_bit_errors=err, polarity_inverted=bool(inv), crc_ok=None,

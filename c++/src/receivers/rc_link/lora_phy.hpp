@@ -47,6 +47,17 @@ struct Implicit {
 };
 std::optional<Implicit> decode_implicit(const std::vector<int64_t>& raw_syms, int sf, int cr, int length, bool ldro = false);
 
+// SX1280 / LR1121 long interleaving (CR_LI, every ExpressLRS 2.4 GHz LoRa rate), measured from captures (python
+// lora_phy LI notes, bench 2026-12-08): coded bits numbered over the frame symbol by symbol, LSB first; codeword
+// c = g mod (2 x bytes), its bit k = g / (2 x bytes); SF >= 7: 8 reduced-rate symbols first; SF 5 / 6: 2 symbols skipped.
+constexpr int LI_SKIP_SF56 = 2, LI_REDUCED = 8;
+// python li_layout(sf): (symbols skipped after the SFD, reduced-rate symbols)
+std::pair<int, int> li_layout(int sf);
+// python n_symbols_li(sf, length, cw_len)
+int64_t n_symbols_li(int sf, int length, int cw_len);
+// python decode_li(raw_syms, sf, cw_len, length); Implicit.cr = "4/<cw_len> LI"
+std::optional<Implicit> decode_li(const std::vector<int64_t>& raw_syms, int sf, int cw_len, int length);
+
 // python sync_word(sync_vals): the sync byte from the two sync symbols, or nullopt
 std::optional<int> sync_word(const std::vector<int64_t>& sync_vals);
 // python SYNC_WORDS.get(sw) (null when unknown)

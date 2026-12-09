@@ -10,7 +10,8 @@ order, each byte XORed with the scramble table), the payload (each byte bit-reve
   published only partly (GPL source): not verified here. The residual (computed ^ received) is reported; it is the
   same for every packet of one length, which a real capture can confirm.
 - Bayang (5-byte address, 15-byte payload) verifies itself: header byte A1-A6 / 0x53 and byte 14 = 8-bit sum of
-  bytes 0-13. Bind packets carry the TX address and the 4 hop channels; data packets carry sticks and flags.
+  bytes 0-13. Bind packets carry the TX address and the 4 hop channels; data packets carry sticks and flags. The
+  aircraft's telemetry (Silverware-type firmware) uses header 0x85 with the same checksum (its XN297 CRC may be off).
 Demodulation: the full-bit phase change with the decision level from the known prefix first (PLAN L1c, ~2.5 dB over
 the half-bit discriminator), then the discriminator slicer.
 Nothing is transmitted or controlled.
@@ -28,6 +29,7 @@ ADDR_LEN, BAYANG_LEN = 5, 15
 MIN_PAYLOAD, MAX_PAYLOAD = 10, 21                 # toy protocols (toys.py): 10-21 payload bytes
 BAYANG_BIND = {0xA1, 0xA2, 0xA3, 0xA4, 0x53}
 BAYANG_DATA = {0xA5, 0xA6}
+BAYANG_TLM = {0x85}             # Silverware-type firmware telemetry (research 23 Part D §14, MPM Bayang)
 
 
 def scramble_table(n=40):
@@ -83,6 +85,12 @@ def _bytes(bits):
 def _bayang(p):
     t = p[0]
     out = dict(packet_type=f"0x{t:02X}")
+    if t in BAYANG_TLM:
+        out.update(packet_name="telemetry", telemetry_hex=p[1:14].hex(), role="telemetry", role_certainty="certain",
+                   role_basis="header 0x85 with its checksum: only the aircraft (Silverware telemetry) sends it")
+        return out
+    out.update(role="control", role_certainty="certain",
+               role_basis=f"header 0x{t:02X}: only the transmitter sends it (the aircraft's telemetry is 0x85)")
     if t in BAYANG_BIND:
         out.update(packet_name="bind", tx_id=p[1:6].hex(), hop_channels=list(p[6:10]))
     else:
@@ -150,7 +158,7 @@ def try_decode(y, ofs, rate=RATE):
             resid = f"0x{crc16(air[:ADDR_LEN + BAYANG_LEN]) ^ rx:04X}"
         else:
             resid = None
-        if (len(p) == BAYANG_LEN and (p[0] in BAYANG_BIND or p[0] in BAYANG_DATA)
+        if (len(p) == BAYANG_LEN and (p[0] in BAYANG_BIND or p[0] in BAYANG_DATA or p[0] in BAYANG_TLM)
                 and p[14] == sum(p[:14]) & 0xFF and resid is not None):
             return dict(protocol="Bayang (XN297)", prefix=f"0x{PREFIX:06X}", prefix_bit_errors=err,
                         polarity_inverted=bool(inv), address=addr.hex(), checksum_ok=True, crc_ok=None,

@@ -13,6 +13,10 @@ PHY (CC2500, 26 MHz crystal): GFSK 37.99 kBd, +-38.09 kHz, channels f = 2401.999
   hop[pseudo & 15] (one slot may be replaced by a random channel 192 + inc, signalled in the packet). 19.9 ms period.
 - Receiver telemetry (length 15): type, TX ID, echoed header, RSSI, battery; checksum = sum of bytes 1..14.
 - RC4G (sync 0xABA5, length 15): 3-byte ID, 4 channels, next channel; CRC only. 14.46 ms period.
+Control vs telemetry (research/drone_transmitters/23_control_vs_telemetry.md Part D §12, MPM RadioLink): surface /
+air data are 33 bytes and the receiver's reply 15 bytes with the transmitter's header echoed in byte 6: certain under
+the surface / air sync; under DumboRC's sync "high" (DumboRC-P command / telemetry frames vary); RC4G (own sync,
+channels) has no receive path: control.
 A packet is reported only when the CC2500 CRC passes (and, for the 33-byte data packet, the checksum); the channel the
 ID's hop table predicts for the packet is compared with the measured frequency. Nothing is transmitted or controlled.
 """
@@ -103,7 +107,8 @@ def _parse(sync, raw):
             return None
         ch = [fifo[4 + k] | (((fifo[8 + k // 2] >> (4 * (k % 2))) & 0x0F) << 8) for k in range(4)]
         out.update(protocol="RadioLink RC4G", sub_protocol="RC4G", packet_name="data", tx_id=fifo[1:4].hex(),
-                   channels=ch, next_channel=fifo[15], checksum_ok=None)
+                   channels=ch, next_channel=fifo[15], checksum_ok=None, role="control", role_certainty="certain",
+                   role_basis="RC4G packet (sync 0xABA5, channels): RC4G receivers have no transmit path")
         return out
     if L == 0x21:
         if sum(fifo[1:33]) & 0xFF != fifo[33]:
@@ -117,7 +122,8 @@ def _parse(sync, raw):
         out.update(protocol=f"RadioLink ({kind})", sub_protocol=kind, packet_name="data", header=f"0x{hdr:02X}",
                    telemetry_request=bool(hdr & 0x02), tx_id=fifo[2:6].hex(),
                    channels=[(v >> (11 * i)) & 0x7FF for i in range(16)], pseudo=pseudo, hop_slot=pseudo & 0x0F,
-                   replaced_slot=fifo[32], checksum_ok=True)
+                   replaced_slot=fifo[32], checksum_ok=True, role="control", role_certainty="certain",
+                   role_basis="33-byte data packet (channels, hop counter): only the transmitter sends it")
         hf, rep = hop_table(fifo[2:6])
         if fifo[32] < 16:
             hf[fifo[32]] = rep
@@ -129,6 +135,11 @@ def _parse(sync, raw):
     out.update(protocol=f"RadioLink receiver telemetry ({sub})", sub_protocol=sub, packet_name="telemetry",
                telemetry_type=fifo[1], tx_id=fifo[2:6].hex(), echoed_header=f"0x{fifo[6]:02X}",
                rssi_raw=fifo[7], checksum_ok=True)
+    echo = fifo[6] & ~0x02 in (0x01, 0x21)
+    out.update(role="telemetry", role_certainty=("certain" if sync == 0xABCD and echo else "high"),
+               role_basis=("15-byte receiver reply" + (" echoing a transmitter header" if echo else "")
+                           + (" (DumboRC: its command / telemetry frames vary, so the length rule is not proven there)"
+                              if sync == 0xBADC else "")))
     return out
 
 

@@ -153,6 +153,7 @@ def decode_packet(bits_after_sync: np.ndarray, inverted: bool):
         cand = dict(netid=(int(d[0]) << 8) | int(d[1]), length=L, whitening=wname, hw_crc_variant=crc_match or None,
                     hw_crc_ok=bool(crc_match), mavlink_frames=frames, mavlink_crc_ok=n_ok,
                     tdm_trailer_hex=bytes(d[3 + L - 2:3 + L]).hex() if L >= 2 else None, data_hex=data.hex())
+        cand.update(MAV.packet_role(frames))           # control / telemetry from the frames (research 23 Part C)
         if best is None or score > best[0]:
             best = (score, cand)
     return best[1] if best else None

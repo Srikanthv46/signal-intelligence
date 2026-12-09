@@ -146,6 +146,23 @@ def model(em):
         if sub and f.get("sf") == 5:
             ev.append("sub-GHz SF5 (200 Hz Full / 250 Hz) exists only on LR1121")
             return model_block("ExpressLRS", ("LR1121-based module",), ev, "inferred")
+        modes = {m for e in el for m in e.features.get("elrs_modes") or []}
+        if sub and modes == {"dual_150hz"}:
+            # bench 2026-12-08: 900 MHz SF6 with preamble 12 and CR 4/8 on an 8-byte packet is only the dual-band
+            # 150 Hz rate (the SX127x 900 MHz rates use preamble 8 / 10); dual-band rates exist only on LR1121 builds
+            ok = any((e.decoded or {}).get("crc_ok") for e in el)
+            ev.append("air mode dual-band 150 Hz (900 MHz side: SF6, CR 4/8, preamble 12, 6.666 ms): LR1121 firmware "
+                      "only" + ("; link CRC-verified packets" if ok else ""))
+            return model_block("ExpressLRS", ("LR1121 dual-band (900 MHz + 2.4 GHz) module",), ev,
+                               "decoded" if ok else "inferred")
+        if not sub and modes == {"dual_150hz_2g4"}:
+            # bench 2026-12-08: 2.4 GHz SF7 with long-interleaved CR 4/6 on an 8-byte packet (16 symbols) is only the
+            # dual-band 150 Hz rate's 2.4 GHz side (the SX1280 150 Hz rate uses CR_LI 4/8, 21 symbols): LR1121 only
+            ok = any((e.decoded or {}).get("crc_ok") for e in el)
+            ev.append("air mode dual-band 150 Hz (2.4 GHz side: SF7, long-interleaved CR 4/6, 6.666 ms): LR1121 "
+                      "firmware only" + ("; link CRC-verified packets" if ok else ""))
+            return model_block("ExpressLRS", ("LR1121 dual-band (900 MHz + 2.4 GHz) module",), ev,
+                               "decoded" if ok else "inferred")
         cands = ("SX127x-based module", "LR1121-based module") if sub else ("SX1280-based module", "LR1121-based module")
         return model_block("ExpressLRS", cands, ev, "inferred", "this LoRa mode exists on both radio chips")
     eg = [e.decoded for e in em if e.label == "elrs_gfsk" and e.decoded]

@@ -1,6 +1,7 @@
 """mLRS (research, PLAN R3 / T6; research/drone_transmitters/12_rc_links_more.md section 1): frame CRC, the decodable
 SX127x SF6 mode through rc_link detect, mode matching, ExpressLRS kept apart, plugin field, model."""
 import numpy as np
+import pytest
 
 from spectrum_intel.receivers.rc_link import detector as D, mlrs as ML, synth as S
 from spectrum_intel.receivers.rc_link.plugin import PLUGINS
@@ -33,3 +34,13 @@ def test_mode_match_keeps_elrs_apart():
     exp = D.lora_payload_symbols(6, 91, 5)
     assert [m["mode"] for m in D._mlrs_match(6, 500e3, 12, exp, 915e6)] == ["mlrs_19hz_900", "mlrs_19hz_7x"]
     assert D._mlrs_match(6, 500e3, 8, D.lora_payload_symbols(6, 8, 7), 915e6) == []     # ELRS 200 Hz
+
+
+@pytest.mark.parametrize("ft,role,cert", [(0, "control", "high"), (1, "telemetry", "high"), (3, "control", "high"),
+                                          (2, "unknown", "unknown"), (5, "unknown", "unknown")])
+def test_frame_type_role(ft, role, cert):
+    """Research 23 Part C §3: status frame_type (bits 4-6 of status byte 0) gives the direction."""
+    body = bytes([(ft << 4) | 0x05]) + bytes(range(1, 87))
+    d = ML.parse(ML.build_frame(0xBEEF, body))
+    assert d["frame_type"] == ft and (d["role"], d["role_certainty"]) == (role, cert)
+    assert "not yet confirmed" in d["role_basis"] or "not defined" in d["role_basis"]

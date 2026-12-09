@@ -25,6 +25,9 @@
   (`plugin.LORA_HZ`, `detect(..., {"lora_only": (lo, hi)})`): EU868, FCC915 drone links and off-band telemetry
   radios (the live SF5 link at 890 MHz) sit in GSM/LTE bands, where the FSK detector would mistake uplink bursts
   for RC links.
+- **902–928 MHz (PLAN I5):** this band is not delicensed in India (only 865–867 MHz is), yet 915 MHz ExpressLRS
+  is bought for Indian military drones. An emission centred in 902–928 MHz gets `fields.band_note` and the same
+  note in its evidence (`plugin.BAND_NOTE_915`); the label does not change.
 - **ExpressLRS 2.4 GHz payloads are not decoded:** ELRS sets the SX1280 to the long-interleaving coding rates
   (`SX1280_LORA_CR_LI_4_8` / `4_6`, ExpressLRS `common.cpp`), whose interleaver Semtech does not document; the
   standard chain fails even on the reduced-rate first block (bench 2026-10-20, `LIVE_ELRS_2G4_2440MHz`).
@@ -182,7 +185,7 @@ print(check_frequency_label(ems))    # {"offset_mhz": ..., "suspect": bool, ...}
 - Fixed on the way (2026-10-06): payload symbol values were off by N/4 (the payload grid sits 2.25 symbols after
   the SFD, a quarter symbol off the preamble grid); the CFO/timing N/2 ambiguity is now settled by walking both
   hypotheses; a stage-1 window straddling the preamble start no longer loses the packet; preamble-only ghosts one
-  BW from a confirmed packet are dropped; FSK refinement and the image test work on a local segment (a 2.5 MSps
+  BW from a confirmed packet are dropped (2026-12-08, also a weaker copy of the same kind: same SF / BW, carrier within 1.02 BW, over half overlapping in time, preamble correlation >= 4x weaker, `_chirp_ghost`; the ELRS 2.4 GHz bench capture had a walked copy at -BW/2 and a preamble copy at +BW, 7-10x weaker, their own band at the floor; `tests/test_lora_ghost.py`); FSK refinement and the image test work on a local segment (a 2.5 MSps
   block went from 389 s to under 40 s); the BLE decode is tried only on 2.37–2.52 GHz bursts of >= 120 µs (noise
   fragments at 433 MHz triggered 20,000 8-MSps re-slices per block; the P4/Herelink label corrections are
   unchanged); LoRa preamble-only detections were shown as "Bluetooth LE advertising-like" ("preamble" contains
@@ -237,6 +240,43 @@ print(check_frequency_label(ems))    # {"offset_mhz": ..., "suspect": bool, ...}
       file 12 §6), so `decode_implicit` accepts SF6. gr-lora_sdr SF6 packets (`testdata/lora/tx_implicit_sf6_cr3_len8`)
       decode byte-exact, and a 200 Hz SYNC packet decodes in a capture at 10 dB. The SX126x SF5 / 6 framing (2 extra
       symbols, full-rate first block) is not decoded.
+    - **Non-SYNC packets: link-level CRC check** (bench 2026-12-08, `testdata/live/LIVE_ELRS_DUAL150_915MHz`;
+      `elrs.crc_init`, `elrs.link_check`, `detector._elrs_link`):
+      - RC data, link statistics and data packets seed their CRC with `((UID4 << 8) | UID5) ^ (OTA_VERSION << 8) ^
+        nonce`; neither UID nor nonce is on air, so one packet cannot verify itself.
+      - The CRC is affine in its seed: for a fixed length the seed that makes a packet pass is unique (14 bits for
+        OTA4, since seed bits 14–15 never reach the register; 16 for OTA8), found by inverting a GF(2) matrix.
+      - Every FEC-clean (0 detected Hamming errors) non-SYNC decode is a candidate (`features.elrs_ota_candidates`,
+        not serialised). Per air mode, ≥ 3 candidates that share the seed's high byte (UID4 ^ version) and whose low
+        bytes (UID5 ^ nonce) step with the slot count (+1 per packet interval, TX and RX alike) verify one another.
+        Chance: ~2^-6 per extra packet on the high bits plus ~2^-8 on the nonce walk; 0 of 3000 random triples pass.
+        The candidates must fill ≥ 3 distinct slots: copies of one packet seen on other carriers at the same time
+        (2.4 GHz survey 2026-12-08: up to 9 per slot) are one transmission and count once.
+      - Verified packets: `decoded.crc_ok` with `crc_basis: "link"`, `nonce_offset`, `direction`, the packet's
+        fields (`ota4_fields`: RC data → 4 × 10-bit channels in µs, switch byte, arm bit; link statistics → uplink
+        RSSI 1 / 2, antenna, model match, LQ, diversity, SNR; data → package index and the 5-byte chunk) and one
+        shared `link` summary; the plugin reports it as `fields.elrs_link` (+ `packets_here`).
+      - **Control vs telemetry** (`role`, `role_certainty`; research/drone_transmitters/23_control_vs_telemetry.md
+        Part A, from tx_main / rx_main): the receiver transmits only in slots N % TlmDenom == 0 (TlmDenom 2–128,
+        1 = no telemetry) and the handset is silent in those slots.
+        - With a CRC-verified SYNC packet of the air mode in the block: its UID + slot nonce predict each packet's
+          CRC seed (±1 slot tried), so single packets verify, and the SYNC's ratio code gives every role (certain).
+        - Without one: `elrs.slot_roles` tries every UID5 (keeping the slot spacing under the XOR) × TlmDenom and keeps
+          the hypotheses with one role per oscillator (carrier ppm groups split > 0.3 ppm; two groups = handset +
+          receiver). A packet is `certain` when every surviving hypothesis agrees, else `unknown` (type-0 fields not
+          parsed). No oscillator information is needed for some packets: an odd slot is never a receiver slot, and two
+          adjacent slots from one radio are both handset slots.
+        - `link.tlm_ratio` lists the surviving ratios, `link.role_basis` the reasoning, `link.verified_by` the check.
+        - The earlier rule (more packets = handset) labelled the bench capture backwards (TLM 1:2: the receiver sends
+          half the packets).
+      - Bench: receiver link statistics 917.3 MHz (RSSI −66 / −66 dBm, LQ 100 %), handset RC data 917.3 MHz
+        (1500 / 1500 / 2012 / 1500 µs, disarmed; +7.39 vs +6.79 ppm), receiver data 908.3 MHz (CRSF baro altitude);
+        seeds 0x27f2 / 0x27f3 / 0x27f4; TLM 1:2.
+      - Tests: `tests/test_elrs_link.py` (seed round trip, bench packets, random packets, a synthetic capture).
+    - **Dual-band 150 Hz** (`dual_150hz`: LR1121 RATE_LORA_DUAL_150HZ, 900 MHz side SF6 / BW 500 kHz / CR 4/8 /
+      preamble 12 / OTA4 / 6.666 ms, hop every 4): in `ELRS_LORA`; only that mode on sub-GHz → model "LR1121 dual-band
+      (900 MHz + 2.4 GHz) module" (`decoded` with link-verified packets). The 2.4 GHz side (SF7, CR_LI) is not
+      decoded; dual-band 100 Hz 8ch and the sub-GHz SF5 rows are not added (no capture).
 - **FLARM beacons** (`flarm.py`; research file 10 §5, PLAN T5): detection and the clear header only.
   - **Gate:** a 100 kchip/s (±6 %) FSK burst with a deviation of 30–70 kHz in 865.5–866.5 or 867.9–868.7 MHz, at least
     128 chips long → ±150 kHz slice at 8 samples per chip.
@@ -416,3 +456,101 @@ several packets, and the NAP is never sent: no vendor is claimed. Synthetic: 6/6
 (below that the 1 Mb/s rate gate drops the hop, as for BLE); 0 LAPs on random GFSK bursts; ~1 ms per hop. Real: hops in the Phantom 4 testdata capture
 (`testdata/DJI_Phantom_4_20251119-182450`) carry BR/EDR access codes that match with 0 bit errors (LAP DA7476,
 B4BDD9): Bluetooth Classic devices near the bench.
+
+## ExpressLRS 2.4 GHz: SX1280 long interleaving (bench 2026-12-08)
+- Every ExpressLRS 2.4 GHz LoRa rate uses the SX1280 / LR1121 "long interleaving" coding rates (CR_LI), which Semtech
+  does not describe. Measured from signal-vault Pluto captures at 2440 MHz (`bench/elrs_li/`; the fmcomms5 captures
+  of that day are not used: their 2^20-sample buffers are not contiguous in time):
+  - `extract.py` walks every LoRa packet and keeps its raw symbols; `gf2.py` / `isd.py` measure the GF(2) rank of the
+    payload bits over many packets (16-symbol SF7 packets: rank 57 of 97 bit positions, exact over 449 packets) and
+    find sparse affine relations; pairs of weight-4 relations sharing 2 bits are the two checks of one Hamming 4/6
+    codeword, and their bit positions follow one rule;
+  - rule (`lora_phy.decode_li`, inverse `synth.lora_li_symbols`): symbols -> bits as legacy LoRa ((s - 1) mod 2^SF,
+    Gray; SF >= 7: the first 8 symbols carry SF-2 bits, SF 5 / 6: 2 leading symbols, then full SF); the frame's coded
+    bits are numbered g symbol by symbol, LSB first; codeword c = g mod (2 x bytes), bit k = g // (2 x bytes); legacy
+    Hamming 4/5..4/8, bytes low nibble first, legacy whitening;
+  - proof: 498 of 499 SF7 packets decode FEC-clean and share one CRC seed byte (0x27, the same link as
+    `LIVE_ELRS_DUAL150_915MHz`); SF5 (500 Hz, 333 Hz 8ch), SF6 (250 Hz) and SF8 (50 Hz) packets decode with the same
+    rule and seed; every clean packet re-encodes to the exact captured symbols (245 / 245).
+- `_elrs_match` uses `lora_phy.n_symbols_li` for 2.4 GHz modes, `_elrs_ota` decodes 2.4 GHz packets with `decode_li`,
+  and `_elrs_link` verifies them and gives roles exactly as on 900 MHz. The dual-band 150 Hz rate's 2.4 GHz side
+  (`dual_150hz_2g4`: SF7, CR_LI 4/6, 16 symbols, 6.666 ms; the SX1280 150 Hz rate is CR_LI 4/8, 21 symbols) names the
+  LR1121 dual-band module (`models.py`).
+- `_is_raw_image` no longer tests walked LoRa packets: their parent would itself be a LoRa detection, and raw power
+  at the mirror is often another signal (Wi-Fi channels 1-3 at the mirror of 2460 MHz ELRS packets dropped 4 of 5
+  real, IQ-inverted packets).
+- Tests: `tests/test_elrs_li.py` (bench packets, symbol counts, round trips, a 2.4 GHz link with roles);
+  `testdata/live/LIVE_ELRS_DUAL150_2G4_2440MHz`.
+
+## ExpressLRS roles from a single packet (2026-12-08, PLAN CT9; research file 24)
+Most snapshots hold fewer than 3 packets of a link, so no link check runs. One FEC-clean OTA4 packet still gives:
+- **slot parity:** CRC seed low byte = UID5 ^ N, and UID5 bit 0 = IQ inversion (firmware: both radios invert when
+  `UID[5] & 1`). The sign of our `iq_inverted` is measured per mode (`elrs.UID5_BIT0_WHEN_INVERTED`): on the LR1121
+  dual-band 2.4 GHz side, inverted ⇔ bit 0 = 0 (34 / 34 links whose nonce walk fixes the bit). Other modes: unmeasured,
+  no single-packet role;
+- **role** (`elrs.single_role`): odd slot → control (the receiver sends only when N % TlmDenom == 0); even slot →
+  content: link statistics (`link_stats_shaped`: LQ ≤ 100, SNR −80..60 quarter-dB) or a data chunk → telemetry, RC data
+  → control (ExpressLRS changes the telemetry ratio while running, so the handset uses even slots too).
+- Output: `crc_basis: "single"`, `crc_ok: null`, `role_certainty: "high"`, `role_basis`; listed in
+  `elrs_link.packets_here` with `crc_basis`. Inside a verified link the polarity also constrains the UID5 hypotheses,
+  and packets the schedule leaves open get the single-packet role ("high").
+- Bench (`bench/elrs_li/single.py`, data in `bench/elrs_li/data/`): 240 dual-band packets, no contradiction; the 57
+  data chunks are all in even slots with the receiver's carrier ppm.
+- `_osc_groups`: two groups only when the largest ppm gap is > 0.3 and > twice the spread inside either side, else
+  unknown. A small spread is NOT one oscillator: the receiver follows the handset's frequency (~0.25 ppm apart; the old
+  rule labelled 9 telemetry packets control).
+- `link_check` counts distinct slots: copies of one packet on other carriers at the same time count once.
+
+## Control vs telemetry for every protocol (2026-12-08, PLAN CT1-CT6; research-driven)
+Every rule comes from `research/drone_transmitters/23_control_vs_telemetry.md` (primary sources: firmware, specs, one
+reverse-engineering source for Crossfire). Packets carry `role` (`control` = ground → aircraft, `telemetry` =
+aircraft → ground, `unknown`), `role_certainty` (`certain` / `high` / `unknown`) and `role_basis`; the plugin's
+protocol fields add `roles` counts (`_add_roles`). Synthetic validation except the ExpressLRS bench capture.
+- **ExpressLRS slot schedule** (CT1): see the ExpressLRS section above.
+- **CRSF in the ELRS data stream** (CT2, `elrs.ota4_chunk` / `reassemble` / `crsf_frames`, detector `_elrs_streams`):
+  per role, the DATA chunks (and the 1 data byte of downlink link statistics) are rejoined in slot order as the
+  stubborn receiver does: index 1 starts a message, index 0 ends it, the next index continues it, a repeat (same
+  index and bytes) is dropped, a gap or index = max (127 downlink / 14 uplink) ends it incomplete. The buffer is read
+  as CRSF frames: sync (an address), length 2–62, type, CRC-8 0xD5 over type..payload when the frame is whole; a cut
+  frame keeps the bytes present (`crc_ok` null); the next frame is read only after a CRC-valid one. Direction per
+  frame: extended dest 0xEC / 0xC8 → control, 0xEA / 0xEE → telemetry (ELRS routing, certain); GPS 0x02, RPM 0x0C,
+  GPS home 0x23 → telemetry (spec, certain); other sensors (0x03, 0x06–0x0A, 0x0E, 0x1E, 0x21) → telemetry (high).
+  Decoded: GPS (lat / lon deg, ground speed km/h, heading, altitude m, satellites) and baro altitude (3-byte spec
+  form with the packed vertical speed raw, 4-byte ELRS form in cm/s). `link.streams[].messages[].crsf_frames[]`,
+  `agrees_with_slot_role`. Bench: one partial baro frame, +0.2 m, telemetry, agrees.
+- **Crossfire** (CT3, `crossfire.length_cue` / `packet_role`): mean power over payload bytes 15–21 / bytes 1–11 after
+  the sync: ≥ 0.5 → 23 bytes (uplink, control), ≤ 0.1 → 13 bytes (downlink, telemetry), else unknown; the packet bytes
+  are read at that length. The channel only corroborates (normal mode < 50 up, ≥ 50 down); RACE keeps one channel both
+  ways, CE has no published split, and 915 channels 50–99 are the AU grid (`grid.au_overlap`, link unknown). One
+  source (g3gg0): at most "high".
+- **MAVLink** (CT4, `core/mavlink.frame_role` / `packet_role`, used by `sik.py`, `lora_phy`, `wifi/mac80211` through
+  `summary`): HEARTBEAT type 6 + autopilot 8 → control, certain; a valid autopilot → telemetry, certain; autopilot 8
+  without type 6 → unknown (gimbal, camera, companion). Messages the spec sends to the vehicle (70, 76, 75, 80, 69,
+  21, 20, 23, 43, 45, 41, 11, 233, 134) → control, high; vehicle-state messages (1, 24, 30, 33, 74, 147, 22, 42, 46,
+  62, 65, 35, 36, 27, 29, 245, 87, 49, 242, 148, 162, 178) → telemetry, high; any other frame from sysid 255 →
+  control, high (convention); both-way messages → unknown. A packet takes the certain frame's role (else high);
+  frames pointing both ways → unknown. `summary` adds `frame_roles` and the combined role.
+- **FrSky** (CT5, `cc2500.py`): D16 telemetry length 0x0E is now decoded (same software CRC over bytes 3..; v2 adds
+  the hardware CRC): `telemetry` = RSSI | 0x80 or A1, sequence, S.Port byte count + bytes; certain. D16 control
+  0x1D / 0x20: certain. D8: unknown (no field separates the directions).
+- **HoTT** (`hott.py`): the 22-byte receiver reply is now also tried under sync D391 (2C6E only in Sync mode); 50 bytes
+  → control, 22 → telemetry, certain.
+- **Hitec** (`hitec.py`): length 0x1A / 0x16 → control, 0x0C / 0x0A → telemetry, certain. **S-FHSS**: control, certain
+  (one-way).
+- **RadioLink** (`radiolink.py`): 33-byte data → control; 15-byte reply → telemetry, certain under sync 0xABCD when it
+  echoes a transmitter header, else high (DumboRC 0xBADC: frames vary); RC4G → control.
+- **FlySky** (`afhds2a.py`): AFHDS 2A 0x58 / 0x56 / 0xBB → control, 0xAC → telemetry (certain); 0xAA with byte 9 =
+  0xFD → control (high; a receiver may echo it), other 0xAA → telemetry (high); 0xBC → unknown. AFHDS 1 data →
+  control (certain), bind → control (high).
+- **Hubsan** (`hubsan.py`): 0xE0 / 0xE1 → telemetry, 0x20 / 0x40 / 0xE8 / 0xE9 → control (certain); bind → unknown.
+- **Bayang** (`xn297.py`): header 0x85 + the 8-bit sum (Silverware telemetry) is now accepted → telemetry, certain
+  (`telemetry_hex`); A1–A6 / 0x53 → control, certain.
+- **mLRS** (CT6, `mlrs.frame_role`): status frame_type = bits 4–6 of frame byte 2 (LSB-first bitfields: GCC on ARM;
+  not confirmed on a capture, hence "high"): 0 TX and 3 encrypted command → control, 1 RX → telemetry, 2 command →
+  unknown, 4–7 undefined → unknown.
+- **FrSky R9** (SX1276 LoRa): rule documented only (control 26 / 14 bytes, telemetry 13 bytes with the TX-ID-seeded
+  CRC-16, research Part D §4); the library has no R9 decoder.
+- **OpenLRSng**: rule documented only (9-byte downlink vs 7 / 11 / 12 / 16 / 17 / 21-byte uplink); the library has no
+  OpenLRSng decoder.
+- Tests: `tests/test_elrs_link.py` (streams, CRSF), `tests/test_crossfire.py`, `tests/test_sik_telemetry.py`
+  (MAVLink roles), `tests/test_rc_roles.py`, `tests/test_mlrs.py`.

@@ -89,6 +89,16 @@ Json try_decode(const cfvec& y, double ofs, std::optional<double> f_hz, double r
           out["polarity_inverted"] = inv;
           out["packet_hex"] = hexs(p, kLen);
           out["models"] = models;
+          // the header decides (research 23 Part D §13): 0xE0 / 0xE1 only from the aircraft
+          const unsigned hd = p[0];
+          const std::string ro = (hd == 0x20 || hd == 0x40 || hd == 0xE8 || hd == 0xE9) ? "control"
+                                 : (hd == 0xE0 || hd == 0xE1)                            ? "telemetry"
+                                                                                         : "unknown";
+          out["role"] = ro;
+          out["role_certainty"] = ro == "unknown" ? "unknown" : "certain";
+          out["role_basis"] = ro == "unknown" ? std::string("bind handshake: both sides use these headers")
+                                              : "header " + std::string(t) + " (" + k + "): only the " +
+                                                    (ro == "control" ? "transmitter" : "aircraft") + " sends it";
           if (p[0] == 0x20)
             out["sticks"] = {{"throttle", p[2]}, {"rudder", 255 - p[4]}, {"elevator", 255 - p[6]}, {"aileron", p[8]}};
           if (k.rfind("bind", 0) == 0) out["tx_id"] = hexs(p + 2, 4);

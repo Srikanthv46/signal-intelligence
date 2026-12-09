@@ -17,6 +17,7 @@ constexpr int kAddr = 5, kLen = 15;
 constexpr int kMinPay = 10, kMaxPay = 21;   // toy protocols (toys.cpp)
 bool is_bind(uint8_t t) { return t == 0xA1 || t == 0xA2 || t == 0xA3 || t == 0xA4 || t == 0x53; }
 bool is_data(uint8_t t) { return t == 0xA5 || t == 0xA6; }
+bool is_tlm(uint8_t t) { return t == 0x85; }   // Silverware-type telemetry (research 23 Part D §14)
 uint8_t rev(uint8_t v) {
   uint8_t r = 0;
   for (int i = 0; i < 8; ++i) r = static_cast<uint8_t>((r << 1) | ((v >> i) & 1));
@@ -94,7 +95,8 @@ Json try_decode(const cfvec& y, double ofs, double rate) {
     }
     unsigned sum = 0;
     for (int i = 0; i < 14 && i < static_cast<int>(unscr.size()); ++i) sum += p[i];
-    if (unscr.size() >= static_cast<size_t>(kLen) && full && (is_bind(p[0]) || is_data(p[0])) && p[14] == (sum & 0xFF)) {
+    if (unscr.size() >= static_cast<size_t>(kLen) && full && (is_bind(p[0]) || is_data(p[0]) || is_tlm(p[0])) &&
+        p[14] == (sum & 0xFF)) {
       Json out = Json::object();
       out["protocol"] = "Bayang (XN297)";
       out["prefix"] = pre;
@@ -106,6 +108,17 @@ Json try_decode(const cfvec& y, double ofs, double rate) {
       out["crc_residual"] = resid;
       out["payload_hex"] = hexs(p, kLen);
       out["packet_type"] = hx2(p[0]);
+      if (is_tlm(p[0])) {
+        out["packet_name"] = "telemetry";
+        out["telemetry_hex"] = hexs(p + 1, 13);
+        out["role"] = "telemetry";
+        out["role_certainty"] = "certain";
+        out["role_basis"] = "header 0x85 with its checksum: only the aircraft (Silverware telemetry) sends it";
+        return out;
+      }
+      out["role"] = "control";
+      out["role_certainty"] = "certain";
+      out["role_basis"] = "header " + hx2(p[0]) + ": only the transmitter sends it (the aircraft's telemetry is 0x85)";
       if (is_bind(p[0])) {
         out["packet_name"] = "bind";
         out["tx_id"] = hexs(p + 1, 5);

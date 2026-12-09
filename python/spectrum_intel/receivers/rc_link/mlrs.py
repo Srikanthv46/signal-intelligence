@@ -9,6 +9,10 @@ payload, 89-90 CRC-16/MCRF4XX (reflected 0x1021, init 0xFFFF) over bytes 0-88. T
 whether an uplink's running CRC skips its embedded crc1 bytes are not published, so those variants are tried and the
 one that passed is named. Only the SX127x-framed SF6 mode can be decoded here (SX126x SF5 / 6 and SX1280 long
 interleaving are not); the others are identified by their air mode ("-like").
+Control vs telemetry (research/drone_transmitters/23_control_vs_telemetry.md Part C §3, mLRS frame_types.h): status
+frame_type 0 (TX) and 3 (encrypted command) come only from the ground module, 1 (RX) only from the aircraft, 2 (command)
+from either. The field is bits 4-6 of status byte 0 (frame byte 2) with GCC's LSB-first bitfield packing; that packing
+is not yet confirmed on a capture, so the role is "high"; values 4-7 are undefined (role unknown).
 """
 from __future__ import annotations
 
@@ -22,6 +26,7 @@ MLRS_LORA = {
     "mlrs_19hz_900": ("900", 6, 500e3, 5, 12, FRAME_LEN, 53000, False),
     "mlrs_19hz_7x": ("900", 6, 500e3, 5, 12, FRAME_LEN, 53000, True),
 }
+FRAME_TYPES = {0: ("TX", "control"), 1: ("RX", "telemetry"), 2: ("CMD", "unknown"), 3: ("CMD_ENCRYPTED", "control")}
 _CRC1_POS = (13, 14)                   # uplink V1: header 7 B + 6 B of RC data, then crc1 (research file 12 §1.2)
 
 
@@ -32,6 +37,20 @@ def crc16_mcrf4xx(data: bytes, init=0xFFFF) -> int:
         for _ in range(8):
             c = (c >> 1) ^ 0x8408 if c & 1 else c >> 1
     return c
+
+
+def frame_role(status0: int) -> dict:
+    """frame_type and role from status byte 0 (see the module note)."""
+    ft = (status0 >> 4) & 7
+    if ft not in FRAME_TYPES:
+        return dict(frame_type=ft, role="unknown", role_certainty="unknown",
+                    role_basis=f"status frame_type {ft} is not defined (bit layout not confirmed on a capture)")
+    name, ro = FRAME_TYPES[ft]
+    side = {"control": "the ground module", "telemetry": "the aircraft receiver"}.get(ro)
+    return dict(frame_type=ft, frame_type_name=name, role=ro, role_certainty="high" if side else "unknown",
+                role_basis=(f"status frame_type {ft} ({name}): sent only by {side}" if side else
+                            "status frame_type 2 (command): either side sends it")
+                + " (bits 4-6 of status byte 0, LSB-first bitfields: not yet confirmed on a capture)")
 
 
 def parse(frame: bytes):
@@ -46,7 +65,7 @@ def parse(frame: bytes):
             if c == int.from_bytes(frame[89:91], order):
                 return dict(protocol="mLRS", crc_ok=True, frame_sync_word=f"0x{int.from_bytes(frame[0:2], order):04X}",
                             frame_bytes=FRAME_LEN, convention=dict(crc_coverage=cov, byte_order=order),
-                            status_hex=frame[2:7].hex())
+                            status_hex=frame[2:7].hex(), **frame_role(frame[2]))
     return None
 
 

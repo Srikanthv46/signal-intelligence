@@ -54,6 +54,14 @@ Json hitec_parse(unsigned sync, const std::vector<uint8_t>& raw) {
   out["crc_ok"] = true;
   out["sync_matches_tx_id"] = sync != kBindSync;
   out["packet_hex"] = hexs(f, L + 1);
+  // the length byte 0x1A / 0x16 only from the transmitter, 0x0C / 0x0A only from the receiver (research 23 Part D §9)
+  const bool ctl = L == 0x1A || L == 0x16;
+  char lb[8];
+  std::snprintf(lb, sizeof lb, "0x%02X", L);
+  out["role"] = ctl ? "control" : "telemetry";
+  out["role_certainty"] = "certain";
+  out["role_basis"] = std::string("length ") + lb + " (" + k + "): only the " + (ctl ? "transmitter" : "receiver") +
+                      " sends it";
   if (k == "data") {
     Json ch = Json::array();
     for (int i = 0; i < 9; ++i) ch.push_back((f[4 + 2 * i] << 8) | f[5 + 2 * i]);
@@ -135,6 +143,9 @@ Json sfhss_parse(const uint8_t* p, unsigned crc) {
   out["crc_ok"] = true;
   out["crc_init"] = hx(static_cast<unsigned>(init), 4);
   out["packet_hex"] = hexs(p, 13);
+  out["role"] = "control";
+  out["role_certainty"] = "certain";
+  out["role_basis"] = "S-FHSS is one-way: receivers never transmit (research 23 Part D §11)";
   return out;
 }
 }  // namespace

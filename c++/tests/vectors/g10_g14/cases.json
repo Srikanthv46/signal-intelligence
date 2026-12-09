@@ -40,6 +40,9 @@
     "sync_bit_errors": 0,
     "polarity_inverted": false,
     "fec_corrected_bits": 0,
+    "role": "control",
+    "role_certainty": "certain",
+    "role_basis": "50-byte packet: only the transmitter sends it (receiver replies are 22 bytes)",
     "channel": 25
    },
    {
@@ -50,6 +53,9 @@
     "crc_ok": true,
     "sync_matches_tx_id": true,
     "packet_hex": "1a1ca12b2a461b8739052a462a462a462a462a462a46ee80000000",
+    "role": "control",
+    "role_certainty": "certain",
+    "role_basis": "length 0x1A (data): only the transmitter sends it",
     "channels": [
      10822,
      7047,
@@ -75,6 +81,9 @@
     "crc_ok": true,
     "sync_matches_tx_id": true,
     "packet_hex": "1a1ca12b2a461b8739052a462a462a462a462a462a46ee40000000",
+    "role": "control",
+    "role_certainty": "certain",
+    "role_basis": "length 0x1A (data): only the transmitter sends it",
     "channels": [
      10822,
      7047,
@@ -114,6 +123,9 @@
     "crc_ok": true,
     "crc_init": "0xFFFF",
     "packet_hex": "815a3c9a068af81fe3f2320242",
+    "role": "control",
+    "role_certainty": "certain",
+    "role_basis": "S-FHSS is one-way: receivers never transmit (research 23 Part D \u00a711)",
     "sync_bit_errors": 0,
     "polarity_inverted": false,
     "sync_bits": 32,
@@ -142,6 +154,9 @@
     "crc_ok": true,
     "crc_init": "0xFFFF",
     "packet_hex": "815a3c9a068af81fe3f2320242",
+    "role": "control",
+    "role_certainty": "certain",
+    "role_basis": "S-FHSS is one-way: receivers never transmit (research 23 Part D \u00a711)",
     "sync_bit_errors": 0,
     "polarity_inverted": false,
     "sync_bits": 32,
@@ -167,7 +182,10 @@
      ],
      "hop_table": 5,
      "hop_checks": [],
-     "model_hints": []
+     "model_hints": [],
+     "roles": {
+      "control": 1
+     }
     },
     "model": {
      "family": "Graupner HoTT",
@@ -199,7 +217,10 @@
      ],
      "hop_table": null,
      "hop_checks": [],
-     "model_hints": []
+     "model_hints": [],
+     "roles": {
+      "control": 2
+     }
     },
     "model": {
      "family": "Hitec",
@@ -232,7 +253,10 @@
      ],
      "model_hints": [
       "TM-FH"
-     ]
+     ],
+     "roles": {
+      "control": 2
+     }
     },
     "model": {
      "family": "Futaba",

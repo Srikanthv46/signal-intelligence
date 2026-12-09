@@ -29,7 +29,10 @@
     "autopilot_name": "ArduPilot",
     "armed": true,
     "state": "active",
-    "flight_mode": "LOITER"
+    "flight_mode": "LOITER",
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "HEARTBEAT with a valid autopilot: the flight controller"
    },
    {
     "version": 1,
@@ -50,7 +53,10 @@
     "vz": 0,
     "hdg": 9000,
     "lat_deg": 12.9716,
-    "lon_deg": 77.5946
+    "lon_deg": 77.5946,
+    "role": "telemetry",
+    "role_certainty": "high",
+    "role_basis": "GLOBAL_POSITION_INT: the vehicle's own state (MAVLink spec, by meaning)"
    },
    {
     "version": 2,
@@ -66,7 +72,10 @@
     "alt": 915.0,
     "climb": 0.4,
     "heading": 90,
-    "throttle": 47
+    "throttle": 47,
+    "role": "telemetry",
+    "role_certainty": "high",
+    "role_basis": "VFR_HUD: the vehicle's own state (MAVLink spec, by meaning)"
    },
    {
     "version": 1,
@@ -82,12 +91,18 @@
     "current_battery": 1200,
     "drop_rate_comm": 0,
     "errors_comm": 0,
-    "battery_remaining": 76
+    "battery_remaining": 76,
+    "role": "telemetry",
+    "role_certainty": "high",
+    "role_basis": "SYS_STATUS: the vehicle's own state (MAVLink spec, by meaning)"
    }
   ],
   "mavlink_crc_ok": 4,
   "tdm_trailer_hex": "1234",
   "data_hex": "fe0901010100050000000203910403f504fe1c0201012140e20100204fbb0710ff3f2e38f60d00c0d401009600e2ff000028230dd2fd1300000301014a0000000048410000304100c06444cdcccc3e5a002faadbfe1f040101010000000000000000000000002c01b83db0040000000000000000000000004cc3061234",
+  "role": "telemetry",
+  "role_certainty": "certain",
+  "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+3 frame(s) agree)",
   "sync": "0x2DD4",
   "polarity_inverted": true,
   "air_rate_bps": 64000.0

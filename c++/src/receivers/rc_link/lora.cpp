@@ -348,7 +348,9 @@ std::vector<ElrsMatch> elrs_match(int sf, double bw, int64_t n_pre, int64_t n_pa
   std::vector<ElrsMatch> out;
   for (const auto& m : elrs_lora()) {
     if (m.sf != sf || std::fabs(m.bw - bw) > 1e3) continue;
-    const int64_t exp_pay = lora_payload_symbols(sf, m.payload, m.cr_den);
+    // 2.4 GHz: SX1280 / LR1121 long interleaving (every ELRS 2.4 GHz LoRa rate), else the SX127x implicit header
+    const int64_t exp_pay = std::string(m.band) == "2G4" ? lora_phy::n_symbols_li(sf, m.payload, m.cr_den)
+                                                         : lora_payload_symbols(sf, m.payload, m.cr_den);
     out.push_back({m.name, std::llabs(n_pre - m.preamble) <= 3, std::llabs(n_pay - exp_pay) <= 4});
   }
   return out;
@@ -704,17 +706,23 @@ Emission lora_emission(const Walk& w0, double fc, double fs) {
       matches_all.push_back(m.mode);
       if (m.pre_ok && m.pay_ok) full.push_back(m.mode);
     }
-  if (dec.is_null() && !matches_all.empty() && f < 1.5e9) {
-    // ExpressLRS sub-GHz SYNC packets verify themselves (python _elrs_ota; research, PLAN R2c)
-    std::vector<std::pair<int, int>> seen;
+  Json ota_cands = Json::array();
+  if (dec.is_null() && !matches_all.empty()) {
+    // ExpressLRS SYNC packets verify themselves (python _elrs_ota; research, PLAN R2c); other FEC-clean packets become
+    // candidates for the link-level CRC check (elrs_link; bench 2026-12-08). Sub-GHz: SX127x implicit header;
+    // 2.4 GHz: SX1280 / LR1121 long interleaving (lora_phy::decode_li, measured on the bench 2026-12-08)
+    std::vector<std::tuple<std::string, int, int>> seen;
     for (const auto& name : matches_all)
       for (const auto& m : elrs_lora()) {
         if (name != m.name) continue;
-        const std::pair<int, int> k{m.cr_den, m.payload};
+        const std::tuple<std::string, int, int> k{m.band, m.cr_den, m.payload};
         if (std::find(seen.begin(), seen.end(), k) != seen.end()) continue;
         seen.push_back(k);
-        const auto d = lora_phy::decode_implicit(w.all_vals, sf, m.cr_den - 4, m.payload, lora_phy::default_ldro(sf, bw));
-        if (!d || !dec.is_null()) continue;
+        if (!dec.is_null()) continue;
+        const bool li = std::string(m.band) == "2G4";
+        const auto d = li ? lora_phy::decode_li(w.all_vals, sf, m.cr_den, m.payload)
+                          : lora_phy::decode_implicit(w.all_vals, sf, m.cr_den - 4, m.payload, lora_phy::default_ldro(sf, bw));
+        if (!d) continue;
         Json e = elrs::parse(d->payload);
         if (e.is_object() && e["crc_ok"].is_boolean() && e["crc_ok"].get<bool>()) {
           e["cr"] = d->cr;
@@ -723,7 +731,26 @@ Emission lora_emission(const Walk& w0, double fc, double fs) {
           e["implicit_header"] = true;
           e["fec_corrected"] = d->fec_corrected;
           e["fec_detected_errors"] = d->fec_detected_errors;
+          if (li) e["long_interleaving"] = true;
           dec = e;
+          ota_cands = Json::array();
+        } else if (e.is_object() && e["packet_type"] != "SYNC" && d->fec_detected_errors == 0) {
+          const auto ci = elrs::crc_init(d->payload);
+          if (!ci) continue;
+          Json modes = Json::array();
+          for (const auto& nm : matches_all)
+            for (const auto& mm : elrs_lora())
+              if (nm == mm.name && mm.cr_den == m.cr_den && mm.payload == m.payload &&
+                  std::string(mm.band) == std::string(m.band))
+                modes.push_back(nm);
+          Json c = Json::object();
+          c["modes"] = modes;
+          c["payload_hex"] = e["payload_hex"];
+          c["cr"] = d->cr;
+          c["fec_corrected"] = d->fec_corrected;
+          c["init"] = ci->first;
+          c["bits"] = ci->second;
+          ota_cands.push_back(c);
         }
       }
   }
@@ -810,6 +837,7 @@ Emission lora_emission(const Walk& w0, double fc, double fs) {
     feats["coding_rate"] = dec["cr"];
     feats["ldro"] = dec["ldro"];
   }
+  if (!ota_cands.empty()) feats["elrs_ota_candidates"] = ota_cands;   // for elrs_link (an array: not serialised)
   Emission e;
   e.family = family;
   e.label = label;
@@ -864,6 +892,38 @@ Emission lora_preamble_emission(const Partial& p, double fc) {
   return e;
 }
 
+namespace {
+// python _lora_strength: preamble_ratio (packet walked) or stage1_ratio (preamble only); 0 when absent
+double lora_strength(const Emission& e) {
+  const Json& f = e.features;
+  const bool pre_only = f.contains("sfd_found") && f["sfd_found"].is_boolean() && !f["sfd_found"].get<bool>();
+  const char* k = pre_only ? "stage1_ratio" : "preamble_ratio";
+  return f.contains(k) && f[k].is_number() ? f[k].get<double>() : 0.0;
+}
+
+bool pre_only(const Emission& e) {
+  return e.features.contains("sfd_found") && e.features["sfd_found"].is_boolean() &&
+         !e.features["sfd_found"].get<bool>();
+}
+}  // namespace
+
+bool chirp_ghost(const Emission& k, const Emission& e) {
+  // python _chirp_ghost: a chirp shifted in frequency is the same chirp shifted in time (modulo BW), so a packet also
+  // correlates in the sub-bands up to one BW away: same SF / BW / kind, carrier within 1.02 BW, overlapping over half
+  // the shorter one, preamble correlation >= 4x weaker (bench 2026-12-08, ELRS 2.4 GHz SF7)
+  const Json &fk = k.features, &fe = e.features;
+  auto same = [&](const char* key) {
+    const bool a = fk.contains(key), b = fe.contains(key);
+    return a == b && (!a || fk[key] == fe[key]);
+  };
+  if (!same("sf") || !same("bw_hz") || pre_only(k) != pre_only(e)) return false;
+  if (std::fabs(k.center_mhz - e.center_mhz) > kGhostFBw * (e.f_hi_mhz - e.f_lo_mhz)) return false;
+  const double ov = std::min(k.end_us, e.end_us) - std::max(k.start_us, e.start_us);
+  if (ov <= 0.5 * std::min(k.end_us - k.start_us, e.end_us - e.start_us)) return false;
+  const double sk = lora_strength(k), se = lora_strength(e);
+  return sk > 0 && se > 0 && sk >= kGhostRatio * se;
+}
+
 std::vector<Emission> dedup(std::vector<Emission> ems, double f_tol_frac) {
   // a decoded packet beats a copy of itself walked one symbol off
   auto key = [](const Emission& e) {
@@ -882,8 +942,9 @@ std::vector<Emission> dedup(std::vector<Emission> ems, double f_tol_frac) {
     const double tol = no_sfd ? 1.0 : f_tol_frac;
     bool dup = false;
     for (const auto& k : keep)
-      if (std::fabs(k.center_mhz - e.center_mhz) < tol * bw &&
-          std::min(k.end_us, e.end_us) - std::max(k.start_us, e.start_us) > 0.3 * (e.end_us - e.start_us)) {
+      if ((std::fabs(k.center_mhz - e.center_mhz) < tol * bw &&
+           std::min(k.end_us, e.end_us) - std::max(k.start_us, e.start_us) > 0.3 * (e.end_us - e.start_us)) ||
+          chirp_ghost(k, e)) {
         dup = true;
         break;
       }

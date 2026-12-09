@@ -63,3 +63,36 @@ def test_sik_in_capture(snr_db):
     assert sik, f"no SiK decode at {snr_db} dB ({[e.label for e in em]}, {dt:.2f} s)"
     d = sik[0].decoded
     assert d["netid"] == 0x19 and d["mavlink_crc_ok"] == 4
+
+
+def _gcs_frames():
+    hb = struct.pack("<IBBBBB", 0, 6, 8, 0, 0, 3)                                   # GCS heartbeat
+    cl = struct.pack("<fffffffHBBB", 0, 0, 0, 0, 0, 0, 0, 400, 1, 1, 0)            # COMMAND_LONG arm
+    return S.mavlink_frame(0, hb, seq=9, sysid=255, compid=190) + S.mavlink_frame(76, cl, seq=10, sysid=255, compid=190)
+
+
+def test_mavlink_frame_roles():
+    """Research 23 Part C §2: vehicle heartbeat + state messages = telemetry (heartbeat certain), GCS heartbeat +
+    COMMAND_LONG = control; a packet holding both ways stays unknown."""
+    fr = MAV.scan(frames())
+    assert [(f["role"], f["role_certainty"]) for f in fr] == [("telemetry", "certain")] + [("telemetry", "high")] * 3
+    assert MAV.packet_role(fr)["role_certainty"] == "certain"
+    g = MAV.scan(_gcs_frames())
+    assert [(f["role"], f["role_certainty"]) for f in g] == [("control", "certain"), ("control", "high")]
+    s = MAV.summary(g)
+    assert s["role"] == "control" and s["frame_roles"] == {"control": 2} and "+1 frame(s) agree" in s["role_basis"]
+    mix = MAV.summary(fr + g)
+    assert mix["role"] == "unknown" and mix["frame_roles"] == {"control": 2, "telemetry": 4}
+    # both-way message: unknown unless the sender is sysid 255 (GCS convention); companion heartbeat unknown
+    ts = struct.pack("<qq", 1, 2)
+    assert MAV.scan(S.mavlink_frame(111, ts, sysid=1))[0]["role"] == "unknown"
+    assert MAV.scan(S.mavlink_frame(111, ts, sysid=255))[0]["role"] == "control"
+    cam = struct.pack("<IBBBBB", 0, 30, 8, 0, 0, 3)
+    assert MAV.scan(S.mavlink_frame(0, cam, sysid=1, compid=100))[0]["role"] == "unknown"
+
+
+def test_sik_packet_role():
+    for data, role in ((frames(), "telemetry"), (_gcs_frames(), "control")):
+        bits = S.sik_packet_bits(0x19, data + b"\x00\x00")
+        r = SIK.decode_packet(bits[SIK._find_sync(bits)[0][0]:], False)
+        assert r["role"] == role

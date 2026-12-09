@@ -30,6 +30,9 @@ DEV = RATE / 4
 F0, STEP = 2405.59985e6, 0.299927e6
 BIND_SYNC = 0xD391
 LENGTHS = {0x1A: "data", 0x16: "bind", 0x0C: "telemetry", 0x0A: "bind reply"}
+# control vs telemetry (research/drone_transmitters/23_control_vs_telemetry.md Part D §9, MPM Hitec): the length byte
+# 0x1A / 0x16 only from the transmitter, 0x0C / 0x0A only from the receiver
+ROLES = {0x1A: "control", 0x16: "control", 0x0C: "telemetry", 0x0A: "telemetry"}
 
 SF_RATE, SF_DEV = 128.143e3, 38.086e3
 SF_F0, SF_STEP = 2403.9987e6, 1.49963e6
@@ -67,7 +70,9 @@ def _hitec_parse(sync, raw):
     if sync != BIND_SYNC and sync != (tid[2] << 8 | tid[1]):
         return None                                           # the sync word is the TX ID's bytes 3, 2
     out = dict(protocol="Hitec Optima / Minima", packet_name=kind, tx_id=tid.hex(), length=L, crc_ok=True,
-               sync_matches_tx_id=sync != BIND_SYNC, packet_hex=fifo.hex())
+               sync_matches_tx_id=sync != BIND_SYNC, packet_hex=fifo.hex(), role=ROLES[L], role_certainty="certain",
+               role_basis=(f"length 0x{L:02X} ({kind}): only the "
+                           + ("transmitter" if ROLES[L] == "control" else "receiver") + " sends it"))
     if kind == "data":
         out.update(channels=[fifo[4 + 2 * i] << 8 | fifo[5 + 2 * i] for i in range(9)],
                    repeat_flag=f"0x{fifo[23]:02X}", marker_ok=fifo[22] == 0xEE)
@@ -175,7 +180,8 @@ def _sfhss_parse(p: bytes, crc: int):
                 model_bytes=p[3:5].hex(), model_hint=hint, hop_index=k, hop_code=code, channels=ch,
                 command=f"0x{cmd:02X}", data_half=2 if cmd & 1 else 1, failsafe=bool(cmd & 4),
                 channel_bank="CH5-8" if cmd & 8 else "CH1-4", crc_ok=True, crc_init=f"0x{init:04X}",
-                packet_hex=p.hex())
+                packet_hex=p.hex(), role="control", role_certainty="certain",
+                role_basis="S-FHSS is one-way: receivers never transmit (research 23 Part D §11)")
 
 
 def sfhss_try_decode(y, ofs, f_hz=None, rate=SF_RATE):

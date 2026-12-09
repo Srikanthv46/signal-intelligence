@@ -7,8 +7,11 @@ A received GFSK burst in the 2.4 GHz band is checked for the CC2500 sync word af
 - D16: sync 0xD391D391, length 0x1D (FCC v1 / v2) or 0x20 (LBT v1); a software CRC-16 in the last two packet bytes
   (reflected-0x1021 table applied MSB first, seed 0) over bytes 3 .. L-3; v2 appends the hardware CRC after it.
 A CRC pass confirms the link; the transmitter ID (bytes 1-2, in the clear) identifies it. An exact 32-bit D16 sync with
-an unexpected length byte (e.g. the receiver's telemetry frame, whose length is unverified) is reported as a sync-only
-match. Nothing is transmitted or controlled.
+an unexpected length byte is reported as a sync-only match. Nothing is transmitted or controlled.
+Control vs telemetry (research/drone_transmitters/23_control_vs_telemetry.md Part D §1-3; MPM FrSkyX, Betaflight):
+- D16: the receiver's telemetry frame has length 0x0E (15 bytes, same software CRC over bytes 3..), control 0x1D / 0x20:
+  certain. Telemetry bytes: 4 RSSI | 0x80 or A1, 5 sequence handshake, 6 S.Port byte count, 7-12 S.Port bytes.
+- D8: control and telemetry share the length 0x11, sync, TX ID position and hardware CRC, and no type field: unknown.
 """
 from __future__ import annotations
 
@@ -20,6 +23,9 @@ D8_SYNC = [0xD3, 0x91]
 D16_SYNC = [0xD3, 0x91, 0xD3, 0x91]
 D8_LEN = 0x11
 D16_LENS = {0x1D: "FCC", 0x20: "LBT v1"}
+D16_TLM_LEN = 0x0E
+D8_ROLE = dict(role="unknown", role_certainty="unknown",
+               role_basis="D8 control and telemetry frames share length 0x11, sync, TX ID and CRC (no type field)")
 RATES = {"D8": 31.04e3, "D16 v1": 70.0e3, "D16 v2": 76.97e3, "D16 LBT": 99.98e3}
 _T = []
 for _v in range(256):
@@ -92,20 +98,29 @@ def _check_d8(raw):
         return None
     n = D8_LEN + 1
     ok = crc16_cc2500(raw[:n]) == (raw[n] << 8 | raw[n + 1])
-    return dict(variant="D8", crc_ok=bool(ok), crc="hardware 0x8005" if ok else None, packet=raw[:n + 2])
+    return dict(variant="D8", crc_ok=bool(ok), crc="hardware 0x8005" if ok else None, packet=raw[:n + 2], **D8_ROLE)
 
 
 def _check_d16(raw):
-    if not raw or raw[0] not in D16_LENS:
+    if not raw or (raw[0] not in D16_LENS and raw[0] != D16_TLM_LEN):
         return None
     L = raw[0] + 1                                      # bytes incl. the length byte; software CRC in the last two
     if len(raw) < L:
         return None
     ok = crc16_d16(raw[3:L - 2]) == (raw[L - 2] << 8 | raw[L - 1])
     hw = len(raw) >= L + 2 and crc16_cc2500(raw[:L]) == (raw[L] << 8 | raw[L + 1])
-    var = "D16 v2" if ok and hw else ("D16 v1" if raw[0] == 0x1D else "D16 LBT v1") if ok else "D16"
-    return dict(variant=var, crc_ok=bool(ok), crc=("software + hardware" if hw else "software") if ok else None,
-                packet=raw[:L + 2] if hw else raw[:L])
+    tlm = raw[0] == D16_TLM_LEN
+    var = ("D16 v2" if hw else "D16" if tlm else ("D16 v1" if raw[0] == 0x1D else "D16 LBT v1")) if ok else "D16"
+    out = dict(variant=var, crc_ok=bool(ok), crc=("software + hardware" if hw else "software") if ok else None,
+               packet=raw[:L + 2] if hw else raw[:L])
+    if ok:
+        out.update(role="telemetry" if tlm else "control", role_certainty="certain",
+                   role_basis=(f"length 0x{raw[0]:02X}: only the " + ("receiver (telemetry frame)" if tlm else
+                                                                      "transmitter (control frame)") + " sends it"))
+        if tlm:
+            out["telemetry"] = dict(rssi_or_a1=raw[4], rssi_flag=bool(raw[4] & 0x80), sequence=raw[5],
+                                    sport_bytes=raw[6], sport_hex=raw[7:7 + min(raw[6], 6)].hex())
+    return out
 
 
 def try_identify(y, ofs, rate):
@@ -131,6 +146,7 @@ def try_identify(y, ofs, rate):
                            tx_id=f"0x{raw[2]:02X}{raw[1]:02X}", crc_ok=r["crc_ok"], crc=r["crc"],
                            packet_hex=r["packet"].hex(), polarity_inverted=bool(inv))
                 if r["crc_ok"]:
+                    out.update({k: r[k] for k in ("role", "role_certainty", "role_basis", "telemetry") if k in r})
                     return out
                 if best is None or err < best[0]:
                     best = (err, out)

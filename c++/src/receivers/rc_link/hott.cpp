@@ -148,7 +148,8 @@ std::pair<std::vector<uint8_t>, int> fec_decode(const std::vector<uint8_t>& bits
 Json try_decode(const cfvec& y, double ofs, std::optional<double> f_hz, double rate) {
   static const std::vector<uint8_t> w = radiolink::pn9(64);
   struct Kind { unsigned sync; int n; bool tx; };
-  const Kind kinds[] = {{kSyncTx, kLenTx, true}, {kSyncTlm, kLenTlm, false}};
+  // the receiver answers with sync D391, or 2C6E in "Sync" mode (research 23 Part D §8)
+  const Kind kinds[] = {{kSyncTx, kLenTx, true}, {kSyncTx, kLenTlm, false}, {kSyncTlm, kLenTlm, false}};
   for (const auto& [ph, bits] : sik::demod_bits_mid(y, ofs, rate))
     for (const auto& kd : kinds) {
       const int nc = coded_len(kd.n);
@@ -169,6 +170,11 @@ Json try_decode(const cfvec& y, double ofs, std::optional<double> f_hz, double r
         d["sync_bit_errors"] = h.err;
         d["polarity_inverted"] = h.inv;
         d["fec_corrected_bits"] = metric;
+        // fixed lengths: 50 bytes only from the transmitter, 22 only from the receiver (research 23 Part D §8)
+        d["role"] = kd.tx ? "control" : "telemetry";
+        d["role_certainty"] = "certain";
+        d["role_basis"] = kd.tx ? "50-byte packet: only the transmitter sends it (receiver replies are 22 bytes)"
+                                : "22-byte packet: only the receiver sends it (transmitter packets are 50 bytes)";
         if (f_hz) d["channel"] = static_cast<int64_t>(std::nearbyint((*f_hz - kF0) / kStep));
         return d;
       }

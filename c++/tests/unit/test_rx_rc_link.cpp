@@ -249,3 +249,35 @@ TEST_CASE("rc_link: FSK scan, refinement, BLE and the frequency-label check (Pha
   REQUIRE(lc);
   CHECK(*lc == R["label_check"]);
 }
+
+namespace {
+Emission ghost_em(double f_mhz, double t0, double t1, double strength, bool preamble_only = false, int sf = 7) {
+  const double bw = 812.5e3;
+  Emission e;
+  e.family = e.label = "lora";
+  e.start_us = t0; e.end_us = t1;
+  e.center_mhz = f_mhz; e.f_lo_mhz = f_mhz - bw / 2e6; e.f_hi_mhz = f_mhz + bw / 2e6;
+  e.features = Json{{"modulation", "lora"}, {"sf", sf}, {"bw_hz", bw}};
+  if (preamble_only) {
+    e.features["sfd_found"] = false;
+    e.features["stage1_ratio"] = strength;
+  } else {
+    e.features["preamble_ratio"] = strength;
+  }
+  return e;
+}
+}  // namespace
+
+TEST_CASE("rc_link: LoRa chirp ghosts dropped (python tests/test_lora_ghost.py)") {
+  // the bench 2026-12-08 ELRS 2.4 GHz copies: walked at -BW/2 (10x weaker), preamble-only at +BW (7x weaker)
+  auto out = detail::dedup({ghost_em(2427.4106, 3133, 8529, 843), ghost_em(2427.0033, 3527, 8607, 84),
+                            ghost_em(2417.2270, 30089, 32137, 2637, true), ghost_em(2418.0395, 30089, 31980, 375, true)});
+  REQUIRE(out.size() == 2);
+  CHECK(out[0].center_mhz == doctest::Approx(2427.4106));
+  CHECK(out[1].center_mhz == doctest::Approx(2417.2270));
+  // a collision of similar strength, a neighbour beyond 1.02 BW, another SF, another time: all kept
+  auto kept = detail::dedup({ghost_em(2427.41, 3000, 8500, 800), ghost_em(2427.00, 3100, 8600, 400),
+                             ghost_em(2428.40, 3000, 8500, 50), ghost_em(2427.90, 3000, 8500, 50, false, 8),
+                             ghost_em(2427.00, 20000, 25000, 50)});
+  CHECK(kept.size() == 5);
+}
