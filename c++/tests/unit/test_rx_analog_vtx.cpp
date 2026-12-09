@@ -74,8 +74,17 @@ void same(const Json& a, const Json& b, const std::string& path) {
 
 Capture capture(const std::string& tag) {
   const std::string td = SI_TESTDATA;
-  return tag == "analog" ? load_sigmf(td + "/Analog_20260804-161815")
-                         : load_sigmf(td + "/DJI_Mini_2_20251119-165139");
+  if (tag == "analog") return load_sigmf(td + "/Analog_20260804-161815");
+  if (tag == "pal") return load_sigmf(td + "/live/LIVE_ANALOG_VTX_PAL_5740MHz");
+  if (tag == "ghost") return load_sigmf(td + "/live/LIVE_ANALOG_VTX_PAL_5740MHz_elrs_ghost");
+  if (tag == "flight") return load_sigmf(td + "/live/LIVE_ANALOG_VTX_PAL_5740MHz_flight_multipath");
+  if (tag == "wifi") return load_sigmf(td + "/live/LIVE_ANALOG_VTX_PAL_5740MHz_wifi_burst");
+  if (tag == "wlevel") return load_sigmf(td + "/live/LIVE_ANALOG_VTX_PAL_5740MHz_weak_level_vsync");
+  if (tag == "fweak") return load_sigmf(td + "/live/LIVE_ANALOG_VTX_PAL_5740MHz_flight_weak");
+  if (tag == "ripple") return load_sigmf(td + "/live/LIVE_ANALOG_VTX_PAL_5741MHz_ripple_sync");
+  if (tag == "wburst") return load_sigmf(td + "/live/LIVE_ANALOG_VTX_PAL_5741MHz_weak_burst");
+  if (tag == "tray") return load_sigmf(td + "/live/LIVE_ANALOG_VTX_PAL_5741MHz_blue_tray");
+  return load_sigmf(td + "/DJI_Mini_2_20251119-165139");
 }
 
 void check_capture(const std::string& tag) {
@@ -158,8 +167,14 @@ void check_capture(const std::string& tag) {
       off += d != 0;
       far += d > 1;
     }
-    CHECK(far == 0);
-    CHECK(off < fref.size() / 1000);
+    // below the FM threshold (denoise) a weak equalised block is timed on the slice before the equaliser: its noisy
+    // discriminator has phase steps at +-pi whose sign float rounding flips (wifi: 29 of 493 k samples), the robust
+    // line clock moves ~0.7 ns and a noisy picture's pixels round a level off (wifi: 15 %, 195 by 2+)
+    const bool weak = rf["meta"]["denoise"].get<bool>();
+    // the edge-directed line average: a near-tie can pick another direction (seen: 1 of 414 k pixels, strong ripple)
+    CHECK(far <= fref.size() / (weak ? 1000 : 100000));
+    // off by 1: rounding of levels that agree to ~1e-5 (float32 medians of a weak VTX's noisy picture: 0.1-0.2 %)
+    CHECK(off < fref.size() / (weak ? 4 : 250));
     // colour: present exactly when python has it; within 2 levels (FIR filters in float64)
     REQUIRE(fr->rgb.empty() == !rf["rgb"].get<bool>());
     if (fr->rgb.empty()) continue;
@@ -172,7 +187,9 @@ void check_capture(const std::string& tag) {
       coff += d != 0;
       cfar += d > 2;
     }
-    CHECK(cfar == 0);
+    // the edge-directed line average picks a direction per pixel: at a near-tie, rounding can pick
+    // another one and move that pixel a few levels (seen: 3 of 1.2 M values)
+    CHECK(cfar <= cref.size() / 100000);
     CHECK(coff < cref.size() / 100);
   }
   // colour off: no rgb, luma unchanged
@@ -186,6 +203,144 @@ void check_capture(const std::string& tag) {
 
 TEST_CASE("analog_vtx: NTSC VTX capture matches python") { check_capture("analog"); }
 TEST_CASE("analog_vtx: DJI capture, no false VTX") { check_capture("dji"); }
+TEST_CASE("analog_vtx: PAL VTX with DC-DC ripple (tone canceller) matches python") { check_capture("pal"); }
+TEST_CASE("analog_vtx: PAL VTX, ripple + ELRS ghost at the band edge (band guard) matches python") {
+  check_capture("ghost");
+}
+TEST_CASE("analog_vtx: night flight with multipath, blind equaliser (matches python)") {
+  check_capture("flight");
+  const Capture cap = capture("flight");
+  const auto em = av::detect(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(!em.empty());
+  auto demod = av::FieldDemodulator::from_emission(em[0]);
+  const auto fr = demod.process(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(fr);
+  CHECK(fr->meta["equalized"].get<bool>());
+  CHECK(fr->meta["eq_db"].get<double>() > 3.0);
+  CHECK(!fr->rgb.empty());
+}
+TEST_CASE("analog_vtx: Wi-Fi bursts on a weak VTX are concealed (matches python)") {
+  check_capture("wifi");
+  const Capture cap = capture("wifi");
+  const auto em = av::detect(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(!em.empty());
+  auto demod = av::FieldDemodulator::from_emission(em[0]);
+  const auto fr = demod.process(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(fr);
+  CHECK(fr->meta["vsync"].get<bool>());
+  CHECK(fr->meta["interference_lines"].get<int64_t>() >= 10);
+  CHECK(fr->meta["interference_lines"].get<int64_t>() <= 16);
+  CHECK(fr->meta["eq_db"].get<double>() < 10.0);
+  CHECK(std::fabs(fr->meta["line_rate_ppm"].get<double>() - em[0].features["line_rate_ppm"].get<double>()) < 1.0);
+}
+TEST_CASE("analog_vtx: a weak VTX's field sync found by its level (matches python)") {
+  check_capture("wlevel");
+  const Capture cap = capture("wlevel");
+  const auto em = av::detect(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(!em.empty());
+  auto demod = av::FieldDemodulator::from_emission(em[0]);
+  const auto fr = demod.process(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(fr);
+  CHECK(fr->meta["vsync"].get<bool>());
+  CHECK(fr->meta["field"].get<int>() == 1);
+  CHECK(std::fabs(fr->meta["line_rate_ppm"].get<double>() - em[0].features["line_rate_ppm"].get<double>()) < 1.0);
+}
+TEST_CASE("analog_vtx: a far VTX below the FM threshold (flight, 2026-12-05) (matches python)") {
+  check_capture("fweak");
+  const Capture cap = capture("fweak");
+  const auto em = av::detect(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(!em.empty());
+  auto demod = av::FieldDemodulator::from_emission(em[0]);
+  const auto fr = demod.process(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(fr);
+  CHECK(fr->meta["vsync"].get<bool>());
+  CHECK(fr->meta["field"].get<int>() == 1);
+  CHECK(fr->meta["denoise"].get<bool>());
+  CHECK(fr->rgb.empty());
+  CHECK(std::fabs(fr->meta["line_rate_ppm"].get<double>() - em[0].features["line_rate_ppm"].get<double>()) < 1.0);
+  // a weak picture, not noise; mid-grey as on a clean frame (was over-bright: the sky clipped)
+  CHECK(fr->meta["picture_score"].get<double>() > 0.15);
+  CHECK(!fr->meta.contains("held_frame"));
+  double mean = 0;
+  for (uint8_t v : fr->image) mean += v;
+  CHECK(mean / static_cast<double>(fr->image.size()) / 255.0 < 0.62);
+}
+TEST_CASE("analog_vtx: a frame with no picture holds the last one, then is calmed to grey (python _no_picture)") {
+  auto dm = av::FieldDemodulator(5740e6, 15625.0, "pal");
+  auto frame = [](double score, bool noise) {
+    av::VideoFrame f;
+    f.rows = 576;
+    f.cols = 720;
+    f.image.resize(f.rows * f.cols);
+    for (size_t i = 0; i < f.image.size(); ++i) f.image[i] = noise ? static_cast<uint8_t>((i * 2654435761u) >> 24) : 120;
+    if (score >= 0) f.meta["picture_score"] = score;
+    return f;
+  };
+  auto f = frame(0.05, true);   // nothing to hold yet: calmed about its mean
+  dm.no_picture(f);
+  CHECK(f.meta["held_frame"].get<bool>() == false);
+  double lo = 255, hi = 0;
+  for (uint8_t v : f.image) lo = std::min<double>(lo, v), hi = std::max<double>(hi, v);
+  CHECK(hi - lo < 0.4 * 255);
+  f = frame(0.4, false);
+  dm.no_picture(f);
+  CHECK(!f.meta.contains("held_frame"));
+  for (int i = 0; i < 5; ++i) {
+    f = frame(0.05, true);
+    dm.no_picture(f);
+    CHECK(f.meta["held_frame"].get<bool>());
+    CHECK(f.image[1234] == 120);
+  }
+  f = frame(0.05, true);   // held long enough
+  dm.no_picture(f);
+  CHECK(f.meta["held_frame"].get<bool>() == false);
+  f = frame(-1, false);    // a clean frame (no score): kept
+  dm.no_picture(f);
+  f = frame(0.05, true);
+  dm.no_picture(f);
+  CHECK(f.meta["held_frame"].get<bool>());
+}
+TEST_CASE("analog_vtx: strong DC-DC ripple that moves the camera's sync is cancelled (matches python)") {
+  check_capture("ripple");
+  const Capture cap = capture("ripple");
+  const auto em = av::detect(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(!em.empty());
+  auto demod = av::FieldDemodulator::from_emission(em[0]);
+  const auto fr = demod.process(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(fr);
+  CHECK(fr->meta["tones_hz"].size() == 1);
+  CHECK(fr->meta["noise"].get<double>() < 0.09);
+  CHECK(fr->meta["denoise"].get<bool>() == false);
+}
+TEST_CASE("analog_vtx: PAL half-amplitude burst behind a ringing sync (colour by the PAL swing) matches python") {
+  check_capture("wburst");
+  const Capture cap = capture("wburst");
+  const auto em = av::detect(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(!em.empty());
+  auto demod = av::FieldDemodulator::from_emission(em[0]);
+  const auto fr = demod.process(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(fr);
+  // the field burst is 2.7 (4.1-4.2 equalised): colour by the PAL swing either way
+  CHECK(fr->meta["burst_swing"].get<double>() > 0.6);
+  CHECK(!fr->rgb.empty());
+}
+TEST_CASE("analog_vtx: PAL colour ground truth (a blue tray: the V switch sign) matches python") {
+  check_capture("tray");
+  // the tray (rows 60-180, cols 540-680 of the 576 x 720 frame) is blue: B well above R and G
+  const Capture cap = capture("tray");
+  const auto em = av::detect(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(!em.empty());
+  auto demod = av::FieldDemodulator::from_emission(em[0]);
+  const auto fr = demod.process(cap.iq(), cap.fs, cap.fc);
+  REQUIRE(fr);
+  REQUIRE(!fr->rgb.empty());
+  double s[3] = {0, 0, 0};
+  for (size_t r = 60; r < 180; ++r)
+    for (size_t c = 540; c < 680; ++c)
+      for (int k = 0; k < 3; ++k) s[k] += fr->rgb[(r * fr->cols + c) * 3 + k];
+  CHECK(s[2] > 1.5 * s[0]);
+  CHECK(s[2] > 1.4 * s[1]);
+}
 
 TEST_CASE("analog_vtx: channel table") {
   const auto c = av::match_channel(5806.4);

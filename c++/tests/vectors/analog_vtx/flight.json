@@ -1,0 +1,179 @@
+{
+ "fs": 61440000.0,
+ "fc": 5750000000.0,
+ "n_frames": 65535,
+ "nfft": 64,
+ "best": {
+  "score": 176.4251752375849,
+  "std": "pal",
+  "ppm": 27.359843745231842,
+  "b0": 11,
+  "k0": 16
+ },
+ "detect_s": 2.4533281326293945,
+ "emissions": [
+  {
+   "family": "analog_vtx",
+   "label": "pal",
+   "start_us": 0.0,
+   "end_us": 34133.3,
+   "f_lo_mhz": 5735.12,
+   "f_hi_mhz": 5746.64,
+   "center_mhz": 5739.652,
+   "snr_db": 21.0,
+   "confidence": 0.9716593734807593,
+   "decoded": null,
+   "features": {
+    "standard": "pal",
+    "line_rate_hz": 15625.3327,
+    "line_rate_ppm": 21.29,
+    "line_rate_ppm_sigma": 10.0,
+    "line_period_us": 63.998637,
+    "sync_phase_us": 3.156,
+    "sync_tip_mhz": 5736.754,
+    "sync_offset_mhz": -2.898,
+    "polarity": "sync_low",
+    "rms_dev_mhz": 1.95,
+    "deviation_mhz": 4.61,
+    "bw_mhz": 11.52,
+    "snr_db": 21.0,
+    "score": 176.4,
+    "band_edge_truncated": false,
+    "scan_bin_mhz": 0.96,
+    "ppm_search_best": 27.4,
+    "vbi_us": [
+     14786.8
+    ],
+    "field_rate_source": "standard",
+    "field_rate_hz": 50.00106,
+    "sync_level_mhz": -3.152,
+    "blank_level_mhz": -1.209,
+    "white_level_mhz": 6.069,
+    "deviation_demod_mhz": 4.611,
+    "burst_db": {
+     "f4_43": 8.9,
+     "f3_58": -1.0
+    },
+    "color_burst_mhz": 4.434,
+    "chroma_candidates": {
+     "pal": {
+      "coherence": 0.794,
+      "prominence_db": 10.2,
+      "swing_deg": 44.9,
+      "fsc_hz": 4433720.8
+     },
+     "pal_n": {
+      "coherence": 0.341,
+      "prominence_db": -1.2,
+      "swing_deg": 47.6,
+      "fsc_hz": 3582140.2
+     }
+    },
+    "color": true,
+    "color_standard": "pal",
+    "chroma_fsc_hz": 4433720.8,
+    "burst_swing_deg": 44.9,
+    "chroma_coherence": 0.794,
+    "audio_prominence_db": 15.7,
+    "audio_subcarrier_mhz": 6.5,
+    "audio_subcarrier_hz": 6500159.0,
+    "audio_dev_rms_khz": 8.69,
+    "audio_peak_hz": 269.6,
+    "audio_peak_db": 9.2,
+    "audio_flatness": 0.667,
+    "deviation_source": "discriminator",
+    "spectrum_source": "line_locked",
+    "channel": "F1",
+    "channel_candidates": [
+     "F1"
+    ],
+    "nominal_mhz": 5740,
+    "cfo_hz": -348000.0,
+    "cfo_ppm": -60.6,
+    "center_mhz": 5739.652
+   }
+  }
+ ],
+ "video_shape": [
+  532,
+  720
+ ],
+ "fields": [
+  {
+   "shape": [
+    576,
+    720
+   ],
+   "meta": {
+    "line_rate_hz": 15625.342,
+    "line_rate_ppm": 21.9,
+    "interference_lines": 0,
+    "vsync": true,
+    "lines": 576,
+    "noise": 0.032,
+    "denoise": false,
+    "field": 1,
+    "progressive": false,
+    "tones_hz": [
+     411749.2
+    ],
+    "sync_compressed": false,
+    "dropout_lines": 0,
+    "sync_jitter_us": 0.379,
+    "standard": "pal",
+    "center_mhz": 5739.652,
+    "band_mhz": [
+     -7.26,
+     7.26
+    ],
+    "eq_db": 8.9,
+    "equalized": true,
+    "color": true,
+    "burst_ratio": 5.72,
+    "burst_field": 23.17,
+    "burst_gate_us": 0.2,
+    "burst_swing": 0.921,
+    "color_gain": 0.94
+   },
+   "rgb": true
+  },
+  {
+   "shape": [
+    576,
+    720
+   ],
+   "meta": {
+    "line_rate_hz": 15625.332,
+    "line_rate_ppm": 21.3,
+    "interference_lines": 0,
+    "vsync": true,
+    "lines": 576,
+    "noise": 0.031,
+    "denoise": false,
+    "field": 1,
+    "progressive": false,
+    "tones_hz": [
+     411745.1
+    ],
+    "sync_compressed": false,
+    "dropout_lines": 0,
+    "sync_jitter_us": 0.38,
+    "standard": "pal",
+    "center_mhz": 5739.652,
+    "band_mhz": [
+     -7.26,
+     7.26
+    ],
+    "eq_db": 9.0,
+    "equalized": true,
+    "color": true,
+    "burst_ratio": 5.62,
+    "burst_field": 20.88,
+    "burst_gate_us": 0.0,
+    "burst_swing": 0.917,
+    "color_gain": 0.94
+   },
+   "rgb": true
+  }
+ ]
+}

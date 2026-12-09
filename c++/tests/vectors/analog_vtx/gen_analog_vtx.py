@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Reference vectors for c++/tests/unit/test_rx_analog_vtx.cpp, written by the Python receiver
-(python/spectrum_intel/receivers/analog_vtx) on testdata/Analog_20260804-161815 (NTSC VTX) and
-testdata/DJI_Mini_2_20251119-165139 (5.78 GHz, no VTX).
+(python/spectrum_intel/receivers/analog_vtx) on testdata/Analog_20260804-161815 (NTSC VTX),
+testdata/DJI_Mini_2_20251119-165139 (5.78 GHz, no VTX), testdata/live/LIVE_ANALOG_VTX_PAL_5740MHz (PAL, the drone's
+~411 kHz DC-DC ripple on the video: tone canceller) and testdata/live/LIVE_ANALOG_VTX_PAL_5740MHz_elrs_ghost (PAL,
+ripple, an ExpressLRS intermod ghost at the upper band edge: band guard) and
+testdata/live/LIVE_ANALOG_VTX_PAL_5741MHz_blue_tray (PAL colour ground truth: a blue tray, the V switch sign),
+and the weak burst, ripple, flight multipath, Wi-Fi burst (interference concealment) and weak level-vsync captures.
 
     .venv/bin/python c++/tests/vectors/analog_vtx/gen_analog_vtx.py
 """
@@ -69,3 +73,12 @@ def one(meta, tag):
 if __name__ == "__main__":
     one(TD / "Analog_20260804-161815" / "Analog_20260804-161815.sigmf-meta", "analog")
     one(next(TD.rglob("D_20251119-165139.sigmf-meta")), "dji")
+    for name, tag in (("LIVE_ANALOG_VTX_PAL_5740MHz", "pal"), ("LIVE_ANALOG_VTX_PAL_5740MHz_elrs_ghost", "ghost"),
+                      ("LIVE_ANALOG_VTX_PAL_5741MHz_blue_tray", "tray"),
+                      ("LIVE_ANALOG_VTX_PAL_5741MHz_weak_burst", "wburst"),
+                      ("LIVE_ANALOG_VTX_PAL_5741MHz_ripple_sync", "ripple"),
+                      ("LIVE_ANALOG_VTX_PAL_5740MHz_flight_multipath", "flight"),
+                      ("LIVE_ANALOG_VTX_PAL_5740MHz_wifi_burst", "wifi"),
+                      ("LIVE_ANALOG_VTX_PAL_5740MHz_weak_level_vsync", "wlevel"),
+                      ("LIVE_ANALOG_VTX_PAL_5740MHz_flight_weak", "fweak")):
+        one(TD / "live" / name / f"{name}.sigmf-meta", tag)

@@ -204,7 +204,7 @@ def composite(n, fs, std="pal", clock_ppm=0.0, rng=None, image=None, t0_lines=No
         ln = np.floor(u).astype(int)
         if std in SWING:
             sw = np.where(ln % 2 == 0, 1.0, -1.0)              # V switch
-            burst_ph = np.pi + sw * np.pi / 4
+            burst_ph = np.pi - sw * np.pi / 4                # +135 deg on the +V lines (ITU-R BT.470)
         else:
             sw = np.ones(n); burst_ph = np.pi * np.ones(n)
         bmask = (~is_vbi) & (tau >= S["burst0"]) & (tau < S["burst0"] + S["burst_cyc"] / S["fsc"])
