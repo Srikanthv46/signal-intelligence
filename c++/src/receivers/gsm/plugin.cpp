@@ -10,6 +10,7 @@
 #include "core/pyfmt.hpp"
 #include "decode/plugin.hpp"
 #include "receivers/gsm/sch.hpp"
+#include "receivers/gsm/uplink.hpp"
 
 namespace si::rx::gsm {
 
@@ -21,6 +22,18 @@ constexpr double kFcchPpmKnown = 5.0;     // python FCCH_PPM_KNOWN
 constexpr double kFcchPpmUnknown = 30.0;  // python FCCH_PPM_UNKNOWN
 constexpr double kFcchPpmAgree = 1.5;     // python FCCH_PPM_AGREE
 constexpr double kFcchClean = 0.8;        // python FCCH_CLEAN
+// uplink normal bursts (bench 2026-12-08; python GSM_UL_BANDS, UL_*)
+const std::vector<std::string> kUlBands = {"b8_ul", "b3_ul"};
+constexpr double kUlBurstMinS = 0.3e-3, kUlBurstMaxS = 2.5e-3;
+constexpr size_t kUlMaxBursts = 12;
+constexpr double kUlCfoKnown = 3e3, kUlCfoUnknown = 30e-6;
+
+bool in_bands(const Signal& s, const std::vector<std::string>& bl) {
+  const auto keys = bands::band_keys(s.f0, s.f1);
+  for (const auto& k : bl)
+    if (std::find(keys.begin(), keys.end(), k) != keys.end()) return true;
+  return false;
+}
 
 class GsmDecoder : public Decoder {
  public:
@@ -31,10 +44,7 @@ class GsmDecoder : public Decoder {
   std::vector<std::string> after() const override { return {"lte"}; }
 
   bool can_decode(const Signal& sig, DecodeContext&) const override {
-    const auto keys = bands::band_keys(sig.f0, sig.f1);
-    for (const auto& k : gsm_bands())
-      if (std::find(keys.begin(), keys.end(), k) != keys.end()) return true;
-    return false;
+    return in_bands(sig, gsm_bands()) || in_bands(sig, kUlBands);
   }
 
   std::vector<Signal> capture_signals(DecodeContext& ctx) const override {
@@ -42,7 +52,7 @@ class GsmDecoder : public Decoder {
     // GSM-band region up to 6 MHz wide is tried (LTE carriers are wider and excluded)
     std::vector<const Signal*> cand;
     for (const Signal& s : ctx.det->signals)
-      if (s.flags.empty() && 100e3 <= s.bw() && s.bw() <= 6e6 && s.snr_db >= 8 && can_decode(s, ctx))
+      if (searchable(s, ctx.cap) && 100e3 <= s.bw() && s.bw() <= 6e6 && s.snr_db >= 8 && in_bands(s, gsm_bands()))
         cand.push_back(&s);
     const Json* p = ctx.cache.get<Json>("ppm");
     const Json* sw = ctx.cache.get<Json>("sweep_ppm");
@@ -107,6 +117,168 @@ class GsmDecoder : public Decoder {
     std::vector<Signal> out;
     for (auto& r : results)
       if (r) out.push_back(std::move(*r));
+    for (auto& u : uplink_signals(ctx, cal)) out.push_back(std::move(u));
+    return out;
+  }
+
+  // python _uplink: GSM uplink normal bursts (bench 2026-12-08). Every 200 kHz uplink ARFCN under a bursty energy
+  // signal in a GSM uplink band; each burst's training sequence by coherent correlation. An ARFCN counts when >= 2
+  // bursts agree on one TSC, or one burst reaches 0.9.
+  std::vector<Signal> uplink_signals(DecodeContext& ctx, const Json* cal) const {
+    namespace UL = uplink;
+    const double ppm = cal ? (*cal)["ppm"].get<double>() : 0.0;
+    struct Per {
+      int a;
+      double fr, fdl;
+      std::vector<std::pair<double, double>> bursts;
+      const Signal* sig;
+    };
+    std::vector<Per> per;
+    for (const Signal& sig : ctx.det->signals) {
+      if (!(searchable(sig, ctx.cap) && 60e3 <= sig.bw() && sig.bw() <= 1.5e6 && sig.snr_db >= 6 && in_bands(sig, kUlBands)))
+        continue;
+      std::vector<std::pair<double, double>> bursts;
+      for (const Box& b : sig.bursts)
+        if (b.kind != "continuous" && kUlBurstMinS <= b.t1 - b.t0 && b.t1 - b.t0 <= kUlBurstMaxS) bursts.emplace_back(b.t0, b.t1);
+      if (bursts.empty()) continue;
+      std::vector<std::tuple<int, double, double>> fs_;
+      auto add = [&](double f) {
+        const auto u = UL::ul_arfcn(f);
+        if (u && std::find(fs_.begin(), fs_.end(), *u) == fs_.end()) fs_.push_back(*u);
+      };
+      for (double f : np::arange<double>(std::ceil((sig.f0 - 50e3) / 200e3) * 200e3, sig.f1 + 50e3 + 1, 200e3)) add(f);
+      add(sig.fc());
+      for (const auto& [a, fr, fdl] : fs_) {
+        auto it = std::find_if(per.begin(), per.end(), [&, a = a](const Per& p) { return p.a == a; });
+        if (it == per.end()) per.push_back({a, fr, fdl, bursts, &sig});
+        else it->bursts.insert(it->bursts.end(), bursts.begin(), bursts.end());
+      }
+    }
+    std::stable_sort(per.begin(), per.end(), [](const Per& x, const Per& y) { return x.fr < y.fr; });
+    struct Taken {
+      int a;
+      double fr, fdl;
+      int tsc;
+      std::vector<UL::Match> good;
+      size_t n_tested;
+      const Signal* sig;
+      double cfo;
+    };
+    std::vector<std::optional<Taken>> res = pmap(per, [&](const Per& p) -> std::optional<Taken> {
+      std::vector<std::pair<double, double>> bursts = p.bursts;
+      std::sort(bursts.begin(), bursts.end());
+      bursts.erase(std::unique(bursts.begin(), bursts.end()), bursts.end());
+      if (bursts.size() > kUlMaxBursts) bursts.resize(kUlMaxBursts);
+      const auto sl = ctx.ch.slice(p.fr * (1 + ppm * 1e-6), 100e3, kOfs);
+      const cfvec& y = sl.y;
+      const double ofs = sl.fs;
+      const double cfo = cal ? kUlCfoKnown : kUlCfoUnknown * p.fr;
+      std::vector<std::optional<UL::Match>> ms;
+      std::vector<UL::Match> ok;
+      for (const auto& [t0, t1] : bursts) {
+        ms.push_back(UL::tsc_match(y, ofs, (t0 + t1) / 2, (t1 - t0) / 2 + 20 / kRsym, cfo));
+        if (UL::burst_passes(ms.back())) ok.push_back(*ms.back());
+      }
+      if (ok.empty()) return std::nullopt;
+      // a mobile keeps its timeslot every TDMA frame: test the frame-predicted times too
+      UL::Match ref = ok[0];
+      for (const auto& m : ok)
+        if (m.corr > ref.corr) ref = m;
+      const double dur = static_cast<double>(y.size()) / ofs;
+      const int kn = static_cast<int>(dur / UL::kTdmaFrameS);
+      for (int k = -kn - 1; k < kn + 2; ++k) {
+        const double t = ref.t_s + k * UL::kTdmaFrameS;
+        if (!(UL::kBurstS / 2 <= t && t <= dur - UL::kBurstS / 2)) continue;
+        bool near = false;
+        for (const auto& m : ms) near = near || (m && std::fabs(t - m->t_s) < UL::kBurstS / 2);
+        if (near) continue;
+        ms.push_back(UL::tsc_match(y, ofs, t, 30e-6, cfo));
+        if (UL::burst_passes(ms.back())) ok.push_back(*ms.back());
+      }
+      std::array<int, 8> cnt{};
+      for (const auto& m : ok) ++cnt[static_cast<size_t>(m.tsc)];
+      int tsc = 0;
+      for (int k = 1; k < 8; ++k)
+        if (cnt[static_cast<size_t>(k)] > cnt[static_cast<size_t>(tsc)]) tsc = k;
+      std::vector<UL::Match> good;
+      for (const auto& m : ok)
+        if (m.tsc == tsc) good.push_back(m);
+      std::stable_sort(good.begin(), good.end(), [](const UL::Match& x, const UL::Match& y) { return x.t_s < y.t_s; });
+      if (good.size() < 2 && good[0].corr < 0.9) return std::nullopt;
+      return Taken{p.a, p.fr, p.fdl, tsc, good, ms.size(), p.sig, cfo};
+    });
+    std::vector<Taken> taken;
+    for (auto& r : res)
+      if (r) taken.push_back(std::move(*r));
+    // a strong burst leaks into the neighbouring ARFCN's 200 kHz slice: one ARFCN per burst, the best match
+    auto mean_corr = [](const Taken& t) {
+      double s = 0;
+      for (const auto& m : t.good) s += m.corr;
+      return s / static_cast<double>(t.good.size());
+    };
+    std::stable_sort(taken.begin(), taken.end(), [&](const Taken& x, const Taken& y) { return mean_corr(x) > mean_corr(y); });
+    std::vector<Taken> keep;
+    for (auto& it : taken) {
+      bool clash = false;
+      for (const auto& o : keep) {
+        if (std::fabs(it.fr - o.fr) > 400e3) continue;
+        for (const auto& m : it.good)
+          for (const auto& k : o.good) clash = clash || std::fabs(m.t_s - k.t_s) < UL::kBurstS / 2;
+      }
+      if (!clash) keep.push_back(std::move(it));
+    }
+    std::vector<Signal> out;
+    for (const auto& t : keep) {
+      bool frames_ok = true;
+      for (size_t i = 1; i < t.good.size(); ++i) {
+        const double dt = (t.good[i].t_s - t.good[i - 1].t_s) / UL::kTdmaFrameS;
+        frames_ok = frames_ok && std::fabs(dt - std::nearbyint(dt)) < 0.05;
+      }
+      const std::string band = (t.a >= 512 && t.a < 1000) ? "GSM-1800" : "GSM-900";
+      double cmin = t.good[0].corr, cmax = t.good[0].corr;
+      Json bj = Json::array();
+      for (const auto& m : t.good) {
+        cmin = std::min(cmin, m.corr), cmax = std::max(cmax, m.corr);
+        Json o = Json::object();
+        o["t_s"] = py_round(m.t_s, 6);
+        o["corr"] = py_round(m.corr, 3);
+        o["runner_up"] = py_round(m.runner_up, 3);
+        o["cfo_hz"] = py_round_int(m.cfo_hz);
+        bj.push_back(o);
+      }
+      Json fields = Json::object();
+      fields["arfcn"] = t.a;
+      fields["carrier_hz"] = py_round_int(t.fr);
+      fields["downlink_hz"] = py_round_int(t.fdl);
+      fields["link"] = "uplink";
+      fields["tsc"] = t.tsc;
+      fields["bursts"] = bj;
+      fields["bursts_tested"] = t.n_tested;
+      fields["tdma_frame_spacing_ok"] = frames_ok;
+      fields["receiver_ppm"] = py_round(ppm, 2);
+      std::vector<std::string> steps = {
+          fmt("uplink ARFCN %d (%.1f MHz) channelised at 4 samples/symbol, receiver %+.2f ppm applied", t.a, t.fr / 1e6, ppm),
+          fmt("each energy burst: coherent correlation with the 8 GMSK-modulated training sequences (TS 45.002 set 1) "
+              "over +-%.1f kHz; a burst counts at >= ", t.cfo / 1e3) +
+              py_str(Json(UL::kCorrMin)) + " and >= " + py_str(Json(UL::kMarginMin)) + " over the other seven",
+          "frame-predicted burst times (every 4.615 ms from the best burst) tested as well",
+          fmt("%zu of %zu bursts: TSC %d", t.good.size(), t.n_tested, t.tsc) +
+              (frames_ok && t.good.size() > 1 ? ", spaced by whole TDMA frames (4.615 ms)" : "")};
+      const DecodeResult r = result(
+          "partial", "GSM uplink normal-burst receiver (this package)", steps, fields,
+          "uplink burst identified (training sequence); traffic / signalling payload not decoded (interleaved, usually "
+          "A5-ciphered)",
+          fmt("%s uplink ARFCN %d (TSC %d)", band.c_str(), t.a, t.tsc), t.good.size() > 1 ? 0.9 : 0.8,
+          std::string("GMSK 270.833 ksym/s"),
+          fmt("GSM normal bursts: training sequence %d matched (correlation %.2f-%.2f) in %zu burst(s); downlink %.1f MHz",
+              t.tsc, cmin, cmax, t.good.size(), t.fdl / 1e6),
+          std::make_pair(t.fr - 100e3, t.fr + 100e3));
+      std::vector<std::pair<double, double>> bursts;
+      for (const auto& m : t.good) bursts.emplace_back(m.t_s - UL::kBurstS / 2, m.t_s + UL::kBurstS / 2);
+      Signal o = receiver_signal(bursts, t.fr - 100e3, t.fr + 100e3, r, t.sig->snr_db, name());
+      o.features["owns_band"] = true;
+      out.push_back(std::move(o));
+    }
     return out;
   }
 

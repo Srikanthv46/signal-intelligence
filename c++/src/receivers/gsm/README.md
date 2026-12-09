@@ -20,3 +20,9 @@ The SCH success path is checked by `tests/unit/test_rx_gsm.cpp` on synthetic FCC
 
 **Deviations:** the FCCH sliding sums use running sums re-anchored every 64 samples instead of numpy's
 convolution (~1e-13 relative); no decision moved on the vectors or testdata.
+
+**Uplink (2026-12-08, `uplink.hpp`):** port of `uplink.py` and the plugin's `_uplink` (training-sequence match of
+handset normal bursts, frame-predicted re-tests, neighbour-leakage de-duplication); ARFCNs run in parallel
+(`si::pmap`, ordered). `tests/unit/test_gsm_uplink.cpp` == python on `vectors/gsm_uplink` (GMSK references to 1e-9,
+ARFCN plan, TSC / correlation / timing / CFO on synthetic bursts and noise). The plugin uses `searchable()` for
+downlink and uplink candidates. Parity on testdata pending.

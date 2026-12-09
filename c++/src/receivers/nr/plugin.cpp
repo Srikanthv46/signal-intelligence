@@ -37,7 +37,7 @@ class NrDecoder : public Decoder {
   std::vector<Signal> capture_signals(DecodeContext& ctx) const override {
     std::vector<const Signal*> cand;
     for (const Signal& s : ctx.det->signals)
-      if (s.flags.empty() && s.snr_db >= 3 && s.bw() >= 3e6 && can_decode(s, ctx)) cand.push_back(&s);
+      if (searchable(s, ctx.cap) && s.snr_db >= 3 && s.bw() >= 3e6 && can_decode(s, ctx)) cand.push_back(&s);
     if (cand.empty()) return {};
     const Json* p = ctx.cache.get<Json>("ppm");
     const Json* sw = ctx.cache.get<Json>("sweep_ppm");

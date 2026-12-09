@@ -1,12 +1,17 @@
 // Pipeline plugin: LTE cells as capture-level signals (python: receivers/lte/plugin.py).
 // Publishes the receiver ppm it uses in ctx.cache["ppm"] (Json, null if unknown) for nr/gsm.
 #include <algorithm>
+#include <cmath>
 #include <set>
+#include <stdexcept>
 
 #include "core/bands_india.hpp"
 #include "core/pyfmt.hpp"
 #include "decode/plugin.hpp"
 #include "receivers/lte/cellsearch.hpp"
+#include "receivers/lte/network.hpp"
+#include "receivers/lte/pbch.hpp"
+#include "receivers/lte/sib1.hpp"
 
 namespace si::rx::lte {
 
@@ -24,6 +29,52 @@ constexpr double kCandSnrDb = 3.0;
 
 // a Python dict is truthy when not None and not empty
 bool truthy(const Json* j) { return j && j->is_object() && !j->empty(); }
+
+// python dict.get(k) on a Json object (None when absent)
+Json jget(const Json& o, const char* k) { return o.is_object() && o.contains(k) ? o[k] : Json(nullptr); }
+
+// python _system_info(ctx, c): PBCH -> MIB, then PCFICH / PDCCH (SI-RNTI) / PDSCH -> SIB1 (pbch.cpp, sib1.cpp)
+// A cell that cannot be decoded gets a note and never costs the block its other cells (python: ValueError /
+// IndexError caught per cell; the C++ stages throw where python raises).
+struct SystemInfo {
+  std::optional<pbch::Mib> mib;
+  std::optional<sib1::Sib1Result> r1;
+  std::string note;
+};
+SystemInfo system_info(DecodeContext& ctx, const Cell& c) {
+  SystemInfo out;
+  if (c.sss && c.sss->cp != "normal") {
+    out.note = "PBCH: extended cyclic prefix not supported";
+    return out;
+  }
+  std::optional<pbch::Grid> g6;
+  try {
+    g6.emplace(pbch::front_end(ctx.ch, c));
+  } catch (const std::exception& e) {
+    out.note = std::string("PBCH front end: ") + e.what();
+    return out;
+  }
+  auto mib = pbch::decode_mib(*g6);
+  if (!mib) {
+    out.note = "PBCH: no CRC-valid MIB in the block";
+    return out;
+  }
+  if (mib->dl_bandwidth_n_rb == 0) {
+    out.note = "MIB: reserved dl-Bandwidth code";
+    return out;
+  }
+  out.mib = mib;
+  const Capture& cap = ctx.cap;
+  // fs a multiple of 15 kHz: the SIB1 grid straight from the IQ
+  const bool raw = std::fabs(static_cast<double>(py_round_int(cap.fs / 15e3)) * 15e3 - cap.fs) <= 1e-3;
+  const sib1::RawIq iq{cap.samples, cap.fs, cap.fc};
+  try {
+    out.r1 = sib1::decode_sib1(ctx.ch, c, *out.mib, &*g6, nullptr, raw ? &iq : nullptr);
+  } catch (const std::exception& e) {
+    out.note = std::string("SIB1: ") + e.what();
+  }
+  return out;
+}
 
 class LteDecoder : public Decoder {
  public:
@@ -65,7 +116,7 @@ class LteDecoder : public Decoder {
   std::vector<Signal> capture_signals(DecodeContext& ctx) const override {
     std::vector<const Signal*> inb, base, extra;
     for (const Signal& s : ctx.det->signals) {
-      if (!s.flags.empty() || !(s.snr_db >= kCandSnrDb) || !(s.bw() >= 1.0e6) ||
+      if (!searchable(s, ctx.cap) || !(s.snr_db >= kCandSnrDb) || !(s.bw() >= 1.0e6) ||
           !in_lte_band(bands::band_keys(s.f0, s.f1)))
         continue;
       inb.push_back(&s);
@@ -144,10 +195,11 @@ class LteDecoder : public Decoder {
     fields["receiver_freq_error_hz"] = py_round_int(c.err_hz);
     fields["receiver_freq_error_ppm"] = py_round(c.err_hz / raster * 1e6, 2);
     fields["channel_bandwidth_hz_from_energy"] = bw ? Json(*bw) : Json(nullptr);
-    fields["mib"] = "not decoded (PBCH decoder not implemented)";
     const auto& s = c.sss;
     const bool ok = sss_decisive(s);
-    const std::pair<double, double> span{c.carrier_hz - half, c.carrier_hz + half};
+    SystemInfo si;
+    if (ok) si = system_info(ctx, c);
+    std::pair<double, double> span{c.carrier_hz - half, c.carrier_hz + half};
     DecodeResult res;
     if (ok) {
       const int pci = 3 * s->nid1 + c.nid2;
@@ -173,8 +225,124 @@ class LteDecoder : public Decoder {
       std::string ev = fmt("LTE PSS (root %d) every 5 ms z %.1f; SSS N_ID1 %d z %.1f vs %.1f; carrier on EARFCN raster "
                            "within %+.1f kHz",
                            kRoots[c.nid2], c.pss_z, s->nid1, s->z, s->z2, c.err_hz / 1e3);
-      res = result("partial", "LTE PSS/SSS cell search (this package)", steps, fields,
-                   "physical cell identity decoded; MIB/SIB (PBCH/PDSCH) decoding not implemented", lab, 0.95,
+      std::string status = "partial", reason = "physical cell identity decoded; PBCH (MIB) not decoded in this block",
+                  method = "LTE PSS/SSS cell search (this package)";
+      if (!si.note.empty() && !si.mib) steps.push_back(si.note);
+      if (si.mib) {
+        const pbch::Mib& mib = *si.mib;
+        const int nrb = mib.dl_bandwidth_n_rb;
+        double bw_hz;
+        switch (nrb) {
+          case 6: bw_hz = 1.4e6; break;
+          case 15: bw_hz = 3e6; break;
+          case 25: bw_hz = 5e6; break;
+          case 50: bw_hz = 10e6; break;
+          case 75: bw_hz = 15e6; break;
+          case 100: bw_hz = 20e6; break;
+          default: throw std::out_of_range("None");  // python KeyError (reserved dl-Bandwidth)
+        }
+        Json mj = Json::object();
+        mj["dl_bandwidth_n_rb"] = nrb;
+        mj["dl_bandwidth_hz"] = bw_hz;
+        mj["n_tx_ports"] = mib.n_ports;
+        mj["phich_duration"] = mib.phich_duration;
+        mj["phich_resource"] = mib.phich_resource;
+        mj["sfn"] = mib.sfn;
+        mj["frames_combined"] = mib.frames_combined;
+        fields["mib"] = mj;
+        steps.push_back(fmt("PBCH: CRS channel estimate, SFBC combining, descrambling (4 frame offsets), tail-biting "
+                            "Viterbi, CRC-16 with the antenna mask -> MIB: %d RB, %d TX ports, SFN %d",
+                            nrb, mib.n_ports, mib.sfn));
+        const double hm = 15e3 * 12 * nrb / 2 + 7.5e3;
+        span = {c.carrier_hz - hm, c.carrier_hz + hm};
+        if (!bw || *bw == 0.0) lab += fmt(" %g MHz", bw_hz / 1e6);
+        status = "partial";
+        reason = "MIB decoded; SIB1 not decoded in this block";
+        method = "LTE cell search + PBCH / MIB (this package)";
+        const sib1::Sib1Result* r1 = si.r1 ? &*si.r1 : nullptr;
+        const std::vector<sib1::Occasion> no_occ;
+        const auto& occ = r1 ? r1->occasions : no_occ;
+        auto crc_ok = [](const sib1::Occasion& o) {
+          return o.f.contains("crc24a_ok") && o.f["crc24a_ok"].get<bool>();
+        };
+        if (r1 && r1->sib1 && !r1->sib1->empty()) {
+          const Json& sib = *r1->sib1;
+          const Json plist = jget(sib, "plmn_identity_list");
+          const Json p0 = (plist.is_array() && !plist.empty()) ? plist[0] : Json::object();
+          const Json mcc = jget(p0, "mcc"), mnc = jget(p0, "mnc");
+          const auto op = network::operator_of(mcc, mnc);
+          const Json chk = network::checks(sib, band);
+          fields["mcc"] = mcc;
+          fields["mnc"] = mnc;
+          fields["operator"] = op ? Json(*op) : Json(nullptr);
+          Json plmns = Json::array();
+          if (plist.is_array())
+            for (const auto& q : plist) plmns.push_back(py_str(q["mcc"]) + "-" + py_str(q["mnc"]));
+          fields["plmns"] = plmns;
+          fields["tac"] = jget(sib, "tracking_area_code");
+          fields["cell_identity"] = jget(sib, "cell_identity");
+          fields["enb_id"] = jget(sib, "enb_id");
+          fields["cell_id_in_enb"] = jget(sib, "cell_id_in_enb");
+          fields["cell_barred"] = jget(sib, "cell_barred");
+          fields["q_rx_lev_min_dbm"] = jget(sib, "q_rx_lev_min_dbm");
+          fields["freq_band_indicator"] = jget(sib, "freq_band_indicator");
+          fields["tdd_config"] = jget(sib, "tdd_config");
+          fields["si_window_length_ms"] = jget(sib, "si_window_length_ms");
+          fields["system_info_value_tag"] = jget(sib, "system_info_value_tag");
+          Json sched = Json::array();
+          const Json sl = jget(sib, "scheduling_info_list");
+          if (sl.is_array())
+            for (const auto& q : sl) {
+              Json e = Json::object();
+              e["period_frames"] = q["si_periodicity_rf"];
+              e["sibs"] = q["sibs"];
+              sched.push_back(e);
+            }
+          fields["sib_schedule"] = sched;
+          const sib1::Occasion* good = nullptr;
+          for (const auto& o : occ)
+            if (crc_ok(o)) {
+              good = &o;
+              break;
+            }
+          fields["sib1_source"] = good ? "single" : "combined";
+          fields["network_checks"] = chk;
+          std::string st = "SIB1: PCFICH (CFI), PDCCH common search space DCI 1A / 1C with SI-RNTI, PDSCH (QPP turbo, "
+                           "8 iterations, CRC-24A)";
+          if (good) {
+            const Json& gd = good->f;
+            const Json dci = jget(gd, "dci");
+            const Json fm = jget(dci, "format");
+            st += ": CFI " + py_str(gd["cfi"]) + ", DCI " + (fm.is_null() ? std::string() : py_str(fm)) + " TBS " +
+                  py_str(gd["tbs"]) + ", RV " + py_str(gd["rv"]);
+          } else {
+            st += fmt(": %zu transmissions soft-combined", occ.size());
+          }
+          st += " -> PLMN " + py_str(mcc) + "-" + py_str(mnc) + (op ? " (" + *op + ")" : std::string()) + ", TAC " +
+                py_str(jget(sib, "tracking_area_code")) + ", cell identity " + py_str(jget(sib, "cell_identity"));
+          steps.push_back(st);
+          status = "success";
+          reason = "";
+          method = "LTE cell search + PBCH / MIB + PDCCH / PDSCH SIB1 (this package, 3GPP TS 36.211 / 212 / 213 / 331)";
+          lab += " " + (op ? *op : "PLMN " + py_str(mcc) + "-" + py_str(mnc));
+          ev += "; SIB1 CRC-24A valid: PLMN " + py_str(mcc) + "-" + py_str(mnc) + ", TAC " +
+                py_str(jget(sib, "tracking_area_code")) + ", cell identity " + py_str(jget(sib, "cell_identity"));
+          for (const auto& k : chk)
+            if (k["result"] == "anomaly")
+              ev += "; NETWORK CHECK " + k["check"].get<std::string>() + ": " + k["detail"].get<std::string>();
+        } else {
+          std::string why = !si.note.empty() ? si.note : "no SIB1 occasion in the block";
+          if (si.note.empty())
+            for (const auto& o : occ)
+            if (o.f.contains("fail") && !o.f["fail"].get<std::string>().empty()) {
+              why = o.f["fail"].get<std::string>();
+              break;
+            }
+          steps.push_back(fmt("SIB1: %zu occasion(s) (subframe 5, even SFN); ", occ.size()) + why);
+          reason = "MIB decoded; SIB1: " + why;
+        }
+      }
+      res = result(status, method, steps, fields, reason, lab, status == "success" ? 0.97 : 0.95,
                    std::string("OFDMA 15 kHz SCS (PSS/SSS sync)"), ev, span);
     } else {
       steps.push_back("SSS not decisive" + (s ? fmt(" (best z %.1f vs %.1f)", s->z, s->z2) : std::string()));
@@ -193,6 +361,11 @@ class LteDecoder : public Decoder {
     Signal o = receiver_signal(bursts, span.first, span.second, res, sig.snr_db, name());
     for (Box& b : o.bursts) b.kind = tdd ? "burst" : "continuous";
     o.features["owns_band"] = true;
+    if (ok && fields.contains("network_checks") && !fields["network_checks"].empty()) {
+      bool anomaly = false;
+      for (const auto& k : fields["network_checks"]) anomaly = anomaly || k["result"] == "anomaly";
+      if (anomaly) o.flags.push_back("lte_network_anomaly");
+    }
     return o;
   }
 };

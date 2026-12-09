@@ -19,9 +19,30 @@ FCCH-confirmed carrier, ARFCN, CFO and the receiver error measured from the FCCH
    56/64 within ±20 symbols. Then Viterbi (K=5), CRC-10, and the fields (LSB-first octets: BSIC, T1, T2, T3').
 4. Most SCHs still fail the CRC, because of multipath without an MLSE equaliser. That is the next improvement.
 
+## Uplink normal bursts (bench 2026-12-08, `uplink.py`)
+Handsets send one 577 µs normal burst per 4.615 ms TDMA frame; its middle holds one of the 8 training sequences
+(TS 45.002 §5.2.3, set 1), equal to the serving cell's BCC on the BCCH-related channels.
+1. Candidates: searchable energy signals 60 kHz–1.5 MHz wide, SNR ≥ 6 dB, in `b8_ul` / `b3_ul`, with bursts of
+   0.3–2.5 ms. Every uplink ARFCN within 50 kHz of the box (plus the one at its centre) is tried; ≤ 12 bursts each.
+2. `tsc_match`: the ARFCN at 4 samples/symbol, ±(burst/2 + 20 symbols) of lags, coherent correlation (float64)
+   with each GMSK-modulated TSC (bits 1–25), normalised by the window energy, over a carrier grid of 1.5 kHz steps
+   (±3 kHz with a known receiver ppm, else ±30 ppm). A burst counts at ≥ 0.80 and ≥ 0.06 above the other seven.
+   (A differential 1-sample/symbol detector failed on strong bursts: 21/26 bits at 37 dB.)
+3. From the best burst, the frame-predicted times (every 4.615 ms) are tested too (bursts merged with other energy).
+   The majority TSC wins; the ARFCN is reported with ≥ 2 agreeing bursts or one ≥ 0.9.
+4. A strong burst leaks into the neighbouring slice: per burst only the ARFCN with the best mean correlation stays.
+Output: label `GSM-900 uplink ARFCN n (TSC k)`, `partial`, fields `arfcn`, `carrier_hz`, `downlink_hz`, `tsc`,
+`bursts` (time, correlation, runner-up, CFO), `bursts_tested`, `tdma_frame_spacing_ok`. Bench: ARFCN 104 TSC 7
+(7 bursts, 0.86–0.93, runner-up ≤ 0.76) and ARFCN 79 TSC 4 (0.98); noise / ELRS / clipping splatter ≤ 0.69.
+0.6 ms per burst with a known ppm, 2.9 ms without. Tests: `tests/test_gsm_uplink.py`.
+
+Downlink and uplink candidates use `decode.base.searchable`: an energy box flagged only `truncated_at_capture_edge`
+that still ends inside the sampled band is searched.
+
 ## API (depends on `spectrum_intel.core` only)
 ```python
 from spectrum_intel.receivers.gsm import find_fcch, find_fcch_cfo, demod_sch, viterbi, crc10_ok, sch_fields, OFS
+from spectrum_intel.receivers.gsm import TSC, tsc_match, ul_arfcn
 ```
 
 ## Validation

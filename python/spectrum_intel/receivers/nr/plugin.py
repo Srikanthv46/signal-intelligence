@@ -5,7 +5,7 @@ import numpy as np
 from spectrum_intel.core.bands_india import band_keys, nr_arfcn
 from spectrum_intel.core.parallel import pmap
 
-from spectrum_intel.decode.base import Decoder, receiver_signal, result
+from spectrum_intel.decode.base import Decoder, receiver_signal, result, searchable
 from .ssb import NR_BANDS, _SSBSlice, _bands_for, _gscn, decode_ssb_multi
 
 
@@ -19,7 +19,7 @@ class NrDecoder(Decoder):
         return bool(set(band_keys(sig.f0, sig.f1)) & set(NR_BANDS))
 
     def capture_signals(self, ctx):
-        cand = [s for s in ctx.det.signals if not s.flags and s.snr_db >= 3 and s.bw >= 3e6 and self.can_decode(s, ctx)]
+        cand = [s for s in ctx.det.signals if searchable(s, ctx.cap) and s.snr_db >= 3 and s.bw >= 3e6 and self.can_decode(s, ctx)]
         if not cand:
             return []
         cal = ctx.cache.get("ppm") or ctx.cache.get("sweep_ppm")

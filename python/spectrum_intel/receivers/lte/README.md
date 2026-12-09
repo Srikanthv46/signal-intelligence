@@ -9,7 +9,53 @@
   (GSM beside a 5 MHz LTE) do not widen it;
 - the receiver's frequency error in ppm.
 
-Status is `partial`: MIB/SIB (PBCH/PDSCH) are not decoded yet, so there is no operator (PLMN).
+Since 2026-11-27 it also decodes the **MIB** (`pbch.py`) and **SIB1** (`sib1.py`), so the cell names its
+**operator**: status `success` when SIB1 passes CRC-24A, `partial` with only the PCI or MIB.
+
+## MIB and SIB1 (2026-11-27; 3GPP TS 36.211 / 212 / 213 / 331, numpy only)
+- **Front end** (`pbch.front_end`): Channelizer slice at 1.92 MSps x nfft/128; fine PSS timing per half-frame and a
+  linear fit (one offset per subframe 0 / 5: some sites send the two PSS from different antennas, up to +-350 ns
+  apart); a grid of the needed subframes; CFO from the CP, then the CRS slot-to-slot phase, then an alias check
+  (the residual after cell search reaches +-1 kHz).
+- **MIB:** CRS channel estimate per port (averaged over the subframe: better than symbol-wise interpolation on
+  every capture), SFBC combining, QPSK LLRs, descrambling (c_init = PCI, 4 frame offsets), rate recovery to 120
+  bits, tail-biting Viterbi, CRC-16 with the antenna mask -> 1 / 2 / 4 ports, bandwidth, PHICH, SFN.
+- **SIB1** (`sib1.decode_sib1`, subframe 5 of even SFNs): the full-band grid straight from the IQ when fs is a
+  multiple of 15 kHz (`front_end_raw`); PCFICH -> CFI; PDCCH common search space, DCI 1A / 1C with the SI-RNTI CRC;
+  VRB -> PRB (localized / distributed); TBS; PDSCH REs; descrambling; turbo rate dematching with the RV
+  (ceil(3/2 k) mod 4); QPP max-log-MAP turbo decoder, 8 iterations, CRC-24A; on a CRC failure two more channel
+  estimators, then soft combining of the block's transmissions. The turbo sub-block interleaver pattern
+  differs from the convolutional one (36.212 Table 5.1.4-1 vs 5.1.4-2).
+- **SIB1 fields:** PLMN list (MCC-MNC -> operator, `network.OPERATORS`), TAC, cell identity (eNB ID + cell),
+  cellBarred, intraFreqReselection, CSG, q-RxLevMin, freqBandIndicator, SIB scheduling, TDD configuration,
+  si-WindowLength, systemInfoValueTag (hand UPER parser).
+- **Network checks** (`network.checks`, `fields.network_checks`, flag `lte_network_anomaly` on an anomaly):
+  - a foreign MCC (a cell in India broadcasting another country's code);
+  - a PLMN that is not a public Indian operator code;
+  - SIB1's band indicator disagreeing with the band of the EARFCN;
+  - a reserved TAC.
+  Across blocks, `spectrum_intel.api.EmitterTracker` reports when a known EARFCN + PCI comes back with another
+  PLMN, TAC or cell identity (`changes`).
+- **Run time** (bench, while a regression ran): MIB 15–25 ms per cell; SIB1 17–36 ms per cell for 2 transmissions
+  (PDSCH + turbo 3–5 ms, DCI search 2 ms); a failed decode about 70 ms. The PSS/SSS raster search before them, at
+  7–80 s per block, is what still limits the run time.
+- **Validation:** `tests/receivers/test_lte_sib1.py`:
+  - synthetic FDD with 1 and 2 ports, TDD with 4 ports, DCI 1C, and 0 dB SNR, end to end;
+  - CRC and Gold sequences checked against py3gpp (oracle only).
+- **Real captures, 2026-11-27:** MIB on 9 / 9 cells, SIB1 on 7 / 9:
+
+  | Capture | Cell | Operator (PLMN) | TAC |
+  |---|---|---|---|
+  | LIVE_868MHz | B5 PCI 169 | Jio 405-854 | 111 |
+  | LIVE_LTE_B40_2344MHz | B40 PCI 152 | Jio 405-872 | 163 |
+  | LIVE_LTE_B40_2344MHz | B40 PCI 440 (two carriers) | Airtel 404-10 | 2361 |
+  | cellular SWEEP 928 MHz | B8 PCI 278 | Vi 404-11 | 52558 |
+  | cellular SWEEP 928 MHz | B8 PCI 350 | Airtel 404-10 | 2216 |
+  | LIVE_760MHz | B28 PCI 351 | **404-999**, not a public code: flagged | 30900 |
+
+  On LIVE_1840MHz (B3, clipped, one transmission) the DCI is found but the CRC fails.
+- **Not done:** code-block segmentation (SIB1 TBS < 6144), extended CP, extended PHICH duration. DCI 1C is
+  validated only on synthetic signals.
 
 ## How
 1. Candidates: every energy detection ≥ 1 MHz wide and ≥ 3 dB in an LTE downlink band. Continuous ones ≥ 6 dB are
@@ -50,3 +96,9 @@ The sequences come from `core.seq3gpp`, which is shared with Herelink.
 
 ## Pipeline plugin
 Capture-level and owns its band: energy detections that are at least 80% inside the cell's band belong to it.
+
+## Edge-flagged carriers (2026-12-08)
+The plugin searches energy signals through `decode.base.searchable`: unflagged, or flagged only
+`truncated_at_capture_edge` while ending ≥ 60 kHz inside fc ± fs/2. Bench 2026-12-08 (fc 915 MHz, 61.44 MSps): LTE
+B8 PCI 1 at 935–944.7 MHz reached the 95 % edge guard and was skipped; now decoded (MIB, SIB1: Vi 404-11, TAC 40191).
+`nr` uses the same gate.
