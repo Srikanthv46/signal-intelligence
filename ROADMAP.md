@@ -27,7 +27,7 @@ Two repositories:
 **Summary:** 23 receivers and 27 plugins. In `schema/capabilities.json`, 42 technologies are proven on real
 captures and 47 are research-only (spec plus synthetic signals). Everything is ported to C++ except the DroneID
 payload decoder. A lot of recent work has passed tests but not yet the full regression and parity check, and
-**almost nothing is committed** (only 2 commits; 241 changed paths).
+the work is committed locally (2026-12-09) but still unverified on testdata.
 
 | Domain | Have, proven on real captures | Have, research-only | In pipeline | Missing |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ None agreed yet. **Proposed** (Claude, 2026-12-09), awaiting `/si-roadmap priori
 
 | # | Item | Why | Needs data? |
 |---|---|---|---|
-| 1 | **Secure the work:** commit the 241 uncommitted paths in logical commits, each session's work separately | 5 parallel sessions share one uncommitted `main`. One bad edit or revert loses weeks of work | no (your approval) |
+| 1 | ~~**Secure the work**~~ **DONE 2026-12-09:** 7 commits in spectrum_intelligence (c459160..76e3378), 2 in signal-vault (56d6f24, 379d461), local only, not pushed | – | – |
 | 2 | **One combined regression + parity run** that closes batches CT, I, S, the oven v3, the 802.11b edge fix and the blind OFDM multi-link fix. Regenerate `vectors/rc_link/ref.json` first; fix the stale docs (§8) | everything since 11-28 is unverified on testdata; the docs contradict the code | no (your approval, about 1–2 h) |
 | 3 | **Unknowns:** group them across snapshots, then classify them | "detect every signal": unknowns are where the system is blind; this multiplies coverage | uses existing captures + review boxes |
 | 4 | **Latency P1:** the heaviest receivers (nr_ssb, LoRa scan, lte, digital_vtx, dji) from seconds to ms | an edge system that takes 10–16 s per block cannot work live | no |
@@ -81,7 +81,7 @@ Resume with `claude --resume <id>`. State: DONE, INCOMPLETE, or WAITING (on you)
 | 892170ed, 98c12100, 5941ff43, 8b45088e | firmware / multi-drone; batch A; Pluto tuning | DONE | – |
 
 ## 4. Waiting on you
-1. **Commit** the work in both repos: spectrum_intelligence (241 paths) and signal-vault (17 paths: ci16, video viewer, review tool).
+1. ~~Commit~~ done 2026-12-09 (local). Still to decide: push? `python/w1200.jpg` (stray image) and signal-vault `news_drone_recordings/` (6.4 GB data) were left untracked.
 2. **Regression + parity** on all of `testdata/`. It covers CT1–CT9, batch I, batch S, the oven, the 802.11b fix and the blind OFDM fix. About 1–2 h on the charger.
 3. Session questions: b79d08cb (fix order), bad7fbe2 (first-piece decode), c6df4e23 (Kepyur oracle run), d6c6b3fe (renderer port).
 4. **Blocked by a decision, not data:** satphone decode (SG S1/S2), phone uplinks and fake base stations (SG S4/S5), ACARS / VDL2 / DSC (SG S16–S18), DSM demodulator (G11).
@@ -163,4 +163,5 @@ Digests: `python3 ~/.claude/skills/si-roadmap/session_digest.py --out <dir>`.
 - **Other project folders with no sessions:** DOA-Estimation, fpga-records, qc-plateform, wifi-decoding, Annotation-tool, droneid-release.
 
 ## 11. Change log
+- 2026-12-09: committed all work in both repos (9 local commits, not pushed).
 - 2026-12-09: roadmap created from 24 session digests and the trackers (session 07445bae).
