@@ -8,6 +8,12 @@ Two implementations of the same library:
 - `c++/`: the production library for edge devices (`c++/README.md`, `c++/PORTING.md`).
 They share `schema/` (response JSON Schema, technology taxonomy, receiver requirements) and `testdata/`.
 
+## Global roadmap (all sessions)
+`ROADMAP.md` is the one index of the whole system across the user's parallel sessions: where we are, in flight,
+waiting on the user, agreed priorities, data requests. Read it when starting work; when you finish a significant
+piece, update its "In flight" row and add one change-log line. `/si-roadmap` (global skill) syncs it from the
+session transcripts and trackers and answers "where are we / what's missing / what next / what data".
+
 ## Rules
 - **Development order: bench → Python → C++.** A new signal is first detected and decoded on the bench. Only when
   it is verified there does it go into `python/` (validated on `testdata/`). Then the same tested, verified
@@ -75,6 +81,9 @@ nearly full (~3 GB free): Release C++ builds only, delete scratch build director
   before each analysis; after an edit the engine starts a fresh worker and re-imports the demodulators.
 - **Environment:** signal-vault is installed editable into this repo's `.venv` (plus sigmf and
   opencv-python-headless). Run it with `.venv/bin/sv gui` or `.venv/bin/sv gui --replay <capture|folder>`.
+- **Video backend:** the viewer's analog-video feed uses the C++ `FieldDemodulator` through `libsi_video`
+  (`-DSI_VIDEO_LIB=ON`, `include/spectrum_intel/c_video.h`, `signal_vault/intel/cpp_video.py`) when it is built and
+  newer than its sources and `video.py`; else Python. Rebuild it after a video change so the viewer stays on C++.
 - **Its tests:** `cd ../signal-vault && ../spectrum_intelligence/.venv/bin/python -m pytest -q tests`.
   `tests/test_intel.py` drives the tab end to end on `testdata/`.
 
@@ -99,6 +108,10 @@ nearly full (~3 GB free): Release C++ builds only, delete scratch build director
   them +4 / −4 MHz (`bench/live_lo/harmonic_map.py`). The USB link adds capture-locked self-noise (floor +4–5 dB
   ~12 ms into each 2^21 buffer, 8 kHz microframe modulation). Own clock lines: k × 61.44 MHz, 33.333 MHz (Zynq,
   DDR 533.33), integer-MHz reference lines. A retune leaves 1 stale buffer: destroy the rx buffer, discard 4.
+- **Review queue (user's boxes):** in signal-vault the user boxes missed / wrong signals and saves them to
+  `../signal-vault/signal-vault-data/review/` (SigMF annotations). "Review the queue" = `bench/review/review.py
+  list | show | crop | resolve` (`bench/review/README.md`): measure each box from its IQ, identify / add the
+  signal through the usual rules, write the finding back.
 - **Live bench tools:** `bench/live_lo/lo_step.py` (one LO: flushed capture + Engine + dither map),
   `capture_testdata.py` (SigMF into `testdata/live`), `dwell.py`, `triage.py`; `bench/regress.py run|diff`
   (Python reports on all testdata, before/after a change).
