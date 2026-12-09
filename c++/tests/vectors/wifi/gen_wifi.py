@@ -13,7 +13,8 @@
   dsss_blocks.json  descramble, CRC-16, bytes, psdu_bytes, CCK codebooks, dbpsk_bits / find_sfds /
                     diff_bits / rebuild_scrambled on synthetic symbols
   scene_<x>.cf32 + scene_<x>.json   synthetic 802.11b captures (dsss_tx.scene, 30.72 MSps at 2437 MHz:
-                    every rate and preamble, CFO, a weak and an excised frame) with candidates() of each
+                    every rate and preamble, CFO, a weak and an excised frame; "edge": ch1 / ch11 beacons partly outside a
+                    61.44 MSps block at 2440 MHz) with candidates() of each
                     channel, the Barker MF of channel 6 at a few points, and dsss.scan()'s records
 """
 from __future__ import annotations
@@ -309,9 +310,18 @@ def gen_blocks():
     dump("dsss_blocks.json", out)
 
 
-def gen_scene(name, ppdus, dur_s, seed, fs=30.72e6, fc=2437e6, tone=None):
+def band_limited(ppdus, n, fs, fc, seed, half_bw=28e6):
+    """A scene rendered at 2 x fs, then the front end's analog filter (+-half_bw) and decimation to fs: a channel
+    at the capture edge is cut (as on the Pluto, 56 MHz) instead of wrapping around."""
+    x2 = TX.scene(ppdus, 2 * n, 2 * fs, fc, seed=seed)
+    X = np.fft.fft(x2)
+    X[np.abs(np.fft.fftfreq(2 * n, 1 / (2 * fs))) > half_bw] = 0
+    return (np.fft.ifft(X[np.r_[0:n // 2, 2 * n - n // 2:2 * n]]) / 2).astype(np.complex64)
+
+
+def gen_scene(name, ppdus, dur_s, seed, fs=30.72e6, fc=2437e6, tone=None, edge=False):
     n = int(dur_s * fs)
-    x = TX.scene(ppdus, n, fs, fc, seed=seed)
+    x = band_limited(ppdus, n, fs, fc, seed) if edge else TX.scene(ppdus, n, fs, fc, seed=seed)
     if tone:                                    # (t0, t1, f_hz, amplitude): a narrowband interferer
         k = np.arange(n)
         m = (k > int(tone[0] * fs)) & (k < int(tone[1] * fs))
@@ -321,7 +331,7 @@ def gen_scene(name, ppdus, dur_s, seed, fs=30.72e6, fc=2437e6, tone=None):
     cands = {}
     for ch, f in WIFI_24.items():
         lo, hi = fc - 0.47 * fs, fc + 0.47 * fs
-        if f - 9e6 < lo or f + 9e6 > hi:
+        if not lo <= f <= hi:
             continue
         y2, ofs2 = ctx.ch.slice(f, 11e6, dsss.FS)
         cands[str(ch)] = [list(c) for c in dsss._candidates(y2)]
@@ -360,6 +370,10 @@ def gen_scenes():
          dict(mpdu=TX.data_frame(bssid=ap, n_payload=150, seq=8), rate=2.0, preamble="long", f_hz=f6, t_s=2.9e-3, snr_db=-0.5),
          dict(mpdu=TX.beacon(bssid=ap, ssid="adj", channel=7), rate=1.0, preamble="long", f_hz=WIFI_24[7], t_s=4.0e-3, snr_db=12.0)]
     gen_scene("weak", b, 5.6e-3, seed=5, tone=(3.1e-3, 3.6e-3, f6 + 2.5e6, 3.0))
+    # channels partly outside the capture (61.44 MSps at 2440 MHz, analog filter +-28 MHz): ch1 and ch11 beacons
+    c = [dict(mpdu=TX.beacon(bssid="02:00:00:00:00:01", ssid="edge-ch1", channel=1), f_hz=WIFI_24[1], t_s=0.5e-3, snr_db=8),
+         dict(mpdu=TX.beacon(bssid="02:00:00:00:00:0b", ssid="edge-ch11", channel=11), f_hz=WIFI_24[11], t_s=3.5e-3, snr_db=8)]
+    gen_scene("edge", c, 6.5e-3, seed=2, fs=61.44e6, fc=2440e6, edge=True)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,10 @@ the reasoning and the validation.
   structure) shows one carrier moving continuously.
 - Jumps between fold phases count as flybacks only when the bins between the two peaks are dark (> 10 dB under the
   weaker peak); the trajectory is a 5-phase circular median (none below 40 phases); the band extends ≤ 3 bins beyond it.
+- Slow sweeps (≥ 4 occupancy rows per phase in one period) must repeat the folded trajectory in every period
+  (`repeat_frac`: median over whole periods of the in-band phases whose own peak bin is within 2 bins, ≥ 0.7):
+  bursts of separate TDD links (four DJI O2 drones, `testdata/live/LIVE_DJI_O2_MINI2SE_X4_2437MHz`) lined up by a
+  ~10-period fold are refused. Per-period sums accumulate float32 in row order, as the Python sparse product.
 - **Measures** sweep rate / period (drift-corrected over 2–4 block segments), the frequencies reached, the side it
   leaves the band through, shape (up-down / sawtooth / undetermined), time in band, dominance and the trajectory.
 - Plugin: "Jammer (swept carrier)" (technology `swept_jammer`, family `jamming`), or "Swept carrier (FMCW-like)"

@@ -23,6 +23,12 @@ one carrier whose frequency moves continuously with phase.
    moves continuously (<= MAX_FLYBACK jumps and <= MAX_EXITS band exits per period, after a 5-phase median)
    and dominates the span it sweeps (75th percentile of the peak over the span median >= MIN_DOM_DB). Analog
    video line rates (and harmonics) are refused.
+5. Repetition (slow sweeps, >= REPEAT_ROWS rows per phase in one period): every period must trace the folded
+   trajectory (median over whole periods of the in-band phases whose own peak bin is within REPEAT_TOL bins of
+   it >= MIN_REPEAT). A block holds only ~10-40 periods of a 0.3-1.2 kHz rate, and the bursts of several
+   independent TDD links (four DJI O2 drones and their RC uplinks, bench 2026-12-05) can line up in such a short
+   fold into a sweep-like staircase; there each period shows different bursts (median 0.08-0.51), a sweep its
+   own trajectory (0.97-1.00).
 
 Validated on synthetic triangle / sawtooth / sinusoidal / noise-FM sweeps (1.2-50 kHz, 20-50 MHz, down to
 +4 dB per MHz) against noise, CW, pulsed and pulsed-LFM radar, TDD OFDM, periodic and random hoppers and FM
@@ -58,6 +64,9 @@ BRIDGE_DB = 10.0     # a jump is bridged (a fast transit) when the bins between 
 MIN_RATE_HZ = 300.0
 TV_LINES = (15625.0, 15734.264)
 TRAJ_POINTS = 32     # trajectory points reported
+REPEAT_ROWS = 4      # per-period check when one period gives >= this many occupancy rows per phase (slow sweeps) ...
+REPEAT_TOL = 2       # ... each period's peak bin within this many bins of the folded trajectory ...
+MIN_REPEAT = 0.7     # ... on >= this fraction of the in-band phases, in the median period
 
 
 def occupancy(x, nfft=NFFT):
@@ -190,6 +199,26 @@ def _period(P, fr, T, period, info):
     return period, nph
 
 
+def _repeat(P, fr, period, nph, fk, act, floor):
+    """median over whole periods of the fraction of in-band phases whose single-period peak bin (over the folded
+    floor) is within REPEAT_TOL bins of the folded trajectory fk"""
+    m = P.shape[0]
+    t = (np.arange(m) + 0.5) / fr
+    q = (t // period).astype(np.int64)
+    nper = int(m / fr // period)                        # whole periods only
+    keep = q < nper
+    ph = np.minimum((t / period % 1.0 * nph).astype(np.int64), nph - 1)
+    idx = (q * nph + ph)[keep]
+    M = sparse.csr_matrix((np.ones(len(idx), np.float32), (idx, np.flatnonzero(keep))), shape=(nper * nph, m))
+    cnt = np.bincount(idx, minlength=nper * nph).reshape(nper, nph)
+    F = np.asarray(M @ P, np.float64).reshape(nper, nph, -1) / floor
+    k = np.argmax(F, axis=2)                            # peak bin per (period, phase); the mean does not matter
+    hit = (np.abs(k - fk[None, :]) <= REPEAT_TOL) & (cnt > 0)
+    seen = (cnt[:, act] > 0).sum(axis=1)
+    frac = hit[:, act].sum(axis=1) / np.maximum(seen, 1)
+    return float(np.median(frac[seen > 0])) if (seen > 0).any() else 0.0
+
+
 def _confirm(P, fr, T, line_hz, df, info):
     """P: occupancy rows at rate fr, bins low -> high frequency (see module doc, steps 3-4)"""
     if any(abs(line_hz / (h * tv) - 1) < 2e-3 for tv in TV_LINES for h in range(1, 17)):
@@ -247,6 +276,13 @@ def _confirm(P, fr, T, line_hz, df, info):
     if dom75 < MIN_DOM_DB:
         info["reject"] = f"no single dominant carrier per phase ({dom75:.1f} dB < {MIN_DOM_DB})"
         return None
+    if period * fr / nph >= REPEAT_ROWS:
+        rep = _repeat(P, fr, period, nph, fk, act, np.percentile(Pf, 10, axis=0) + 1e-20)
+        info["repeat"] = round(rep, 2)
+        if rep < MIN_REPEAT:
+            info["reject"] = (f"the periods do not repeat the folded trajectory ({rep:.2f} < {MIN_REPEAT}): "
+                              f"bursts of separate emitters lined up by the fold, not a sweep")
+            return None
     # occupied extent: from the trajectory's range outward over bins the fold shows lit at some phase (the
     # per-sweep extremes wander ~2 MHz around the folded mean trajectory), at most MAX_OVERSHOOT bins: clipping
     # spreads a saturating jammer's power far wider, and the band must not take in a neighbouring emitter

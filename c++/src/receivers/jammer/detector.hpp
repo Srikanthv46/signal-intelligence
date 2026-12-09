@@ -38,6 +38,9 @@ constexpr double kBridgeDb = 10.0;      // a jump is bridged when the bins betwe
 constexpr size_t kMaxOvershoot = 3;     // occupied band: at most this many bins beyond the trajectory's range
 constexpr double kMinRateHz = 300.0;
 constexpr size_t kTrajPoints = 32;      // trajectory points reported
+constexpr double kRepeatRows = 4.0;     // per-period check when one period gives >= this many rows per phase ...
+constexpr double kRepeatTol = 2.0;      // ... each period's peak bin within this many bins of the trajectory ...
+constexpr double kMinRepeat = 0.7;      // ... on >= this fraction of the in-band phases, in the median period
 
 // python occupancy(): Hann STFT power (hop 32) summed over frame pairs, (n/64 - 1) rows x 64 bins (FFT order)
 fmat occupancy(const cfvec& x);

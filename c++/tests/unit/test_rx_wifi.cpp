@@ -197,7 +197,7 @@ TEST_CASE("wifi dsss: descrambler, CRC-16, bytes, CCK codebooks, DBPSK/DQPSK, SF
 }
 
 TEST_CASE("wifi dsss: synthetic captures (every rate, correction, excision) equal python scan()") {
-  for (const char* name : {"rates", "weak"}) {
+  for (const char* name : {"rates", "weak", "edge"}) {
     CAPTURE(name);
     const Json v = load_json(std::string("scene_") + name + ".json");
     const cfvec x = load_cf32(std::string("scene_") + name + ".cf32");
@@ -244,7 +244,7 @@ TEST_CASE("wifi dsss: synthetic captures (every rate, correction, excision) equa
     CHECK_MESSAGE(diff(v["unexplained"], ugot, "$", 1e-12) == "", diff(v["unexplained"], ugot, "$", 1e-12));
     size_t ok = 0;
     for (const auto& r : res.ppdus) ok += r.value("fcs_ok", false);
-    CHECK(ok >= 5);
+    CHECK(ok >= (std::string(name) == "edge" ? 2u : 5u));
   }
 }
 

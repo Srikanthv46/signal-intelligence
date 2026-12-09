@@ -107,6 +107,27 @@ def test_noise_and_two_channels():
     assert all(r["channel_source"].startswith("DS parameter") for r in ok)
 
 
+def _band_limited_scene(pk, n, fc, half_bw=28e6):
+    """A scene rendered at 2 x FS, then the front end's analog filter (+-half_bw) and decimation to FS: a channel
+    at the edge of the capture is cut, as on the Pluto (56 MHz), instead of wrapping around."""
+    x2 = TX.scene(pk, 2 * n, 2 * FS, fc, seed=2)
+    X = np.fft.fft(x2)
+    f = np.fft.fftfreq(2 * n, 1 / (2 * FS))
+    X[np.abs(f) > half_bw] = 0
+    keep = np.r_[0:n // 2, 2 * n - n // 2:2 * n]
+    return (np.fft.ifft(X[keep]) / 2).astype(np.complex64)
+
+
+def test_channels_at_the_capture_edge():
+    """ch1 (centre 28 MHz below a 2440 MHz block) and ch11 (22 MHz above): partly outside the capture, decoded."""
+    fc = 2440e6
+    pk = [dict(mpdu=TX.beacon("02:00:00:00:00:01", "edge-ch1", 1), f_hz=WIFI_24[1], t_s=0.5e-3, snr_db=8),
+          dict(mpdu=TX.beacon("02:00:00:00:00:0b", "edge-ch11", 11), f_hz=WIFI_24[11], t_s=3.5e-3, snr_db=8)]
+    x =_band_limited_scene(pk, int(8e-3 * FS), fc)
+    ok = [r for r in dsss.scan(IQContext(x, FS, fc)) if r.get("fcs_ok")]
+    assert sorted((r["channel"], r["mac"]["ssid"]) for r in ok) == [(1, "edge-ch1"), (11, "edge-ch11")]
+
+
 def test_narrowband_collision_excision():
     """A BLE-like GFSK burst 15 dB over a beacon for 400 us: recovered by STFT excision."""
     ok = 0

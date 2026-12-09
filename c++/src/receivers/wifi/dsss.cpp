@@ -1193,7 +1193,9 @@ ScanResult scan(const Channelizer& chz, double cap_fc, double cap_fs) {
   };
   std::vector<std::pair<int, double>> chs;
   for (const auto& [chan, f] : bands::wifi_24())
-    if (!(f - 9e6 < lo || f + 9e6 > hi)) chs.push_back({chan, f});
+    // centre in the band: at least half the Barker main lobe is captured (edge channels decode from a
+    // partial band; 2026-12-06 review, ch1 / ch11 beacons at the edges of a 2440 MHz block)
+    if (lo <= f && f <= hi) chs.push_back({chan, f});
   auto per = pmap(chs, [&](const std::pair<int, double>& cf_) {
     auto sl = chz.slice(cf_.second, 11e6, kFs);
     std::vector<Cand> out;

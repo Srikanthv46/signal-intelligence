@@ -233,6 +233,49 @@ bool true_period(const fmat& P, double fr, double T, double& period, size_t& nph
 }
 
 // python _confirm(): the sweep on the fold, or found = false
+// python _repeat(): median over whole periods of the fraction of in-band phases whose single-period peak bin (over
+// the folded floor) is within kRepeatTol bins of the folded trajectory fk
+double repeat_frac(const fmat& P, double fr, double period, size_t nph, const dvec& fk, const std::vector<size_t>& act,
+                   const dvec& floor) {
+  const size_t m = P.rows, nb = P.cols;
+  const auto nper = static_cast<size_t>(std::floor(static_cast<double>(m) / fr / period));   // whole periods only
+  if (nper == 0) return 0.0;
+  fmat acc(nper * nph, nb, 0.0f);
+  std::vector<int64_t> cnt(nper * nph, 0);
+  for (size_t i = 0; i < m; ++i) {
+    const double t = (static_cast<double>(i) + 0.5) / fr;
+    const auto q = static_cast<size_t>(std::floor(t / period));
+    if (q >= nper) continue;
+    const size_t ph = std::min<size_t>(static_cast<size_t>(std::fmod(t / period, 1.0) * static_cast<double>(nph)), nph - 1);
+    const size_t r = q * nph + ph;
+    ++cnt[r];
+    float* a = acc.row(r);
+    const float* p = P.row(i);
+    for (size_t b = 0; b < nb; ++b) a[b] += p[b];
+  }
+  dvec frac;
+  for (size_t q = 0; q < nper; ++q) {
+    size_t seen = 0, hit = 0;
+    for (size_t r : act) {
+      const size_t row = q * nph + r;
+      if (cnt[row] == 0) continue;
+      ++seen;
+      size_t kb = 0;
+      double best = -1.0;
+      for (size_t b = 0; b < nb; ++b) {
+        const double v = static_cast<double>(acc(row, b)) / floor[b];
+        if (v > best) {
+          best = v;
+          kb = b;
+        }
+      }
+      if (std::fabs(static_cast<double>(kb) - fk[r]) <= kRepeatTol) ++hit;
+    }
+    if (seen > 0) frac.push_back(static_cast<double>(hit) / static_cast<double>(seen));
+  }
+  return frac.empty() ? 0.0 : np::median(frac);
+}
+
 Sweep confirm(const fmat& P, double fr, double T, double line_hz, double df, Json& info) {
   Sweep sw;
   for (double tv : kTvLines)
@@ -341,6 +384,19 @@ Sweep confirm(const fmat& P, double fr, double T, double line_hz, double df, Jso
   if (dom75 < kMinDomDb) {
     info["reject"] = fmt("no single dominant carrier per phase (%.1f dB < 4.0)", dom75);
     return sw;
+  }
+  // repetition (slow sweeps): every period traces the folded trajectory; bursts of separate TDD emitters lined up
+  // by a short fold (~10 periods per block) show different bursts in each period
+  if (period * fr / static_cast<double>(nph) >= kRepeatRows) {
+    dvec fl(nb);
+    for (size_t b = 0; b < nb; ++b) fl[b] = floor[b] + 1e-20;
+    const double rep = repeat_frac(P, fr, period, nph, fk, act, fl);
+    info["repeat"] = py_round(rep, 2);
+    if (rep < kMinRepeat) {
+      info["reject"] = fmt("the periods do not repeat the folded trajectory (%.2f < 0.7): bursts of separate emitters "
+                           "lined up by the fold, not a sweep", rep);
+      return sw;
+    }
   }
   // occupied extent: from the trajectory's range outward over bins lit at some phase, at most kMaxOvershoot bins
   std::vector<uint8_t> lit(nb, 0);

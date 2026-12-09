@@ -699,7 +699,10 @@ def scan(ctx):
     lo, hi = cap.fc - 0.47 * cap.fs, cap.fc + 0.47 * cap.fs
     cands = []
     for chan, f in WIFI_24.items():
-        if f - 9e6 < lo or f + 9e6 > hi:
+        # a channel whose centre is in the band: at least half the Barker main lobe is captured, and DSSS
+        # decodes from a partial band (2026-12-06 review: ch1 / ch11 beacons at the edges of a 2440 MHz block
+        # were missed while the whole +-9 MHz was required)
+        if not lo <= f <= hi:
             continue
         y2, ofs2 = ctx.ch.slice(f, 11e6, FS)
         for a, b, rho in _candidates(y2):

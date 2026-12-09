@@ -60,7 +60,9 @@ wifi_ofdm is ~3-4x faster; wifi_ofdm_scaled 2-4x (its band search and numerology
 ## 802.11b DSSS (`wifi_dsss`)
 
 `dsss.*` (Barker / CCK receiver), `dsss_report.*` (`plugin_dsss.py` results): 14/14 signals
-identical on testdata (`tests/unit/test_rx_wifi.cpp`).
+identical on testdata (`tests/unit/test_rx_wifi.cpp`). Channels whose centre lies in the capture are searched, edge
+channels included (2026-12-06, as Python; vector scene `scene_edge`, parity on `LIVE_WIFI_DSSS_EDGE_2440MHz`
+identical, 7/7 wifi_dsss signals).
 
 ## Drone links inside frames (2026-10-22, PLAN G1 / G2 / G7)
 `mac80211.cpp`: wfb-ng / OpenIPC (`wfb_ng`), ESP-NOW and the ExpressLRS Backpack (`esp_now`, `elrs_backpack`, MSP v2

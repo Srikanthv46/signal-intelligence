@@ -99,3 +99,21 @@ TEST_CASE("jammer: bench captures LIVE_JAMMER_SWEEP_2460MHz(_jitter)") {
   CHECK(F["flybacks"] == 0);
   }
 }
+
+TEST_CASE("jammer: slow sweeps (13-22 periods per block) pass the repetition check") {
+  for (double rate : {400.0, 700.0}) {
+    CAPTURE(rate);
+    const auto em = jm::detect(sweep(rate, -15e6, 15e6, false, rate < 500 ? 5 : 10, 7), kFs, kFc);
+    REQUIRE(em.size() == 1);
+    CHECK(std::fabs(em[0].features["sweep_rate_hz"].get<double>() / rate - 1) < 500e-6);
+  }
+}
+
+TEST_CASE("jammer: four DJI O2 drones' TDD bursts are not a sweep (LIVE_DJI_O2_MINI2SE_X4_2437MHz)") {
+  // bench 2026-12-05: their bursts fold at 306.8 Hz (9 periods per block) into a sweep-like staircase; each period
+  // shows different bursts, so the repetition check refuses it
+  const std::string p = std::string(SI_TESTDATA) + "/live/LIVE_DJI_O2_MINI2SE_X4_2437MHz/LIVE_DJI_O2_MINI2SE_X4_2437MHz.sigmf-meta";
+  if (!std::ifstream(p).good()) return;
+  const auto cap = load_sigmf(p);
+  CHECK(jm::detect(cap.iq(), cap.fs, cap.fc).empty());
+}

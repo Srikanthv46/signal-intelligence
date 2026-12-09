@@ -35,7 +35,14 @@ periodic tuning voltage, transmitting continuously. Anywhere in the capture, wit
      hopper's switching splatter stays ~30 dB down);
    - it dominates the span it sweeps: the 75th percentile over phases of the peak over the span's median ≥ 4 dB
      (ADC clipping spreads a strong carrier's power across the band, so the median phase can be lower);
-   - analog video line rates (15625 / 15734.26 Hz and harmonics) are refused.
+   - analog video line rates (15625 / 15734.26 Hz and harmonics) are refused;
+   - slow sweeps (≥ 4 occupancy rows per phase in one period, i.e. below ~7.5 kHz at 128 phases) must repeat:
+     every whole period is folded alone, and in the median period ≥ 70 % of the in-band phases have their peak bin
+     within 2 bins of the folded trajectory. A block holds only ~10–40 periods of a 0.3–1.2 kHz rate, and the bursts
+     of several independent TDD links (four DJI O2 drones and their RC uplinks, bench 2026-12-05) lined up in such
+     a short fold into a sweep-like staircase that passed every test above (16 false jammers at ~300 / ~500 Hz); each
+     of their periods shows different bursts (0.08–0.51), a sweep its own trajectory (0.97–1.00). Fast sweeps have
+     hundreds of periods (a chance alignment cannot survive them) and ~1 row per phase (too few for one period).
 5. **Band.** From the smoothed trajectory outward over bins the fold shows lit at some phase (each sweep's extremes
    wander ~2 MHz around the mean), at most 3 bins (~3 MHz): ADC clipping spreads a saturating jammer far wider, and
    the band must not take in a neighbour. It is extended to the capture edge on the side the carrier leaves through. The signal owns
@@ -50,13 +57,16 @@ About 0.1–0.3 s per 2M-sample block in Python (one 64-point STFT, one cyclic F
   sweep is the band's own FMCW radar. Technology `swept_carrier`.
 
 ## Validation
-- `tests/receivers/test_det_jammer.py` (pytest): triangle, sawtooth, sine and noise-FM sweeps of 1.2–50 kHz over
-  20–50 MHz, jittered and clipped sweeps leaving the band, a sweep over Wi-Fi traffic, down to +4 dB per MHz;
+- `tests/receivers/test_det_jammer.py` (pytest): triangle, sawtooth, sine and noise-FM sweeps of 0.4–50 kHz over
+  20–50 MHz (400 / 700 Hz: 13 / 22 periods per block, through the repetition check), jittered and clipped sweeps leaving the band, a sweep over Wi-Fi traffic, down to +4 dB per MHz;
   nothing on noise, CW, pulsed and pulsed-LFM radar, TDD OFDM (1 and 0.1 ms), periodic and random hoppers, Wi-Fi
   traffic, FM video or a 4 MHz sweep; nothing (rather than a wrong sweep) at +2 dB per MHz.
 - Bench: `testdata/live/LIVE_JAMMER_SWEEP_2460MHz` (a jammer, confirmed by the user, 2026-10-20): 10000.25 Hz
   (long-baseline reference 10000.09–10000.21 Hz), seen 2435.3–2474.6 MHz and continuing below the capture,
   up-down, in band 88 % of the period; it replaces nine "unknown" energy boxes.
+- Bench, negative: `testdata/live/LIVE_DJI_O2_MINI2SE_X4_2437MHz` (four DJI Mini 2 SE, 2026-12-05, no clipping):
+  their bursts fold at 306.8 Hz into a sweep-like staircase; refused by the repetition check (0.27). The same
+  check refuses all 16 false jammers of that bench session's ~120 analysed blocks.
 - The whole signal-vault session (10 blocks 0.32 s apart, `captures/2026-10-19/pluto/2460MHz_JAMMING_...`; tested
   when present): 10/10 found, 10000.13–10000.27 Hz, top 2469–2478 MHz, up-down, no flyback. One block
   (`LIVE_JAMMER_SWEEP_2460MHz_jitter`) had been refused as a hopper (3 "jumps" between dwell frequencies) before

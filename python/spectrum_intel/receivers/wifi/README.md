@@ -69,8 +69,10 @@ For 802.11b, Barker-11 energy without a decodable PLCP header is reported as `pa
 with the coherence as evidence.
 
 ## How — 802.11b (`dsss.py`)
-1. **Channelise** every 2.4 GHz channel to 22 MSps (2 samples per chip, detection) and to 44 MSps (4 samples per
-   chip, decoding).
+1. **Channelise** every 2.4 GHz channel whose centre lies in the capture (±0.47 fs) to 22 MSps (2 samples per
+   chip, detection) and to 44 MSps (4 samples per chip, decoding). A channel at the capture edge is searched
+   too: DSSS decodes from half its main lobe (2026-12-06 review: ch 1 / ch 11 beacons at the edges of a 2440 MHz
+   block were missed while the whole ±9 MHz had to fit; `testdata/live/LIVE_WIFI_DSSS_EDGE_2440MHz`).
 2. **Detect:**
    - compute the Barker-11 matched filter, then |·|² summed over 16 symbols at each of the 22 sample phases;
    - DSSS is where the best phase stands out: peak/mean > 2.8 (noise stays below 2.6 over 180 ms), at any level;

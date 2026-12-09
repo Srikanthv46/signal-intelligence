@@ -39,6 +39,9 @@ POSITIVES = [
     ("triangle 50 kHz 50 MHz", lambda: S.sweep(50e3, -25e6, 25e6), 50e3, 50, (-25e6, 25e6)),
     ("noise-FM triangle 7 kHz", lambda: S.sweep(7e3, -20e6, 20e6, noise_fm_hz=1e6), 7e3, 50, (-20e6, 20e6)),
     ("triangle 10 kHz, +4 dB/MHz", lambda: S.sweep(10e3, -25e6, 20e6, snr_db=4), 10e3, 50, (-25e6, 20e6)),
+    ("slow triangle 400 Hz 30 MHz, +5 dB/MHz (13 periods per block)", lambda: S.sweep(400.0, -15e6, 15e6, snr_db=5),
+     400.0, 500, (-15e6, 15e6)),
+    ("slow triangle 700 Hz 30 MHz", lambda: S.sweep(700.0, -15e6, 15e6), 700.0, 300, (-15e6, 15e6)),
     ("triangle 10 kHz over Wi-Fi traffic",
      lambda: S.sweep(10e3, -25e6, 20e6, snr_db=30) + S.wifi_bursts() - S.noise(np.random.default_rng(99)), 10e3,
      50, (-25e6, 20e6)),
@@ -107,6 +110,21 @@ def test_bench_jammer(path):
     assert F["shape"] == "up-down" and F["flybacks"] == 0
     assert em[0].f_lo_mhz == pytest.approx((fc - fs / 2) / 1e6)      # continues below the captured band
     assert em[0].f_hi_mhz < F["sweep_high_mhz"] + 4                     # the band stops short of 2479.5 (BLE ch 39)
+
+
+DRONES = os.path.join(DATA, "live", "LIVE_DJI_O2_MINI2SE_X4_2437MHz", "LIVE_DJI_O2_MINI2SE_X4_2437MHz.sigmf-meta")
+
+
+def test_bench_tdd_drones_are_not_a_sweep():
+    """bench 2026-12-05: four DJI Mini 2 SE (O2 video + RC uplinks) at 2415-2463 MHz, no clipping. Their TDD bursts
+    fold at 306.8 Hz (9 periods per block) into a sweep-like staircase that passed every fold test; each period
+    shows different bursts, so the repetition check refuses it."""
+    if not os.path.exists(DRONES):
+        pytest.skip(f"{DRONES} missing")
+    x, fs, fc, _ = load_capture(DRONES)
+    res, diag = measure(x, fs, fc)
+    assert res is None, diag
+    assert any("do not repeat" in t.get("reject", "") for t in diag["tried"]), diag
 
 
 @pytest.mark.skipif(not os.path.isdir(SESSION), reason="signal-vault 2026-10-19 jamming session not on this machine")
