@@ -3,15 +3,21 @@ from __future__ import annotations
 
 from spectrum_intel.core.bands_india import band_keys, lte_earfcn_dl
 
+from types import SimpleNamespace
+
+import numpy as np
+
 from spectrum_intel.decode.base import Decoder, receiver_signal, result, searchable
-from .cellsearch import (LTE_BANDS, OCC, OFS, ROOTS, bandwidth_from_energy, raster_grid, search_cells, sss_decisive,
-                         wide_ppm_search)
+from .cellsearch import (LTE_BANDS, OCC, OFS, ROOTS, WEAK_EXCESS_DB, WEAK_MAX_RASTERS, bandwidth_from_energy,
+                         raster_grid, search_cells, sss_decisive, weak_regions, wide_ppm_search)
 from . import network as NET
 
 
 # energy SNR of a candidate: the PSS correlates over many symbols, so a carrier only a few dB over the floor in
 # energy still gives a decisive PSS/SSS (B28 at 760.5 MHz: 3.6 dB energy, PSS z 77)
 CAND_SNR_DB = 3.0
+WEAK_ENERGY_MIN_DB = 0.0             # energy signals 0-3 dB: searched after the weak regions (bench 2026-12-23),
+WEAK_ENERGY_MAX_RASTERS = 24         # with their own raster budget
 
 
 class LteDecoder(Decoder):
@@ -21,6 +27,20 @@ class LteDecoder(Decoder):
 
     def can_decode(self, sig, ctx):
         return bool(set(band_keys(sig.f0, sig.f1)) & set(LTE_BANDS))
+
+    @staticmethod
+    def _weak(ctx):
+        """Weak-carrier regions (cellsearch.weak_regions) inside LTE bands and the usable band, as pseudo energy
+        signals (continuous over the block, SNR from the mean excess)."""
+        lo, hi = getattr(ctx.det, "usable_hz", (ctx.cap.fc - 0.475 * ctx.cap.fs, ctx.cap.fc + 0.475 * ctx.cap.fs))
+        out = []
+        for f0, f1, edb in weak_regions(ctx.det, lo, hi):
+            if not set(band_keys(f0, f1)) & set(LTE_BANDS):
+                continue
+            snr = float(10 * np.log10(max(10 ** (edb / 10) - 1, 1e-3)))
+            out.append(SimpleNamespace(f0=f0, f1=f1, fc=(f0 + f1) / 2, bw=f1 - f0, snr_db=snr, weak=True,
+                                       bursts=[SimpleNamespace(t0=0.0, t1=ctx.cap.duration, kind="continuous")]))
+        return out
 
     def _ppm(self, ctx, cand):
         if "ppm" in ctx.cache:
@@ -42,12 +62,38 @@ class LteDecoder(Decoder):
                if searchable(s, ctx.cap) and s.snr_db >= CAND_SNR_DB and s.bw >= 1.0e6 and self.can_decode(s, ctx)]
         base = [s for s in inb if s.snr_db >= 6 and any(b.kind == "continuous" for b in s.bursts)]
         extra = sorted((s for s in inb if s not in base), key=lambda s: -s.bw)
-        if not inb:
+        # the mean-power regions (WEAK_MAX_RASTERS rasters), then weak energy (0 dB <= SNR < CAND_SNR_DB, strongest
+        # first; WEAK_ENERGY_MAX_RASTERS rasters): searched last, only SSS-resolved cells count
+        wen = sorted((s for s in ctx.det.signals if searchable(s, ctx.cap) and s.bw >= 1.0e6
+                      and WEAK_ENERGY_MIN_DB <= s.snr_db < CAND_SNR_DB and self.can_decode(s, ctx)),
+                     key=lambda s: -s.snr_db)
+        weak = self._weak(ctx)
+        if not inb and not weak and not wen:
             return []
         cal = self._ppm(ctx, base or inb)
         ppm = cal["ppm"] if cal else 0.0
         out, seen, done = [], set(), set()
-        for sig, strict in [(s, False) for s in base] + [(s, True) for s in extra]:
+        budget = {"weak": WEAK_MAX_RASTERS, "weak_energy": WEAK_ENERGY_MAX_RASTERS}
+        for sig, strict in ([(s, False) for s in base] + [(s, True) for s in extra] + [(s, "weak") for s in weak]
+                            + [(s, "weak_energy") for s in wen]):
+            trigger = None
+            if strict in budget:
+                trigger = (f"trigger: no energy signal; the 34 ms mean power rises >= {WEAK_EXCESS_DB:g} dB over the "
+                           f"floor across {(sig.f0 + 0.55e6) / 1e6:.2f}-{(sig.f1 - 0.55e6) / 1e6:.2f} MHz (weak carrier)"
+                           if getattr(sig, "weak", False) else
+                           f"trigger: weak energy signal {sig.f0 / 1e6:.2f}-{sig.f1 / 1e6:.2f} MHz ({sig.snr_db:.1f} dB, "
+                           f"below the {CAND_SNR_DB:g} dB candidate gate)")
+                # a carrier's PSS sits at the centre of its raised band: a wide region is narrowed around its
+                # centre to the rasters left in the budget
+                if budget[strict] <= 0:
+                    continue
+                new = [r for r in raster_grid(sig) if int(round(r / 100e3)) not in done]
+                if len(new) > budget[strict]:
+                    h = (budget[strict] - 1) / 2 * 100e3 + 50e3
+                    sig = SimpleNamespace(f0=sig.fc - h - 0.55e6, f1=sig.fc + h + 0.55e6, fc=sig.fc, bw=2 * h + 1.1e6,
+                                          snr_db=sig.snr_db, bursts=sig.bursts)
+                    new = [r for r in raster_grid(sig) if int(round(r / 100e3)) not in done]
+                budget[strict] -= len(new)
             cells = search_cells(ctx, sig, ppm, done if strict else None, ppm_known=cal is not None,
                                  require_sss=strict)
             if not strict:
@@ -60,7 +106,7 @@ class LteDecoder(Decoder):
                 if key in seen:
                     continue
                 seen.add(key)
-                out.append(self._signal(ctx, sig, c, s, cal))
+                out.append(self._signal(ctx, sig, c, s, cal, trigger))
         return out
 
     @staticmethod
@@ -94,7 +140,7 @@ class LteDecoder(Decoder):
         ea = lte_earfcn_dl(raster)
         return f"B{ea[0]}" if ea else next((v for k, v in LTE_BANDS.items() if k in band_keys(raster, raster)), "?")
 
-    def _signal(self, ctx, sig, c, s, cal):
+    def _signal(self, ctx, sig, c, s, cal, trigger=None):
         steps = [f"carrier hypotheses: 100 kHz EARFCN raster inside {sig.f0 / 1e6:.2f}-{sig.f1 / 1e6:.2f} MHz, "
                  f"receiver error {cal['ppm']:+.2f} ppm applied ({cal['source']})" if cal else
                  "carrier hypotheses: 100 kHz EARFCN raster (receiver ppm unknown, 0 assumed)",
@@ -103,6 +149,8 @@ class LteDecoder(Decoder):
                  f"PSS N_ID2 {c['nid2']} z {c['pss_z']:.1f} over {len(c['inst'])} half-frames; CFO refined +-3 kHz",
                  "SSS: 168 N_ID1 x {SF0,SF5} at FDD/TDD x normal/extended CP, maximum-ratio combined with the PSS "
                  "channel estimate (smoothed over 225 kHz), accumulated over half-frames"]
+        if trigger:
+            steps.insert(0, trigger)
         raster = c["raster_hz"]
         ea = lte_earfcn_dl(raster)
         band = self._band(raster)

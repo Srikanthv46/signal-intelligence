@@ -1,0 +1,376 @@
+{
+ "SX1280 FLRC 2.6M": {
+  "rate": 2600000.0,
+  "dev": 650000.0,
+  "labels": {
+   "nb_burst": 15,
+   "nb_nonconst_envelope": 1
+  },
+  "rate_med": 35489.71197230228,
+  "rate_err_pct": [
+   -99.2,
+   -96.3
+  ],
+  "dev_med": 168299.0703125
+ },
+ "SX1280 FLRC 2.08M": {
+  "rate": 2080000.0,
+  "dev": 520000.0,
+  "labels": {
+   "esb_like_2m": 16
+  },
+  "rate_med": 2000000.0,
+  "rate_err_pct": [
+   -3.8,
+   -3.8
+  ],
+  "dev_med": 379192.71875
+ },
+ "SX1280 GFSK 2.0M h0.5 / BLE 2M": {
+  "rate": 2000000.0,
+  "dev": 500000.0,
+  "labels": {
+   "esb_like_2m": 16
+  },
+  "rate_med": 2000000.0,
+  "rate_err_pct": [
+   0.0,
+   0.0
+  ],
+  "dev_med": 366674.671875
+ },
+ "nRF24 2M": {
+  "rate": 2000000.0,
+  "dev": 320000.0,
+  "labels": {
+   "esb_like_2m": 16
+  },
+  "rate_med": 2000000.0,
+  "rate_err_pct": [
+   0.0,
+   0.0
+  ],
+  "dev_med": 236691.6953125
+ },
+ "SX1280 GFSK 1.6M h0.5": {
+  "rate": 1600000.0,
+  "dev": 400000.0,
+  "labels": {
+   "nb_burst": 16
+  },
+  "rate_med": 26737.655301880408,
+  "rate_err_pct": [
+   -98.7,
+   -94.0
+  ],
+  "dev_med": 108263.7421875
+ },
+ "SX1280 GFSK 1.6M h1": {
+  "rate": 1600000.0,
+  "dev": 800000.0,
+  "labels": {
+   "nb_burst": 15,
+   "nb_nonconst_envelope": 1
+  },
+  "rate_med": 23465.44088662543,
+  "rate_err_pct": [
+   -98.7,
+   -95.2
+  ],
+  "dev_med": 273684.75
+ },
+ "SX1280 FLRC 1.3M": {
+  "rate": 1300000.0,
+  "dev": 325000.0,
+  "labels": {
+   "flrc_1m3_like": 16
+  },
+  "rate_med": 1300001.549975111,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 241555.921875
+ },
+ "SX1280 FLRC 1.04M": {
+  "rate": 1040000.0,
+  "dev": 260000.0,
+  "labels": {
+   "bluetooth_like": 16
+  },
+  "rate_med": 1040044.2520006705,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 182759.7109375
+ },
+ "nRF24 1M": {
+  "rate": 1000000.0,
+  "dev": 160000.0,
+  "labels": {
+   "nb_burst": 10,
+   "fsk_unknown": 5,
+   "bluetooth_like": 1
+  },
+  "rate_med": 1000066.4682257841,
+  "rate_err_pct": [
+   -0.1,
+   0.0
+  ],
+  "dev_med": 99497.23828125
+ },
+ "SX1280 GFSK 0.8M h0.5": {
+  "rate": 800000.0,
+  "dev": 200000.0,
+  "labels": {
+   "fsk_unknown": 16
+  },
+  "rate_med": 800035.3215397049,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 141637.9453125
+ },
+ "SX1280 GFSK 0.8M h1": {
+  "rate": 800000.0,
+  "dev": 400000.0,
+  "labels": {
+   "fsk_unknown": 16
+  },
+  "rate_med": 799995.2075715719,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 338490.421875
+ },
+ "SX1280 FLRC 0.65M": {
+  "rate": 650000.0,
+  "dev": 162500.0,
+  "labels": {
+   "elrs_flrc_like": 16
+  },
+  "rate_med": 650021.7982667948,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 116624.9296875
+ },
+ "SX1280 FLRC 0.52M": {
+  "rate": 520000.0,
+  "dev": 130000.0,
+  "labels": {
+   "afhds2a_like": 16
+  },
+  "rate_med": 519965.52653654094,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 107775.08984375
+ },
+ "SX1280 GFSK 0.5M h0.5": {
+  "rate": 500000.0,
+  "dev": 125000.0,
+  "labels": {
+   "afhds2a_like": 16
+  },
+  "rate_med": 500016.7024558404,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 103449.7890625
+ },
+ "A7105 AFHDS2A 0.5M": {
+  "rate": 500000.0,
+  "dev": 186000.0,
+  "labels": {
+   "afhds2a_like": 16
+  },
+  "rate_med": 499998.14326228574,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 158801.1953125
+ },
+ "SX1280 GFSK 0.4M h0.5": {
+  "rate": 400000.0,
+  "dev": 100000.0,
+  "labels": {
+   "fsk_unknown": 16
+  },
+  "rate_med": 399998.0168219071,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 82875.73828125
+ },
+ "SX1280 GFSK 0.4M h1": {
+  "rate": 400000.0,
+  "dev": 200000.0,
+  "labels": {
+   "fsk_unknown": 16
+  },
+  "rate_med": 399976.9030443287,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 165494.84375
+ },
+ "SX1280 FLRC 0.325M": {
+  "rate": 325000.0,
+  "dev": 81250.0,
+  "labels": {
+   "elrs_gfsk_like": 15,
+   "fsk_unknown": 1
+  },
+  "rate_med": 325011.9182587515,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 67907.34375
+ },
+ "ELRS LR1121 GFSK 0.3M": {
+  "rate": 300000.0,
+  "dev": 100000.0,
+  "labels": {
+   "elrs_gfsk_like": 15,
+   "nb_burst": 1
+  },
+  "rate_med": 300017.93118005246,
+  "rate_err_pct": [
+   -0.0,
+   0.1
+  ],
+  "dev_med": 82368.5390625
+ },
+ "SX1280 FLRC 0.26M": {
+  "rate": 260000.0,
+  "dev": 65000.0,
+  "labels": {
+   "fsk_unknown": 16
+  },
+  "rate_med": 259997.3058240922,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 54497.19140625
+ },
+ "nRF24 250k": {
+  "rate": 250000.0,
+  "dev": 160000.0,
+  "labels": {
+   "elrs_gfsk_like": 6,
+   "fsk_unknown": 10
+  },
+  "rate_med": 250001.075865029,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 138818.609375
+ },
+ "SX1280 GFSK 0.25M h0.5": {
+  "rate": 250000.0,
+  "dev": 62500.0,
+  "labels": {
+   "fsk_unknown": 16
+  },
+  "rate_med": 250011.65642947098,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 52594.77734375
+ },
+ "CC2500 HoTT/Hitec MSK 250k": {
+  "rate": 250000.0,
+  "dev": 62500.0,
+  "labels": {
+   "fsk_unknown": 16
+  },
+  "rate_med": 250011.65642947098,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 52594.77734375
+ },
+ "SX1280 GFSK 0.125M h0.5": {
+  "rate": 125000.0,
+  "dev": 31250.0,
+  "labels": {
+   "fsk_unknown": 15,
+   "nb_burst": 1
+  },
+  "rate_med": 125003.21189372851,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 26644.40625
+ },
+ "SX1280 GFSK 0.125M h1": {
+  "rate": 125000.0,
+  "dev": 62500.0,
+  "labels": {
+   "fsk_unknown": 16
+  },
+  "rate_med": 124998.58124371283,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 53748.85546875
+ },
+ "CC2500 S-FHSS 128k": {
+  "rate": 128100.0,
+  "dev": 38100.0,
+  "labels": {
+   "fsk_unknown": 15,
+   "nb_burst": 1
+  },
+  "rate_med": 128100.87101252738,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 33043.5703125
+ },
+ "CC2500 FrSky LBT 100k": {
+  "rate": 100000.0,
+  "dev": 70000.0,
+  "labels": {
+   "fsk_unknown": 16
+  },
+  "rate_med": 99999.72980225844,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 61494.98046875
+ },
+ "CC2500 FrSky D16 70k": {
+  "rate": 70000.0,
+  "dev": 57000.0,
+  "labels": {
+   "frsky_d16_like": 15,
+   "frsky_d8": 1
+  },
+  "rate_med": 69999.70005380892,
+  "rate_err_pct": [
+   -0.0,
+   0.0
+  ],
+  "dev_med": 51092.400390625
+ }
+}

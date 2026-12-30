@@ -1,0 +1,2294 @@
+[
+ {
+  "name": "elrs sync + verified OTA4 link",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_sync": {
+    "uid4": 35,
+    "uid5": 240,
+    "binding": false,
+    "ota_version": 4
+   },
+   "elrs_link": {
+    "verified_by": "3 packets",
+    "crc_seed_uid4_xor_version": "0x27 (low 6 bits)"
+   }
+  },
+  "identifiers": {
+   "link_ids": [
+    "elrs.uid:23f0"
+   ],
+   "partial_ids": [
+    "elrs.seed6:27"
+   ],
+   "implied_ids": {
+    "elrs.uid:23f0": [
+     "elrs.seed6:27",
+     "elrs.seed8:27"
+    ]
+   }
+  },
+  "tokens": [
+   {
+    "token": "elrs.uid:23f0",
+    "scope": "link"
+   },
+   {
+    "token": "elrs.seed6:27",
+    "scope": "partial"
+   }
+  ]
+ },
+ {
+  "name": "elrs SYNC without a decoded OTA version: implies nothing",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_sync": {
+    "uid4": 35,
+    "uid5": 240,
+    "binding": false
+   }
+  },
+  "identifiers": {
+   "link_ids": [
+    "elrs.uid:23f0"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "elrs.uid:23f0",
+    "scope": "link"
+   }
+  ]
+ },
+ {
+  "name": "elrs SYNC OTA 3 + FSK OTA 4 (mixed versions): implies nothing",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_sync": {
+    "uid4": 35,
+    "uid5": 240,
+    "binding": false,
+    "ota_version": 3
+   },
+   "elrs_gfsk": {
+    "sync_packets": 1,
+    "uid4": 35,
+    "uid5": 240,
+    "ota": "OTA4",
+    "ota_version": 4,
+    "binding": false
+   }
+  },
+  "identifiers": {
+   "link_ids": [
+    "elrs.uid:23f0"
+   ],
+   "partial_ids": [
+    "elrs.seed6:27"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "elrs.uid:23f0",
+    "scope": "link"
+   },
+   {
+    "token": "elrs.seed6:27",
+    "scope": "partial"
+   }
+  ]
+ },
+ {
+  "name": "elrs SYNC OTA version 3",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_sync": {
+    "uid4": 35,
+    "uid5": 240,
+    "binding": false,
+    "ota_version": 3
+   }
+  },
+  "identifiers": {
+   "link_ids": [
+    "elrs.uid:23f0"
+   ],
+   "implied_ids": {
+    "elrs.uid:23f0": [
+     "elrs.seed6:20",
+     "elrs.seed8:20"
+    ]
+   }
+  },
+  "tokens": [
+   {
+    "token": "elrs.uid:23f0",
+    "scope": "link"
+   }
+  ]
+ },
+ {
+  "name": "elrs OTA8 link",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_link": {
+    "verified_by": "x",
+    "crc_seed_uid4_xor_version": "0x27"
+   }
+  },
+  "identifiers": {
+   "partial_ids": [
+    "elrs.seed8:27"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "elrs.seed8:27",
+    "scope": "partial"
+   }
+  ]
+ },
+ {
+  "name": "elrs fsk link + gfsk",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_link": {
+    "verified_by": "x",
+    "uid4": "0x23",
+    "uid5": "0xF0",
+    "sync_word": "0xF023"
+   },
+   "elrs_gfsk": {
+    "sync_packets": 2,
+    "uid4": 35,
+    "uid5": 240,
+    "binding": false
+   }
+  },
+  "identifiers": {
+   "link_ids": [
+    "elrs.uid:23f0"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "elrs.uid:23f0",
+    "scope": "link"
+   }
+  ]
+ },
+ {
+  "name": "elrs single LoRa packets: seed from FEC-clean bits (partial)",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_link": {
+    "verified_by": null,
+    "crc_seed_uid4_xor_version": "0x27 (low 6 bits, unverified)"
+   }
+  },
+  "identifiers": {
+   "partial_ids": [
+    "elrs.seed6:27"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "elrs.seed6:27",
+    "scope": "partial"
+   }
+  ]
+ },
+ {
+  "name": "elrs OTA8 single packet (partial)",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_link": {
+    "verified_by": null,
+    "crc_seed_uid4_xor_version": "0x27 (unverified)"
+   }
+  },
+  "identifiers": {
+   "partial_ids": [
+    "elrs.seed8:27"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "elrs.seed8:27",
+    "scope": "partial"
+   }
+  ]
+ },
+ {
+  "name": "elrs FSK packet without SYNC: seed6 from the sync word UID4 (partial)",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_gfsk": {
+    "sync_packets": 0,
+    "uid4": 35,
+    "uid5": 240,
+    "ota": "OTA4",
+    "ota_version": 4,
+    "binding": false
+   }
+  },
+  "identifiers": {
+   "partial_ids": [
+    "elrs.seed6:27"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "elrs.seed6:27",
+    "scope": "partial"
+   }
+  ]
+ },
+ {
+  "name": "elrs seed strings that are not seeds",
+  "decoder": "rc_link",
+  "technology": "elrs",
+  "fields": {
+   "elrs_link": {
+    "verified_by": "x",
+    "crc_seed_uid4_xor_version": "0x27 (low 7 bits)"
+   }
+  },
+  "identifiers": {},
+  "tokens": []
+ },
+ {
+  "name": "rc tx ids",
+  "decoder": "rc_link",
+  "technology": "rc",
+  "fields": {
+   "frsky": {
+    "tx_ids": [
+     "0x1A2B"
+    ]
+   },
+   "afhds2a": {
+    "tx_ids": [
+     "1bb24477"
+    ],
+    "rx_ids": [
+     "ffffffff"
+    ]
+   },
+   "afhds1": {
+    "crc_ok": 2,
+    "tx_ids": [
+     "01020304"
+    ]
+   },
+   "radiolink": {
+    "tx_ids": [
+     "a1b2c3"
+    ]
+   },
+   "cc2500_rc": {
+    "tx_ids": [
+     "0102030405"
+    ]
+   },
+   "pelikan": {
+    "tx_ids": [
+     "11223344"
+    ]
+   },
+   "xn297": {
+    "tx_ids": [
+     "c0ffee"
+    ],
+    "addresses": [
+     "0102030405"
+    ]
+   },
+   "hubsan": {
+    "id_codes": [
+     "0x55201041",
+     "0x12345678"
+    ]
+   },
+   "mlrs": {
+    "frame_sync_words": [
+     "0xBEEF"
+    ]
+   }
+  },
+  "identifiers": {
+   "link_ids": [
+    "afhds1.tx:01020304",
+    "afhds2a.tx:1bb24477",
+    "bayang.tx:c0ffee",
+    "cc2500rc.tx:0102030405",
+    "frsky.tx:1a2b",
+    "hubsan.id:12345678",
+    "mlrs.sync:beef",
+    "pelikan.tx:11223344",
+    "radiolink.tx:a1b2c3"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "afhds1.tx:01020304",
+    "scope": "link"
+   },
+   {
+    "token": "afhds2a.tx:1bb24477",
+    "scope": "link"
+   },
+   {
+    "token": "bayang.tx:c0ffee",
+    "scope": "link"
+   },
+   {
+    "token": "cc2500rc.tx:0102030405",
+    "scope": "link"
+   },
+   {
+    "token": "frsky.tx:1a2b",
+    "scope": "link"
+   },
+   {
+    "token": "hubsan.id:12345678",
+    "scope": "link"
+   },
+   {
+    "token": "mlrs.sync:beef",
+    "scope": "link"
+   },
+   {
+    "token": "pelikan.tx:11223344",
+    "scope": "link"
+   },
+   {
+    "token": "radiolink.tx:a1b2c3",
+    "scope": "link"
+   }
+  ]
+ },
+ {
+  "name": "bluetooth",
+  "decoder": "rc_link",
+  "technology": "bluetooth",
+  "fields": {
+   "ble_connection": {
+    "access_addresses": [
+     "50654A2C"
+    ]
+   },
+   "bredr": {
+    "laps": [
+     "9E8B33",
+     "9E8B00",
+     "DA7476"
+    ]
+   },
+   "bursts": [
+    {
+     "decoded": {
+      "crc_ok": true,
+      "adv_addr": "00:04:EA:73:E7:CF",
+      "tx_addr_random": false
+     }
+    },
+    {
+     "decoded": {
+      "crc_ok": true,
+      "adv_addr": "D6:93:77:A2:FB:3D",
+      "tx_addr_random": true
+     }
+    },
+    {
+     "decoded": {
+      "crc_ok": true,
+      "adv_addr": "56:93:77:A2:FB:3D",
+      "tx_addr_random": true
+     }
+    },
+    {
+     "decoded": {
+      "crc_ok": false,
+      "adv_addr": "00:00:00:00:00:01",
+      "tx_addr_random": false
+     }
+    },
+    {
+     "decoded": {
+      "crc_ok": null,
+      "adv_addr": "00:00:00:00:00:02"
+     }
+    }
+   ]
+  },
+  "identifiers": {
+   "unit_ids": [
+    "ble.addr:00:04:ea:73:e7:cf"
+   ],
+   "link_ids": [
+    "ble.aa:50654a2c",
+    "ble.addr:d6:93:77:a2:fb:3d",
+    "bt.lap:da7476"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "ble.addr:00:04:ea:73:e7:cf",
+    "scope": "unit"
+   },
+   {
+    "token": "ble.aa:50654a2c",
+    "scope": "link"
+   },
+   {
+    "token": "ble.addr:d6:93:77:a2:fb:3d",
+    "scope": "link"
+   },
+   {
+    "token": "bt.lap:da7476",
+    "scope": "link"
+   }
+  ]
+ },
+ {
+  "name": "ble bursts ignored for other decoders",
+  "decoder": "wifi",
+  "technology": "wlan",
+  "fields": {
+   "bursts": [
+    {
+     "decoded": {
+      "crc_ok": true,
+      "adv_addr": "00:04:EA:73:E7:CF",
+      "tx_addr_random": false
+     }
+    }
+   ]
+  },
+  "identifiers": {},
+  "tokens": []
+ },
+ {
+  "name": "ADS-L signal: nothing (excluded by design)",
+  "decoder": "rc_link",
+  "technology": "adsl",
+  "fields": {
+   "adsl": {
+    "addresses": [
+     "ICAO:4CA123",
+     "manufacturer page 2:ABCDEF"
+    ]
+   },
+   "afhds2a": {
+    "tx_ids": [
+     "1bb24477"
+    ]
+   }
+  },
+  "identifiers": {
+   "identity_excluded": [
+    "*"
+   ]
+  },
+  "tokens": []
+ },
+ {
+  "name": "FANET signal: nothing (excluded by design)",
+  "decoder": "rc_link",
+  "technology": "fanet",
+  "fields": {
+   "fanet": {
+    "device_ids": [
+     "11:2233"
+    ]
+   }
+  },
+  "identifiers": {
+   "identity_excluded": [
+    "*"
+   ]
+  },
+  "tokens": []
+ },
+ {
+  "name": "802.15.4 + configured",
+  "decoder": "rc_link",
+  "technology": "x",
+  "fields": {
+   "ieee802154": {
+    "addresses": [
+     "0011223344556677",
+     "abcd"
+    ],
+    "pan_ids": [
+     "1a62"
+    ]
+   },
+   "sik": {
+    "netid": 25,
+    "packets_radio_crc_ok": 3
+   },
+   "mavlink": {
+    "sysid": 1
+   },
+   "flrc_link": {
+    "nodes": [
+     {
+      "sync_hex": "12345678",
+      "crc_inits": [
+       "0000ABCD"
+      ]
+     },
+     {
+      "sync_hex": "12345679"
+     }
+    ]
+   }
+  },
+  "identifiers": {
+   "link_ids": [
+    "802154.ext:0011223344556677"
+   ],
+   "configured_ids": [
+    "802154.pan:1a62",
+    "flrc.link:12345678/0000abcd",
+    "mavlink.sysid:1",
+    "sik.netid:25"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "802154.ext:0011223344556677",
+    "scope": "link"
+   },
+   {
+    "token": "802154.pan:1a62",
+    "scope": "configured"
+   },
+   {
+    "token": "flrc.link:12345678/0000abcd",
+    "scope": "configured"
+   },
+   {
+    "token": "mavlink.sysid:1",
+    "scope": "configured"
+   },
+   {
+    "token": "sik.netid:25",
+    "scope": "configured"
+   }
+  ]
+ },
+ {
+  "name": "dji o2 roots",
+  "decoder": "dji",
+  "technology": "dji_ocusync",
+  "fields": {
+   "bursts": [
+    {
+     "label": "video_10mhz",
+     "features": {
+      "zc_root": 365
+     }
+    },
+    {
+     "label": "video_o4_20mhz",
+     "features": {
+      "zc_root": 155
+     }
+    },
+    {
+     "label": "uplink",
+     "features": {
+      "zc_root": 6
+     }
+    },
+    {
+     "label": "droneid",
+     "features": {}
+    }
+   ]
+  },
+  "identifiers": {
+   "partial_ids": [
+    "dji.o2.uplink_root:6",
+    "dji.o2.video_root:365"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "dji.o2.uplink_root:6",
+    "scope": "partial"
+   },
+   {
+    "token": "dji.o2.video_root:365",
+    "scope": "partial"
+   }
+  ]
+ },
+ {
+  "name": "wifi beacon with Remote ID: its transmitter gives no token",
+  "decoder": "wifi",
+  "technology": "wlan",
+  "fields": {
+   "ppdus": [
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "60:60:1F:AA:BB:CC",
+      "bssid": "60:60:1f:aa:bb:cc",
+      "addr3": "60:60:1f:aa:bb:cc",
+      "remote_id": {
+       "standard": "ASTM F3411"
+      }
+     }
+    },
+    {
+     "fcs_ok": true,
+     "macs": [
+      {
+       "ta": "70:70:70:00:00:01",
+       "bssid": "70:70:70:00:00:01"
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "bssids": [
+    "60:60:1f:aa:bb:cc",
+    "70:70:70:00:00:01"
+   ],
+   "device_macs": [
+    "60:60:1F:AA:BB:CC",
+    "70:70:70:00:00:01"
+   ]
+  },
+  "identifiers": {
+   "identity_excluded": [
+    "60:60:1f:aa:bb:cc"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "wifi.bssid:70:70:70:00:00:01",
+    "scope": "unit"
+   },
+   {
+    "token": "wifi.mac:70:70:70:00:00:01",
+    "scope": "unit"
+   }
+  ]
+ },
+ {
+  "name": "wifi: Remote ID beacon after 200 ppdus (receiver remote_id_macs)",
+  "decoder": "wifi",
+  "technology": "wlan",
+  "fields": {
+   "ppdus": [
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    },
+    {
+     "fcs_ok": true,
+     "mac": {
+      "ta": "70:70:70:00:00:01",
+      "bssid": "70:70:70:00:00:01"
+     }
+    }
+   ],
+   "remote_id_macs": [
+    "60:60:1f:aa:bb:dd"
+   ]
+  },
+  "plain": {
+   "bssids": [
+    "60:60:1f:aa:bb:dd",
+    "70:70:70:00:00:01"
+   ],
+   "device_macs": [
+    "60:60:1F:AA:BB:DD"
+   ]
+  },
+  "identifiers": {
+   "identity_excluded": [
+    "60:60:1f:aa:bb:dd"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "wifi.bssid:70:70:70:00:00:01",
+    "scope": "unit"
+   }
+  ]
+ },
+ {
+  "name": "signal with Remote ID fields: nothing",
+  "decoder": "rc_link",
+  "technology": "remote_id",
+  "fields": {
+   "remote_id": {
+    "uas_id": "X"
+   },
+   "uas_id": "X",
+   "afhds2a": {
+    "tx_ids": [
+     "1bb24477"
+    ]
+   }
+  },
+  "plain": {
+   "bssids": [
+    "60:60:1f:00:00:09"
+   ],
+   "uas_id": "X"
+  },
+  "identifiers": {
+   "identity_excluded": [
+    "*"
+   ]
+  },
+  "tokens": []
+ },
+ {
+  "name": "DJI DroneID signal: nothing",
+  "decoder": "dji",
+  "technology": "dji_droneid",
+  "fields": {
+   "droneid_frame": "9-symbol",
+   "bursts": [
+    {
+     "label": "video_10mhz",
+     "features": {
+      "zc_root": 365
+     }
+    }
+   ]
+  },
+  "plain": {
+   "serial": "F6CDC2448003K673"
+  },
+  "identifiers": {
+   "identity_excluded": [
+    "*"
+   ]
+  },
+  "tokens": []
+ },
+ {
+  "name": "BLE: ADV_EXT_IND without AdvData, group-bit public, RID advert address",
+  "decoder": "rc_link",
+  "technology": "bluetooth",
+  "fields": {
+   "bursts": [
+    {
+     "decoded": {
+      "crc_ok": true,
+      "pdu_type": 7,
+      "adv_addr": "00:11:22:33:44:55",
+      "tx_addr_random": false
+     }
+    },
+    {
+     "decoded": {
+      "crc_ok": true,
+      "pdu_type": 7,
+      "adv_addr": "00:11:22:33:44:66",
+      "tx_addr_random": false,
+      "adv_data_hex": "020106"
+     }
+    },
+    {
+     "decoded": {
+      "crc_ok": true,
+      "pdu_type": 2,
+      "adv_addr": "C5:21:E8:DF:38:FE",
+      "tx_addr_random": false
+     }
+    },
+    {
+     "decoded": {
+      "crc_ok": true,
+      "pdu_type": 2,
+      "adv_addr": "00:AA:BB:CC:DD:EE",
+      "tx_addr_random": false,
+      "ad": {
+       "remote_id": {
+        "uas_id": "X"
+       }
+      }
+     }
+    },
+    {
+     "decoded": {
+      "crc_ok": true,
+      "pdu_type": 0,
+      "adv_addr": "00:AA:BB:CC:DD:EE",
+      "tx_addr_random": false
+     }
+    }
+   ]
+  },
+  "identifiers": {
+   "unit_ids": [
+    "ble.addr:00:11:22:33:44:66"
+   ],
+   "identity_excluded": [
+    "00:aa:bb:cc:dd:ee"
+   ]
+  },
+  "tokens": [
+   {
+    "token": "ble.addr:00:11:22:33:44:66",
+    "scope": "unit"
+   }
+  ]
+ },
+ {
+  "name": "wifi + aviation + cellular plain identifiers",
+  "decoder": "wifi",
+  "technology": "lte",
+  "fields": {},
+  "plain": {
+   "bssids": [
+    "60:60:1F:00:00:01",
+    "02:11:22:33:44:55",
+    "01:00:5e:00:00:01"
+   ],
+   "device_macs": [
+    "60:60:1f:00:00:01"
+   ],
+   "icao": [
+    "4CA123"
+   ],
+   "serial": "F6CDC2448003K673",
+   "uas_id": "X",
+   "earfcn": 1650,
+   "pci": 101
+  },
+  "identifiers": {},
+  "tokens": [
+   {
+    "token": "icao:4ca123",
+    "scope": "unit"
+   },
+   {
+    "token": "wifi.bssid:60:60:1f:00:00:01",
+    "scope": "unit"
+   },
+   {
+    "token": "wifi.mac:60:60:1f:00:00:01",
+    "scope": "unit"
+   },
+   {
+    "token": "wifi.bssid:02:11:22:33:44:55",
+    "scope": "link"
+   },
+   {
+    "token": "lte.cell:1650/101",
+    "scope": "configured"
+   }
+  ]
+ }
+]

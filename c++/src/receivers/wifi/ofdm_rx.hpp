@@ -59,12 +59,14 @@ struct StdChannel {
   double freq_hz;
 };
 const std::vector<StdChannel>& all_channels();
+// python MAX_MISSING_HZ: a channel may lose this much to the capture edge (6.5 MHz keeps ch1 at fc 2440 / 61.44 MSps)
+inline constexpr double kMaxMissingHz = 6.5e6;
 std::vector<Channel> channel_plan(double fc_hz, double fs_hz, double usable_bw_hz, bool allow_partial = true,
-                                  double max_missing_hz = 6e6);
+                                  double max_missing_hz = kMaxMissingHz);
 std::optional<double> wide_center(const std::string& ch_name, int bw_mhz);
 // python scan_plan: candidate 20 MHz centres every step_hz (standard ones carry their channel name)
 std::vector<Channel> scan_plan(double fc_hz, double fs_hz, double usable_bw_hz, double step_hz = 1e6,
-                               double max_missing_hz = 6e6);
+                               double max_missing_hz = kMaxMissingHz);
 
 // receiver state a payload decoder needs (python _decode_at's rx dict)
 struct RxState {
@@ -76,6 +78,8 @@ struct RxState {
   cdvec H;                      // 64, inf where erased
   dvec W_rel, nk;               // 64
   double noise = 0;
+  double snr_lin = 0;           // L-LTF SNR (linear): payload CPE smoothing below 12 dB
+  int h_smooth = 0;             // python h_smooth: channel-estimate smoothing half-width
   std::shared_ptr<const cdvec> r;  // the 20 MSps baseband of the channel
 };
 
@@ -96,6 +100,7 @@ struct Packet {
   // extra
   bool sig_ok = false;  // HT/VHT fields below are set
   int ht_length = 0, aggregation = 0, smoothing = 0, short_gi = 0, ldpc = 0, stbc = 0, n_ess = 0, nsts_su = 0;
+  int sgi_disambiguation = 0, ldpc_extra = 0;  // VHT-SIG-A2 B1, B3
   std::optional<int> group_id, partial_aid;
   // HE-SIG-A (set when sig_crc_ok on an HE PPDU): format SU / MU / TB, UL/DL, BSS colour, TXOP; SU: streams, DCM
   std::string he_format;
@@ -104,15 +109,23 @@ struct Packet {
   std::optional<int> txop_us, he_nsts;
   double lsig_evm_db = 0, lsig_bit_agreement = 0;
   bool off_grid = false;
+  bool stf_half_band = false;  // python extra["stf_half_band"]: preamble found in one clean 10 MHz half
   // payload state: (rx, channel offset, usable half band)
   std::shared_ptr<const RxState> rx;
   double chan_offset_hz = 0, chan_usable_half_hz = 1e12;
 };
 
+// python STF_THRESH / POWER_MARGIN_DB (2026-12-23 low-SNR work; were 0.75 / 4 dB)
+inline constexpr double kStfThresh = 0.4, kPowerMarginDb = 1.5;
 struct DetectorConfig {
-  double usable_bw = 60e6, stf_thresh = 0.75;
+  double usable_bw = 60e6, stf_thresh = kStfThresh;
   int min_plateau = 50;
-  double power_margin_db = 4.0, min_bit_agreement = 0.85, strong_agreement = 0.90, end_tol_us = 5.0;
+  double power_margin_db = kPowerMarginDb, min_bit_agreement = 0.85, strong_agreement = 0.90, end_tol_us = 5.0;
+  bool half_band = true;      // python half_band: rescue near-miss preambles in one clean 10 MHz half
+  double near_thresh = 0.55;  // python near_thresh
+  // python gate_power: false in box mode (one detection box, no noise-only stretch): every sample but the zero
+  // padding is live, and the energy-end check takes its noise level from the PPDU's own SNR and preamble power
+  bool gate_power = true;
 };
 
 // python WifiDetector
@@ -121,9 +134,13 @@ class WifiDetector {
   WifiDetector(double fs, double fc, const DetectorConfig& cfg = {},
                std::optional<std::vector<Channel>> channels = std::nullopt);
   // python run(x); channels run on up to nthreads threads (0 = si::threads())
-  std::vector<Packet> run(const cfvec& x, int nthreads = 0);
-  // python baseband(x, offset_hz): complex64 mix, resample_poly to 20 MSps, as complex128
-  cdvec baseband(const cfvec& x, double offset_hz) const;
+  // X: the block's FFT if the caller has it (Channelizer::X()), for the baseband fast path
+  // valid_end (box mode, python valid_end): the sample index where the box's own samples end (zeros follow); a PPDU
+  // whose L-SIG runs past it is truncated. -1: the whole input.
+  std::vector<Packet> run(const cfvec& x, int nthreads = 0, const cfvec* X = nullptr, int64_t valid_end = -1);
+  // python baseband(x, offset_hz, X): bins of the block FFT X (fast_plan) -> inverse FFT at 20 MSps x d/u ->
+  // resample_poly(u, d); else complex64 mix + resample_poly to 20 MSps. As complex128.
+  cdvec baseband(const cfvec& x, double offset_hz, const cfvec* X = nullptr) const;
   size_t n_rejects() const { return n_rejects_; }
   const std::vector<Channel>& channels() const { return channels_; }
 
@@ -153,6 +170,16 @@ namespace detail {
 // sig::resample_poly(x, up, down) for complex64, bit-identical, faster (only the kept outputs)
 cfvec resample_cf(const cfvec& x, int up, int down);
 }  // namespace detail
+
+// python _fast_plan(n, fs): (M1, u, d) of WifiDetector.baseband's FFT path, nullopt -> direct path
+struct FastPlan {
+  int64_t m1;
+  int u, d;
+};
+std::optional<FastPlan> fast_plan(int64_t n, double fs);
+// python smooth_h(H, sc, sigma2): H averaged over the widest admissible window of neighbouring subcarriers
+// (linear phase removed; width from the residual against the LTF-pair noise) -> (H, width)
+std::pair<cdvec, int> smooth_h(const cdvec& H, const std::vector<int>& sc, double sigma2);
 
 // Fraction(x).limit_denominator(max_den) -> (numerator, denominator)
 std::pair<int64_t, int64_t> limit_denominator(double x, int64_t max_den);

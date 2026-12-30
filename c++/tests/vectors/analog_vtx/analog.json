@@ -10,7 +10,7 @@
   "b0": 20,
   "k0": 30
  },
- "detect_s": 2.729343891143799,
+ "detect_s": 2.2373321056365967,
  "emissions": [
   {
    "family": "analog_vtx",
@@ -49,37 +49,37 @@
     "scan": "interlaced",
     "field_rate_source": "measured_vbi",
     "field_rate_hz": 59.94181,
-    "sync_level_mhz": -1.909,
-    "blank_level_mhz": -0.691,
-    "white_level_mhz": 2.534,
-    "deviation_demod_mhz": 2.221,
+    "sync_level_mhz": -1.907,
+    "blank_level_mhz": -0.694,
+    "white_level_mhz": 2.537,
+    "deviation_demod_mhz": 2.222,
     "burst_db": {
-     "f4_43": 2.9,
-     "f3_58": 18.1
+     "f4_43": 2.8,
+     "f3_58": 18.0
     },
     "color_burst_mhz": 3.58,
     "chroma_candidates": {
      "ntsc": {
-      "coherence": 0.958,
-      "prominence_db": 9.0,
-      "swing_deg": 0.3,
+      "coherence": 0.959,
+      "prominence_db": 9.1,
+      "swing_deg": 0.2,
       "fsc_hz": 3579650.2
      },
      "pal_m": {
       "coherence": 0.0,
-      "prominence_db": 9.0,
-      "swing_deg": 59.7,
-      "fsc_hz": 3575616.7
+      "prominence_db": 9.1,
+      "swing_deg": 57.2,
+      "fsc_hz": 3575620.5
      }
     },
     "color": true,
     "color_standard": "ntsc",
     "chroma_fsc_hz": 3579650.2,
-    "burst_swing_deg": 0.3,
-    "chroma_coherence": 0.958,
+    "burst_swing_deg": 0.2,
+    "chroma_coherence": 0.959,
     "audio_prominence_db": 28.2,
     "audio_subcarrier_mhz": 6.5,
-    "audio_subcarrier_hz": 6499966.0,
+    "audio_subcarrier_hz": 6499968.0,
     "audio_dev_rms_khz": 5.16,
     "audio_peak_hz": 239.1,
     "audio_peak_db": 21.4,

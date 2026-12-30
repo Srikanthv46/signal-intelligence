@@ -27,9 +27,12 @@ struct Summary {
 };
 
 // python WifiDsssDecoder.summarise(mine, n_all, ctx): block_s > 0 adds the field.py link profiles (PLAN W1)
-Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double block_s = 0);
+// box (python "box" in ctx.cache): the box-mode step, and header-only beacons (mac80211::header_only) count
+Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double block_s = 0, bool box = false);
 // python WifiDsssDecoder.barker_only(regs) (regs non-empty)
 Summary barker_only(const std::vector<const Json*>& regs);
+// python WifiDsssDecoder.preamble_only(g) (g non-empty): weak 802.11b preambles below the header threshold
+Summary preamble_only(const std::vector<const Json*>& g);
 // the not_possible result when a signal holds neither Barker spreading nor a PLCP header
 Summary no_dsss();
 

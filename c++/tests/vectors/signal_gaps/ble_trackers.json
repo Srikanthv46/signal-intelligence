@@ -446,7 +446,7 @@
    "adv_addr": "C6:55:44:33:22:11"
   }
  ],
- "evidence": "1 burst(s) matched by LoRa/FSK/BLE/ESB receiver: {'ble_adv': 1}; 1 CRC-verified payload(s); item tracker(s) in the adverts: Apple Find My / AirTag",
+ "evidence": "1 burst(s) matched by LoRa/FSK/BLE/ESB/FLRC receiver: {'ble_adv': 1}; 1 CRC-verified payload(s); item tracker(s) in the adverts: Apple Find My / AirTag",
  "decoded": [
   {
    "aa": "8E89BED6",

@@ -32,6 +32,11 @@ TETRA_LINE = 6.0                 # 18 ksym/s envelope line over its neighbourhoo
 TETRA_LIKE_LINE = 9.0            # ... and enough on its own (no training sequence found) for a "-like" carrier
 MAX_ENV_CV = 0.35                # 4FSK is constant-envelope
 FSK_FS = 48000.0
+WEAK_DB = 1.0                    # the spectrum smoothed over the channel this far over the floor ...
+WEAK_N = 4                       # ... gives at most this many extra (weak) candidates per family
+FOLD_Z = 8.0                     # training sequences folded on the 510-bit slot: z-score that verifies a downlink
+SOFT_SYNC = 0.55                 # BSCH tried where the soft sync-training correlation is >= this (of 38) ...
+FOLD_POS_MIN = 0.3               # ... or, on a verified fold, at its phase in every slot where it is >= this
 
 
 def _in(f, ranges):
@@ -67,6 +72,19 @@ def candidates(ch: Channelizer, band: tuple[float, float], max_n: int = 24) -> l
         p = np.maximum(Pg[a:b] - floor, 0.0)
         fcen = float(np.sum(fa[a:b] * p) / np.sum(p)) if p.sum() > 0 else f_abs
         out.append({"f_hz": fcen, "peak_db": float(L_db[i]), "width_hz": float(w * RES), "floor": floor / (fs * L)})
+    # weak carriers: the spectrum smoothed over the channel (19 kHz TETRA, 9 kHz 4FSK) stands out of the floor;
+    # verified later by the training-sequence fold / sync words
+    for ranges, wb in ((TETRA_RANGES, 19), (FSK_RANGES, 9)):
+        wr = [r for r in ranges if r[0] < hi and r[1] > lo]
+        if not wr:
+            continue
+        Ls = 10 * np.log10(np.convolve(Pg, np.ones(wb) / wb, "same") / floor + 1e-30)
+        pk2, _ = ss.find_peaks(np.where(inb, Ls, 0.0), height=WEAK_DB, distance=int(12.5e3 / RES))
+        weak = [i for i in pk2 if any(a <= fa[i] <= b for a, b in wr)
+                and all(abs(fa[i] - c["f_hz"]) >= 12.5e3 for c in out)]
+        for i in sorted(weak, key=lambda i: -Ls[i])[:WEAK_N]:
+            out.append({"f_hz": float(fa[i]), "peak_db": float(Ls[i]), "width_hz": wb * RES, "floor": floor / (fs * L),
+                        "weak": True})
     out.sort(key=lambda c: -c["peak_db"])
     keep = []
     for c in out:                                            # one candidate per 12.5 kHz
@@ -81,36 +99,64 @@ def _snr(y: np.ndarray, floor_density: float, bw: float) -> float | None:
     return round(10 * np.log10(max(p - noise, 1e-30) / noise), 1) if noise > 0 and p > noise else None
 
 
+def _bsch_positions(soft, sync_hits, fy):
+    """Where to try the BSCH: the hard sync-training hits, and, when the sync training folds on the slot
+    (z >= FOLD_Z), its phase in every slot (+-1 bit) where the soft sync correlation is >= FOLD_POS_MIN; without
+    a fold, local maxima of the soft sync correlation >= SOFT_SYNC."""
+    cy = tetra.soft_corr(soft, tetra.Y_SYNC) / len(tetra.Y_SYNC)
+    pos = set(sync_hits)
+    if fy[1] >= FOLD_Z:
+        for k in range(fy[2]):
+            p0 = fy[0] + k * tetra.SLOT_BITS
+            if p0 + 1 < len(cy):
+                p = p0 - 1 + int(np.argmax(cy[max(0, p0 - 1):p0 + 2])) + (p0 == 0)
+                if cy[p] >= FOLD_POS_MIN:
+                    pos.add(p)
+    elif len(cy) > 2:
+        lm = (cy[1:-1] >= SOFT_SYNC) & (cy[1:-1] >= cy[:-2]) & (cy[1:-1] >= cy[2:])
+        pos |= set((np.flatnonzero(lm) + 1).tolist())
+    return sorted(p for p in pos if p >= tetra.BSCH_BITS)
+
+
 def _tetra(ch, c, dur):
     y, fs = ch.slice(c["f_hz"], 12.5e3, tetra.SR * tetra.SPS)
     line = tetra.symbol_line(y, fs)
-    if line < TETRA_LINE:
-        return None
+    line_ok = line >= TETRA_LINE                             # else only a training-sequence fold / sync verifies it
     best = None
     for q in (0, -1, 1):                                     # quarter-turn ambiguity of the carrier estimate
         bits, soft, err, foff = tetra.demod(y, q)
         tr = tetra.find_training(bits)
         sync, normal = [h for h, _ in tr["sync"]], [h for h, _ in tr["normal"]]
-        bsch = []
-        for h in sync:
-            if h >= tetra.BSCH_BITS:
-                ok, pdu = tetra.decode_bsch(soft[h - tetra.BSCH_BITS:h])
-                if ok:
-                    bsch.append({**pdu, "t_s": round(h / 2 / tetra.SR, 6)})
+        # soft training correlation folded on the slot: n / p in every normal burst, y in every sync burst
+        fn = tetra.slot_fold(np.maximum(tetra.soft_corr(soft, tetra.N_TS), tetra.soft_corr(soft, tetra.P_TS)))
+        fy = tetra.slot_fold(tetra.soft_corr(soft, tetra.Y_SYNC))
+        fold_z = max(fn[1], fy[1])
         n_norm = tetra.slot_consistent(normal)
         # the 22-bit normal training sequences also hit by chance in a long capture: they count only when most
         # of them share one slot phase; the 38-bit sync sequence practically never does
         norm_ok = n_norm if n_norm >= max(3, 0.5 * len(normal)) else 0
-        score = (len(bsch), tetra.slot_consistent(sync), norm_ok)
-        if best is None or score > best[0]:
-            best = (score, err, foff, sync, normal, bsch, norm_ok)
-    (_, n_sync_slot, norm_ok), err, foff, sync, normal, bsch, norm_ok = best
+        n_sync_slot = tetra.slot_consistent(sync)
+        key = (fold_z >= FOLD_Z, n_sync_slot, norm_ok, fold_z)      # the right rotation: training on one phase
+        if best is None or key > best[0]:
+            best = (key, err, foff, sync, normal, norm_ok, fold_z, soft, fy)
+    (_, n_sync_slot, norm_ok, _), err, foff, sync, normal, norm_ok, fold_z, soft, fy = best
+    if not (line_ok or fold_z >= FOLD_Z or sync):
+        return None
+    bsch, seen = [], set()                                   # the BSCH of the chosen rotation only
+    for h in _bsch_positions(soft, sync, fy):
+        if any(abs(h - g) <= 2 for g in seen):
+            continue
+        ok, pdu = tetra.decode_bsch(soft[h - tetra.BSCH_BITS:h])
+        if ok:
+            seen.add(h)
+            bsch.append({**pdu, "t_s": round(h / 2 / tetra.SR, 6)})
     n_slot = max(n_sync_slot, norm_ok)
-    framed = bool(bsch) or n_sync_slot >= 2 or norm_ok >= 3
+    framed = bool(bsch) or n_sync_slot >= 2 or norm_ok >= 3 or fold_z >= FOLD_Z
     f_car = c["f_hz"] + foff
     feats = {"carrier_hz": round(f_car), "symbol_rate_line": round(line, 1), "phase_error_rad": round(err, 3),
              "n_sync_bursts": len(sync),
              "n_normal_training": len(normal), "slot_consistent_hits": n_slot, "n_bsch_crc_ok": len(bsch),
+             "training_fold_z": round(fold_z, 1),
              "modulation": "pi/4-DQPSK 18 ksym/s", "snr_db": _snr(y, c["floor"], 25e3)}
     if bsch:
         ids: dict = {}                                       # identity -> count, in order of first appearance
@@ -127,7 +173,7 @@ def _tetra(ch, c, dur):
         label, conf = "tetra_downlink_bsch", 0.97
     elif framed:
         label, conf = "tetra_downlink", 0.85
-    elif line >= TETRA_LIKE_LINE:
+    elif line >= TETRA_LIKE_LINE and not c.get("weak"):
         label, conf = "tetra_like_carrier", 0.55
     else:
         return None
@@ -136,10 +182,25 @@ def _tetra(ch, c, dur):
                     confidence=conf, decoded={"crc_ok": True} if bsch else None, features=feats)
 
 
+def _env_cv(y: np.ndarray, noise: float) -> float:
+    """Envelope CV of the signal itself: std/mean of |y| when that passes (strong carriers), else the CV left after
+    removing what white noise of power `noise` adds to a constant envelope A (var |y|^2 = 2 A^2 noise + noise^2):
+    sqrt(excess variance of |y|^2) / (2 A^2). At low SNR noise alone gives |y| a CV of ~0.5."""
+    env = np.abs(y)
+    cv = float(np.std(env) / (np.mean(env) + 1e-30))
+    if cv <= MAX_ENV_CV or noise <= 0:
+        return cv
+    p = env.astype(np.float64) ** 2
+    a2 = float(p.mean()) - noise
+    if a2 <= 0.25 * noise:                                    # below -6 dB: nothing to judge
+        return cv
+    ex = float(p.var()) - (2 * a2 * noise + noise ** 2)
+    return float(np.sqrt(max(ex, 0.0)) / (2 * a2))
+
+
 def _fsk(ch, c, dur):
     y, fs = ch.slice(c["f_hz"], 6.25e3, FSK_FS)
-    env = np.abs(y)
-    if float(np.std(env) / (np.mean(env) + 1e-30)) > MAX_ENV_CV:
+    if _env_cv(y, c["floor"] * 12.5e3) > MAX_ENV_CV:
         return None                                           # not constant envelope: not FSK
     d = fsk4.discriminator(y, fs)
     # the symbol-rate line is reported, not required: in a 34 ms block it is too weak to gate on (a DMR burst at
@@ -156,7 +217,8 @@ def _fsk(ch, c, dur):
         pos = [p for p, _ in hits]
         n_frame = fsk4.frame_consistent(pos, fs, sr)
         # a 34 ms block holds at most one 40 ms NXDN frame: one exact sync word, or several on the frame grid
-        if n_frame >= 2 or any(e == 0 for _, e in hits):
+        # (a weak candidate, picked from the smoothed spectrum: only several on the frame grid)
+        if n_frame >= 2 or (not c.get("weak") and any(e == 0 for _, e in hits)):
             half = 3.125e3 if sr == 2400 else 6.25e3
             return [Emission(family="nxdn", label="nxdn", start_us=pos[0] / fs * 1e6, end_us=dur * 1e6,
                              f_lo_mhz=(c["f_hz"] - half) / 1e6, f_hi_mhz=(c["f_hz"] + half) / 1e6,

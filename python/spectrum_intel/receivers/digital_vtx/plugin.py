@@ -13,6 +13,7 @@ CELLULAR = re.compile(r"^[bn]\d")    # LTE / NR band keys in core.bands_india
 HERELINK_MIN_HZ = 2.400e9
 UNKNOWN_HOP_LABEL = "unknown frequency-hopping link"
 UNKNOWN_HOP_CONF = 0.5             # PLAN I3: an unknown hopping link (technology named, make unknown)
+NAMED_HOP_SUFFIX = "-like hopping link (hop timing)"   # a hop train named from its timing only (catalog.hop_model)
 UNKNOWN_HOP_EXPLAINED = 0.3        # a train with >= this share of its channels inside another receiver's signal is
                                    # that receiver's (Bluetooth, ELRS, DJI uplink, Wi-Fi): dropped          # below: LTE band 40 (same PHY), left to the LTE decoder
 NUMEROLOGY_NAMES = {"lte_like": "LTE-like: DJI OcuSync / O3, CubePilot, Autel", "dji_like": "DJI OcuSync-like",
@@ -26,6 +27,7 @@ class DigitalVtxDecoder(EmissionReceiver):
     name = "digital_vtx"
     protocol = "Herelink / HDZero / unknown OFDM video link"
     key = "digital_vtx"
+    after = ("analog_vtx",)          # reads the line-locked analog videos it found (ctx.cache["analog_vtx"])
     method = "receivers.digital_vtx (research receiver)"
     steps = ["Herelink: LTE PSS (ZC 25/29/34) fold on the 5 ms half-frame over the band, carrier search, "
              "SSS decode -> PCI, CP-phase CFO, subframe activity -> control / video / uplink",
@@ -51,7 +53,9 @@ class DigitalVtxDecoder(EmissionReceiver):
         from .detector import detect
         if not self._triggered(ctx):
             return []
-        em = detect(ctx.cap.iq, ctx.cap.fs, ctx.cap.fc, {"report_wifi": False})
+        fc = ctx.cap.fc
+        video = [(e.f_lo_mhz * 1e6 - fc, e.f_hi_mhz * 1e6 - fc) for e in ctx.cache.get("analog_vtx") or ()]
+        em = detect(ctx.cap.iq, ctx.cap.fs, fc, {"report_wifi": False, "analog_video": video})
         return em + self._hop_trains(ctx, em)
 
     @staticmethod
@@ -198,19 +202,26 @@ class DigitalVtxDecoder(EmissionReceiver):
     def _drop_explained_unknown_hops(self, signals):
         """PLAN I3: an unknown hop train is dropped (recorded on the host) when another receiver's signal -- Bluetooth,
         ELRS / RC links, a DJI uplink, Wi-Fi, a blind OFDM link -- covers >= UNKNOWN_HOP_EXPLAINED of its channels
-        (> half the hop width, overlapping in time): that receiver names it better."""
+        (> half the hop width, overlapping in time): that receiver names it better. A train named only from its hop
+        timing (catalog.hop_model, "... (hop timing)") is dropped the same way when the other receiver DECODED those
+        hops (status success: CRC-verified), e.g. a Semtech FLRC link whose 0.93 ms x 1.35 MHz packets every 1.06 ms
+        also fit the Autel SkyLink uplink timing (bench 2026-12-16, HOLI_20261215_121310_246)."""
         unk = [s for s in signals if s.features.get("decoder") == self.name and s.label.startswith(UNKNOWN_HOP_LABEL)]
-        if not unk:
+        named = [s for s in signals if s.features.get("decoder") == self.name and s.label.endswith(NAMED_HOP_SUFFIX)]
+        if not unk and not named:
             return signals
         others = [s for s in signals if s not in unk]
+        decoded = [s for s in signals if s.features.get("decoder") != self.name
+                   and (s.decoded or {}).get("status") == "success"]
         trains = {}
-        for s in unk:
-            trains.setdefault(s.features["_emissions"][0].features["train_id"], []).append(s)
+        for s in unk + named:
+            trains.setdefault((s in named, s.features["_emissions"][0].features["train_id"]), []).append(s)
         drop = set()
-        for members in trains.values():
+        for (is_named, _), members in trains.items():
+            hosts = decoded if is_named else others
             hits = []
             for s in members:
-                host = next((o for o in others if min(o.f1, s.f1) - max(o.f0, s.f0) > 0.5 * min(o.bw, s.bw)
+                host = next((o for o in hosts if min(o.f1, s.f1) - max(o.f0, s.f0) > 0.5 * min(o.bw, s.bw)
                              and any(min(a.t1, b.t1) > max(a.t0, b.t0) for a in o.bursts for b in s.bursts)), None)
                 if host is not None:
                     hits.append((s, host))
@@ -235,7 +246,9 @@ class DigitalVtxDecoder(EmissionReceiver):
                 "tx_antennas", "system_candidates", "channel", "bandwidth_mode", "fft_size", "sample_rate_msps",
                 "used_subcarriers", "continual_pilots", "pilot_coherence", "data_coherence", "cp_fold_contrast",
                 "lattice_fit", "hop_channels_mhz", "hop_rate_per_s", "hop_span_mhz",
-                "n_symbols", "preamble_ms", "frame_symbols", "frame_rate_fps", "band_context", "sync", "system_id")
+                "n_symbols", "preamble_ms", "frame_symbols", "frame_rate_fps", "band_context", "sync", "system_id",
+                "lte_pss", "system_like", "preamble_z", "found_by", "preamble_times_ms", "preamble_period_ms",
+                "n_preambles", "preamble_carrier_mhz")
         fields = _clean({k: F.get(k) for k in keys if F.get(k) is not None})
         fields.update(n_bursts=len(em), labels=dict(labels))
         if e.label == "hop_train" and F.get("model"):
@@ -251,6 +264,13 @@ class DigitalVtxDecoder(EmissionReceiver):
                                   (F.get("tx_antennas") or {}).get("tx_antennas"))
             if mb:
                 fields["model"] = mb
+        if F.get("system_like"):                      # LTE PSS without SSS + numerology (inferred)
+            from .catalog import MODELS
+            from spectrum_intel.core.drone_models import model_block
+            fam, ms = MODELS.get(F["system_like"], (F["system_like"], ()))
+            p = F.get("lte_pss") or {}
+            fields["model"] = model_block(fam, list(ms), [f"system {F['system_like']} (research catalog)",
+                                          f"LTE PSS N_ID2 {p.get('nid2')} without SSS"], "inferred")
         sid = F.get("system_id")
         if sid:                                       # sync-sequence identification overrides the numerology catalog
             fields["model"] = sid["model"]
@@ -315,7 +335,9 @@ class DigitalVtxDecoder(EmissionReceiver):
             num, role = F.get("numerology"), F.get("role")
             hopping = (F.get("n_channels") or 0) >= 2
             kind = "hopping" if hopping else "narrowband burst"
-            if role == "drone":
+            if sid:                                   # identified by its preamble (walksnail.py)
+                label = f"{sid['system']}-like goggle / VRX uplink (preamble)"
+            elif role == "drone":
                 label = f"OFDM {'hopping ' if hopping else ''}RC uplink-like ({NUMEROLOGY_NAMES.get(num, num)} numerology, {sc} kHz SCS)"
             elif role == "infrastructure":
                 label = f"OFDM fixed-wireless uplink-like ({NUMEROLOGY_NAMES.get(num, num)} numerology, {sc} kHz SCS)"
@@ -329,15 +351,28 @@ class DigitalVtxDecoder(EmissionReceiver):
                   f"channel ({F.get('channel_mhz')} MHz), {F.get('n_hops')} hops on {F.get('n_channels')} channel(s) in "
                   f"the capture, {F.get('hop_us')} us x {F.get('hop_bw_mhz')} MHz each, hop period "
                   f"{F.get('hop_period_ms')} ms" + (f"; same numerology as the OFDM link at {pl} MHz" if pl else ""))
+            if sid:
+                reason = (f"identified by its sync sequence ({sid['sequence']}); the payload is proprietary / "
+                          "encrypted")
+                ev = (f"matched preamble search: {F.get('n_hops')} burst(s) of {F.get('hop_us')} us x "
+                      f"{F.get('hop_bw_mhz')} MHz at {F.get('channel_mhz')} MHz, preamble z {F.get('preamble_z')}, "
+                      f"burst period {F.get('hop_period_ms')} ms; OFDM Tu {F.get('tu_us')} us, CP {F.get('cp_us')} us "
+                      "(bench numerology)")
         else:
             status = "partial"
             scs = F.get("scs_khz", 0)
             sc = f"{scs:.2f}".rstrip("0").rstrip(".")
             role, num = F.get("role"), F.get("numerology")
             hop_like = F.get("unsegmented") == "short_or_hopping_bursts"   # strong but unsegmented: role unknown
-            if sid:
+            if sid and sid.get("label"):                   # identified by a fixed preamble (lightbridge.py)
+                label = sid["label"]
+            elif sid:
                 mdl = sid["model"].get("model")
                 label = f"{sid['system']} video link" + (f" ({mdl})" if mdl else "")
+            elif F.get("system_like"):                      # LTE PSS without SSS + numerology: inferred, "-like"
+                from .catalog import MODELS
+                label = (f"{MODELS.get(F['system_like'], (F['system_like'],))[0]}-like drone video link "
+                         f"(LTE-like PSS without cell id, {sc} kHz SCS)")
             elif hop_like and role in ("drone", "infrastructure"):
                 label = f"OFDM link-like ({NUMEROLOGY_NAMES.get(num, num)} numerology, {sc} kHz SCS)"
             elif role == "drone":
@@ -350,7 +385,7 @@ class DigitalVtxDecoder(EmissionReceiver):
                 label += ", short or hopping bursts"
             elif F.get("low_snr"):                          # confirmed over the whole capture but below the burst floor
                 label += ", low SNR"
-            if F.get("band_context"):                       # outside the ISM / FPV bands (PLAN G8)
+            if F.get("band_context") and not (sid and sid.get("label")):   # outside the ISM / FPV bands (PLAN G8)
                 label += " in the " + F["band_context"].split(" (")[0]
             reason = (f"CP-OFDM link found blindly and identified by its sync sequence ({sid['sequence']}); the "
                       "payload is proprietary / encrypted" if sid else
@@ -374,6 +409,17 @@ class DigitalVtxDecoder(EmissionReceiver):
                         f"SNR {F.get('link_snr_db')} dB")
             ev = (f"blind CP-OFDM: Tu {F.get('tu_us')} us, CP {F.get('cp_us')} us ({F.get('cp_fraction')} Tu), "
                   f"{F.get('bw_mhz')} MHz at {F.get('carrier_mhz')} MHz, {bursts}, {tail}")
+            if F.get("found_by") == "lightbridge_preamble":   # below the CP floor: found by its preamble only
+                reason = (f"identified by its fixed preamble ({sid['sequence']}) in a matched search below the CP "
+                          "floor; the video payload is proprietary / encrypted")
+                ev = (f"matched preamble search: {F.get('n_preambles')} preamble(s) at {F.get('preamble_times_ms')} ms, "
+                      f"z {F.get('preamble_z')}, period {F.get('preamble_period_ms')} ms, carrier "
+                      f"{F.get('preamble_carrier_mhz')} MHz, SNR {F.get('link_snr_db')} dB; numerology from the "
+                      f"template: Tu {F.get('tu_us')} us, CP {F.get('cp_us')} us, {F.get('used_subcarriers')} "
+                      f"subcarriers, {F.get('bw_mhz')} MHz")
+            elif F.get("preamble_z") is not None and sid:
+                ev += (f"; Lightbridge preamble: {F.get('n_preambles')} at {F.get('preamble_times_ms')} ms, z "
+                       f"{F.get('preamble_z')}, period {F.get('preamble_period_ms')} ms")
             if F.get("band_context"):
                 ev += f"; band: {F['band_context']}"
             tx = F.get("tx_antennas") or {}
@@ -385,6 +431,11 @@ class DigitalVtxDecoder(EmissionReceiver):
                 ev += f"; transmit streams: {tx['verdict']}" + (f" ({tx['note']})" if tx.get("note") else "")
             if F.get("sync"):
                 ev += "; sync: " + ", ".join(_seq_text(q) for q in F["sync"][:3])
+            if F.get("lte_pss"):
+                p = F["lte_pss"]
+                ev += (f"; LTE PSS N_ID2 {p['nid2']} (root {p['root']}) at {p['carrier_mhz']} MHz, window SNR "
+                       f"{p['window_snr_db']} dB, {p['pss_instances']}/{p['pss_total']} on the 5 ms grid, no SSS "
+                       "(cell id): not an LTE cell / Herelink")
             sc = F.get("system_candidates") or []
             if sc and not sid:
                 ev += (f"; most like {sc[0]['system']} (research catalog, matched {', '.join(sc[0]['matched'])}"

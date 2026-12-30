@@ -67,6 +67,22 @@ class EmissionReceiver(Decoder):
     def group_key(self, e):
         return (e.label.split("_sf")[0] if "lora" in e.label else e.label, round(e.center_mhz, 1))
 
+    box_mode = False                 # True: box_signals() runs the capture flow on the padded box (analyze_box)
+
+    def box_signals(self, ctx):
+        """Box mode: the receiver's capture-wide detect() on the padded box (the box with zeros at both ends), every
+        burst moved to box time (receivers whose detector handles a short, burst-filled input; box_mode = True)."""
+        if not self.box_mode:
+            return None
+        pad_us = ctx.cache["box"]["pad_s"] * 1e6
+        dur_us = ctx.cache["box"]["duration_s"] * 1e6
+        for e in self.emissions(ctx):
+            if not getattr(e, "_box_time", False):
+                e.start_us = min(max(e.start_us - pad_us, 0.0), dur_us)
+                e.end_us = min(max(e.end_us - pad_us, e.start_us), dur_us)
+                e._box_time = True
+        return self.capture_signals(ctx)
+
     def capture_signals(self, ctx):
         groups = {}
         for e in self.emissions(ctx):

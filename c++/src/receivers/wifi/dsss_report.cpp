@@ -8,6 +8,7 @@
 
 #include "core/bands_india.hpp"
 #include "core/drone_models.hpp"
+#include "receivers/wifi/droneid.hpp"
 #include "core/npcompat.hpp"
 #include "core/pyfmt.hpp"
 #include "receivers/wifi/pyutil.hpp"
@@ -192,9 +193,16 @@ Json station_table(const std::vector<const Json*>& frames) {
   return out;
 }
 
-Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double block_s) {
+const char* const kStepBox =
+    "box mode (one detection box): a frame cut by the box's end is decoded up to the cut; a beacon / probe "
+    "response start is kept without its FCS only when self-consistent (mac80211.header_only: version 0, "
+    "address 2 = address 3, unicast BSSID, broadcast receiver, beacon interval 16-2048 TU, SSID then "
+    "Supported Rates elements), marked header_only";
+
+Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double block_s, bool box) {
   Summary res;
   res.steps = steps();
+  if (box) res.steps.push_back(kStepBox);
   res.steps.push_back(fmt("%zu PLCP headers with valid CRC-16 in capture; %zu attributed to this signal", n_all,
                           mine.size()));
   res.method = kMethod;
@@ -204,9 +212,14 @@ Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double blo
     res.reason = "no Barker-spread PLCP header with valid CRC-16 in this signal's span";
     return res;
   }
-  std::vector<const Json*> fcs;
+  std::vector<const Json*> fcs, hdr;
   for (const Json* p : mine)
     if (truthy(jget(*p, "fcs_ok"))) fcs.push_back(p);
+  // python box mode: a beacon / probe response cut by the box, kept on its own redundancy (header only)
+  for (const Json* p : mine)
+    if (!truthy(jget(*p, "fcs_ok")) && truthy(jget(jget(*p, "mac"), "header_only"))) hdr.push_back(p);
+  std::vector<const Json*> okl = fcs;
+  okl.insert(okl.end(), hdr.begin(), hdr.end());
   // Counter(channel).most_common(1): the first channel with the highest count
   std::vector<std::pair<int, int>> cc;
   for (const Json* p : mine) {
@@ -218,7 +231,7 @@ Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double blo
   int ch = cc[0].first, best = cc[0].second;
   for (const auto& [c, n] : cc)
     if (n > best) ch = c, best = n;
-  const Json bss = bss_table(fcs), stations = station_table(fcs);
+  const Json bss = bss_table(okl), stations = station_table(okl);
   dvec snr, cfo;
   int64_t ncorr = 0;
   Json rates = Json::object(), pres = Json::object(), chans = Json::object(), ftypes = Json::object();
@@ -230,8 +243,9 @@ Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double blo
     count(pres, jget(*p, "preamble"));
     count(chans, jget(*p, "channel"));
   }
-  for (const Json* p : fcs) {
+  for (const Json* p : fcs)
     if (truthy(jget(*p, "symbols_corrected"))) ++ncorr;
+  for (const Json* p : okl) {
     const Json& m = (*p)["mac"];
     if (truthy(jget(m, "bssid"))) bssids.insert(m["bssid"].get<std::string>());
     if (truthy(jget(m, "ssid"))) ssids.insert(m["ssid"].get<std::string>());
@@ -252,7 +266,8 @@ Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double blo
   f["bssids"] = sorted_strings(bssids);
   f["ssids"] = sorted_strings(ssids);
   f["frame_types"] = ftypes;
-  f["n_frames"] = fcs.size();
+  f["n_frames"] = okl.size();
+  if (!hdr.empty()) f["n_header_only"] = hdr.size();
   f["bss"] = bss;
   f["stations"] = stations;
   Json frames = Json::array(), ppdus = Json::array();
@@ -262,9 +277,14 @@ Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double blo
   f["ppdus"] = ppdus;
   {  // research, PLAN M2: manufacturer from the Remote ID serial (python: the last frame's remote_id)
     const Json* rid = nullptr;
-    for (const Json* p : fcs)
+    for (const Json* p : okl)
       if (truthy(jget((*p)["mac"], "remote_id"))) rid = &(*p)["mac"]["remote_id"];
-    if (rid) f["model"] = drone_models::remote_id_model(*rid);
+    if (rid) {
+      f["model"] = drone_models::remote_id_model(*rid);
+      std::vector<const Json*> mp;
+      for (const Json* p : okl) mp.push_back(&(*p)["mac"]);
+      f["remote_id_macs"] = droneid::remote_id_macs(mp);  // every frame: no identity token for them (api/identity)
+    }
   }
   if (block_s > 0) {  // research, PLAN W1 (python plugin_dsss: field.py frames)
     std::vector<Json> frames;
@@ -277,7 +297,7 @@ Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double blo
       if (!truthy(ta)) ta = jget(m, "sa");
       const double t0 = (*p)["start_s"].get<double>(), t1 = (*p)["end_s"].get<double>();
       frames.push_back({{"t0", t0}, {"t1", t1}, {"dur_us", (t1 - t0) * 1e6}, {"bytes", pb}, {"ta", ta},
-                        {"macs", ok && truthy(m) ? Json::array({m}) : Json::array()},
+                        {"macs", truthy(m) && (ok || truthy(jget(m, "header_only"))) ? Json::array({m}) : Json::array()},
                         {"ctrl", jget(m, "type") == "ctrl" || (!ok && pbn <= 40)},
                         {"video", truthy(jget(jget(m, "ipv4"), "video"))}});
     }
@@ -291,7 +311,10 @@ Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double blo
   const bool ok = !fcs.empty();
   res.status = ok ? "success" : "partial";
   res.fields = f;
-  res.reason = ok ? "" : "PLCP headers decoded (CRC-16 ok) but no PSDU passed FCS";
+  res.reason = ok ? ""
+               : !hdr.empty() ? "frames cut by the box before their FCS: beacon / probe-response headers kept on "
+                                "their own consistency checks (header only)"
+                              : "PLCP headers decoded (CRC-16 ok) but no PSDU passed FCS";
   const auto [suf, dev] = ofdm_report::drone_label(f);
   res.label = "Wi-Fi 802.11b DSSS ch" + std::to_string(ch) + suf;
   res.confidence = ok ? 0.97 : 0.9;
@@ -299,6 +322,7 @@ Summary summarise(const std::vector<const Json*>& mine, size_t n_all, double blo
   res.span = std::make_pair(fch - 11e6, fch + 11e6);
   std::string ev = std::to_string(mine.size()) + " 802.11b PLCP headers with valid CRC-16";
   if (ok) ev += "; " + std::to_string(fcs.size()) + " MPDUs pass FCS";
+  if (!hdr.empty()) ev += "; " + std::to_string(hdr.size()) + " beacon headers without FCS (cut by the box)";
   if (!bss.empty()) ev += "; " + std::to_string(bss.size()) + " BSS: " + names;
   res.evidence = ev + dev;
   return res;
@@ -353,6 +377,58 @@ Summary barker_only(const std::vector<const Json*>& regs) {
   res.evidence = fmt("Barker-11 matched-filter coherence %.2f (noise ~0.05) over %.0f us on ch%s; ",
                      (*r)["coherence"].get<double>(), dur * 1e6, pstr((*r)["channel"]).c_str()) +
                  why;
+  return res;
+}
+
+Summary preamble_only(const std::vector<const Json*>& g) {
+  const Json* best = g[0];
+  double rmax = (*g[0])["barker_ratio"].get<double>();
+  for (const Json* w : g) {
+    if ((*w)["sync_metric"].get<double>() > (*best)["sync_metric"].get<double>()) best = w;
+    rmax = std::max(rmax, (*w)["barker_ratio"].get<double>());
+  }
+  const int ch = (*best)["channel"].get<int>();
+  const double f = wifi24(ch);
+  Json fl = Json::object();
+  fl["channel"] = ch;
+  fl["center_mhz"] = f / 1e6;
+  fl["n_preambles"] = g.size();
+  Json pre = Json::object();
+  for (const Json* w : g) count(pre, (*w)["preamble"]);
+  fl["preambles"] = pre;
+  fl["sync_metric_max"] = (*best)["sync_metric"];
+  fl["barker_ratio_max"] = rmax;
+  Json rg = Json::array();
+  for (size_t i = 0; i < g.size() && i < 50; ++i) {
+    const Json& w = *g[i];
+    Json o = Json::object();
+    o["t_start_s"] = py_round(w["t0"].get<double>(), 6);
+    o["t_end_s"] = py_round(w["t1"].get<double>(), 6);
+    o["channel"] = w["channel"];
+    o["sync_metric"] = w["sync_metric"];
+    o["preamble"] = w["preamble"];
+    rg.push_back(o);
+  }
+  fl["regions"] = rg;
+  Summary res;
+  res.status = "partial";
+  res.method = kMethodBarker;
+  res.steps = steps();
+  res.steps.push_back(
+      "weak preambles (dsss.weak_preambles): |Barker-11 MF|^2 over 64 symbols per sample phase, peak/mean "
+      "> 1.8 (noise max ~1.66); at the dominant phase, the differential Barker symbols correlated with the "
+      "127 shifts of the 802.11 scrambler's SYNC m-sequence (x^7+x^4+1), |corr|^2 / (W mean|D|^2) >= 22 (long, W 120) / 30 (short, W 52) "
+      "(noise: exponential(1)); only at the start of each Barker run; one per PPDU (best channel within +-3), none where a PLCP header decoded");
+  res.fields = fl;
+  res.reason = "802.11b preambles found below the PLCP-header decode threshold: Barker-11 spreading at 1 Msym/s "
+               "whose SYNC field follows the 802.11 scrambler m-sequence; header and payload too weak to decode";
+  res.label = "Wi-Fi 802.11b DSSS-like (preamble only, below the header decode threshold)";
+  res.confidence = 0.7;
+  res.modulation = "DSSS Barker-11 1 Msym/s";
+  res.span = std::make_pair(f - 11e6, f + 11e6);
+  res.evidence = fmt("%zu preamble(s) on ch%d: SYNC m-sequence correlation up to %.0f (noise: exponential(1), "
+                     "threshold 22 / 30), Barker-11 energy peak/mean up to %.2f over 64 symbols",
+                     g.size(), ch, (*best)["sync_metric"].get<double>(), rmax);
   return res;
 }
 

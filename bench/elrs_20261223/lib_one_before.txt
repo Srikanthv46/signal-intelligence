@@ -1,0 +1,126 @@
+== EXPRESSELRS_100HZ_CONTROL_20261223_131645_772 34.01 s
+    8464.9  2438.416 elrs_lora_sf8_bw812.5k       snr  -4.7 pre 12 pay 18 OTA4 RCDATA / LINKSTATS None control high
+== EXPRESSELRS_100HZ_20261223_130854_947 34.77 s
+     567.7  2457.416 elrs_lora_sf7_bw812.5k       snr   9.9 pre 12 pay 32 OTA8 RCDATA / LINKSTATS True control certain
+     567.7  2417.417 elrs_lora_sf7_bw812.5k       snr   9.3 pre 12 pay 32 OTA8 RCDATA / LINKSTATS True control certain
+    8709.1  2417.415 elrs_lora_sf7_bw812.5k       snr  11.2 pre 12 pay 32 OTA8 DATA True telemetry high
+    8719.4  2457.415 elrs_lora_sf7_bw812.5k       snr   1.3 pre 12 pay 32 OTA8 DATA True telemetry high
+   20567.7  2457.416 elrs_lora_sf7_bw812.5k       snr  11.0 pre 12 pay 28 OTA8 RCDATA / LINKSTATS True control certain
+   20567.7  2417.417 elrs_lora_sf7_bw812.5k       snr   8.7 pre 12 pay 32 OTA8 RCDATA / LINKSTATS True control certain
+   28756.6  2449.415 elrs_lora_sf7_bw812.5k       snr   8.3 pre 12 pay 7 None None None None None
+== EXPRESSELRS_150HZ_20261223_130828_767 26.2 s
+     134.0  2461.416 elrs_lora_sf7_bw812.5k       snr  -2.0 pre 12 pay 20 OTA4 DATA True telemetry certain
+     141.6  2421.415 elrs_lora_sf7_bw812.5k       snr   8.7 pre 12 pay 20 OTA4 DATA True telemetry certain
+    7070.1  2461.417 elrs_lora_sf7_bw812.5k       snr  -8.1 pre 12 pay 21 OTA4 RCDATA / LINKSTATS True control certain
+   13518.8  2441.415 elrs_lora_sf7_bw812.5k       snr  11.6 pre 12 pay 21 OTA4 DATA True telemetry certain
+   20406.3  2441.417 elrs_lora_sf7_bw812.5k       snr   5.6 pre 12 pay 16 OTA4 RCDATA / LINKSTATS True control certain
+   26801.9  2441.415 elrs_lora_sf7_bw812.5k       snr   9.1 pre 12 pay 20 OTA4 DATA True telemetry certain
+   26845.6  2412.648 lora_sf7_bw812.5k            snr -12.6 pre 8 pay 14 None None None None None
+== EXPRESSELRS_250HZ_20261223_130751_277 33.09 s
+    1305.3  2459.417 elrs_lora_sf6_bw812.5k       snr   1.1 pre 14 pay 24 OTA4 RCDATA / LINKSTATS True control certain
+    1305.5  2419.416 elrs_lora_sf6_bw812.5k       snr   2.9 pre 14 pay 24 OTA4 RCDATA / LINKSTATS True control certain
+    5198.7  2446.274 elrs_like_lora_preamble_sf6_bw812.5k snr  None pre 14 pay None None None None None None
+    9294.6  2446.477 elrs_like_lora_preamble_sf6_bw812.5k snr  None pre 14 pay None None None None None None
+   13135.0  2446.416 elrs_lora_sf6_bw812.5k       snr  -4.6 pre 14 pay 24 OTA4 RCDATA / LINKSTATS True telemetry high
+   17305.5  2446.417 elrs_lora_sf6_bw812.5k       snr   1.6 pre 14 pay 24 OTA4 RCDATA / LINKSTATS True control certain
+   21172.3  2460.416 elrs_lora_sf6_bw812.5k       snr  -6.2 pre 14 pay 24 OTA4 RCDATA / LINKSTATS True telemetry high
+   21180.1  2420.416 elrs_lora_sf6_bw812.5k       snr  -3.9 pre 14 pay 24 OTA4 RCDATA / LINKSTATS True telemetry high
+   25305.1  2460.418 elrs_lora_sf6_bw812.5k       snr   2.7 pre 14 pay 24 OTA4 RCDATA / LINKSTATS True control certain
+   29127.2  2460.415 elrs_lora_sf6_bw812.5k       snr  -0.5 pre 14 pay 24 OTA4 RCDATA / LINKSTATS True telemetry high
+   29135.2  2420.415 elrs_lora_sf6_bw812.5k       snr  -1.3 pre 14 pay 24 OTA4 RCDATA / LINKSTATS True telemetry high
+== EXPRESSELRS_333HZ_20261223_130424_848 31.28 s
+    1237.0  2448.419 elrs_lora_sf5_bw812.5k       snr   4.4 pre 12 pay 44 OTA8 RCDATA / LINKSTATS True unknown unknown
+    4239.9  2448.418 elrs_lora_sf5_bw812.5k       snr   4.5 pre 12 pay 44 OTA8 RCDATA / LINKSTATS True control certain
+    7243.0  2448.418 elrs_lora_sf5_bw812.5k       snr   4.1 pre 12 pay 44 OTA8 RCDATA / LINKSTATS True unknown unknown
+   10246.3  2448.418 elrs_lora_sf5_bw812.5k       snr   4.1 pre 12 pay 44 OTA8 RCDATA / LINKSTATS True control certain
+   13193.6  2438.352 elrs_like_lora_preamble_sf5_bw812.5k snr  None pre 13 pay None None None None None None
+   16173.2  2438.417 elrs_lora_sf5_bw812.5k       snr   1.2 pre 14 pay 44 OTA8 RCDATA / LINKSTATS True control certain
+   19255.3  2438.417 elrs_lora_sf5_bw812.5k       snr   3.0 pre 12 pay 17 OTA8 RCDATA / LINKSTATS True unknown unknown
+   22179.2  2438.417 elrs_lora_sf5_bw812.5k       snr   1.5 pre 14 pay 44 OTA8 RCDATA / LINKSTATS True control certain
+   25260.6  2458.418 elrs_lora_sf5_bw812.5k       snr  -0.3 pre 12 pay 44 OTA8 RCDATA / LINKSTATS True unknown unknown
+   25260.7  2418.416 elrs_lora_sf5_bw812.5k       snr   1.8 pre 12 pay 44 OTA8 RCDATA / LINKSTATS True unknown unknown
+   28224.6  2458.420 elrs_lora_sf5_bw812.5k       snr  -3.8 pre 13 pay 43 None None None None None
+   28264.1  2418.417 elrs_lora_sf5_bw812.5k       snr  -1.7 pre 12 pay 36 OTA8 RCDATA / LINKSTATS True control certain
+   31267.1  2418.418 elrs_lora_sf5_bw812.5k       snr  -4.6 pre 12 pay 15 None None None None None
+   31267.2  2458.418 elrs_lora_sf5_bw812.5k       snr  -3.8 pre 12 pay 16 None None None None None
+== EXPRESSELRS_500HZ_20261223_130133_868 40.17 s
+    1242.3  2417.418 elrs_lora_sf5_bw812.5k       snr   6.1 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+    1242.4  2457.419 elrs_lora_sf5_bw812.5k       snr   6.2 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+    3243.1  2417.418 elrs_lora_sf5_bw812.5k       snr   6.6 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+    3243.2  2457.419 elrs_lora_sf5_bw812.5k       snr   6.3 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+    5163.1  2417.418 elrs_lora_sf5_bw812.5k       snr   6.0 pre 14 pay 22 OTA4 RCDATA / LINKSTATS True control high
+    5242.0  2457.419 elrs_lora_sf5_bw812.5k       snr   6.9 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+    7242.0  2417.418 elrs_lora_sf5_bw812.5k       snr   5.1 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+    7242.0  2457.419 elrs_lora_sf5_bw812.5k       snr   6.5 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+    9242.1  2423.419 elrs_lora_sf5_bw812.5k       snr   2.2 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+    9242.1  2463.422 elrs_lora_sf5_bw812.5k       snr  -4.1 pre 12 pay 21 None None None None None
+   11242.4  2463.419 elrs_lora_sf5_bw812.5k       snr  -4.2 pre 12 pay 20 None None None None None
+   11242.4  2423.418 elrs_lora_sf5_bw812.5k       snr   2.8 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+   13164.2  2463.420 elrs_lora_sf5_bw812.5k       snr  -3.2 pre 14 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   13243.0  2423.418 elrs_lora_sf5_bw812.5k       snr   3.8 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   15162.9  2463.419 elrs_lora_sf5_bw812.5k       snr  -1.8 pre 14 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+   15241.8  2423.417 elrs_lora_sf5_bw812.5k       snr   4.7 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+   17242.2  2467.419 elrs_lora_sf5_bw812.5k       snr   9.0 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   17242.2  2427.419 elrs_lora_sf5_bw812.5k       snr   2.5 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   19241.9  2467.418 elrs_lora_sf5_bw812.5k       snr   9.4 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+   19242.0  2427.420 elrs_lora_sf5_bw812.5k       snr   2.7 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+   21241.9  2467.419 elrs_lora_sf5_bw812.5k       snr   8.5 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   21242.0  2427.419 elrs_lora_sf5_bw812.5k       snr   4.1 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   23241.8  2467.418 elrs_lora_sf5_bw812.5k       snr   8.7 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+   23242.0  2427.419 elrs_lora_sf5_bw812.5k       snr   6.2 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+   25241.8  2417.419 elrs_lora_sf5_bw812.5k       snr   3.7 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   25241.9  2457.419 elrs_lora_sf5_bw812.5k       snr   8.5 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   27241.5  2417.419 elrs_lora_sf5_bw812.5k       snr   1.3 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+   27241.7  2457.418 elrs_lora_sf5_bw812.5k       snr   9.6 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control certain
+   29241.5  2417.418 elrs_lora_sf5_bw812.5k       snr   2.7 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   29241.7  2457.418 elrs_lora_sf5_bw812.5k       snr   9.1 pre 12 pay 22 OTA4 RCDATA / LINKSTATS True control high
+   31242.1  2417.419 elrs_lora_sf5_bw812.5k       snr   5.2 pre 12 pay 17 None None None None None
+   31242.1  2457.418 elrs_lora_sf5_bw812.5k       snr   9.4 pre 12 pay 17 None None None None None
+== EXPRESSELRS_50HZ_20261223_131057_186 23.86 s
+    6659.6  2451.416 elrs_lora_sf8_bw812.5k       snr  -4.0 pre 12 pay 18 OTA4 RCDATA / LINKSTATS None control high
+== EXPRESSELRS_50HZ_20261223_130919_915 38.09 s
+   27096.2  2460.289 elrs_like_lora_preamble_sf8_bw812.5k snr  None pre 13 pay None None None None None None
+   27096.2  2420.477 elrs_like_lora_preamble_sf8_bw812.5k snr  None pre 13 pay None None None None None None
+== EXPRESSELRS_BK250_20261223_132525_691 29.71 s
+    5214.3  2455.064 elrs_flrc_like               snr  11.4 pre None pay None None None None None None
+    6756.8  2443.419 elrs_gfsk_like               snr  17.5 pre None pay None None None None None None
+    9941.3  2464.420 elrs_gfsk_like               snr  10.1 pre None pay None None None None None None
+   12758.9  2433.421 elrs_gfsk_like               snr  12.5 pre None pay None None None None None None
+   13748.1  2420.420 elrs_gfsk_like               snr  12.8 pre None pay None None None None None None
+   14754.2  2420.423 elrs_gfsk_like               snr  11.7 pre None pay None None None None None None
+   20764.5  2440.421 elrs_gfsk_like               snr  10.5 pre None pay None None None None None None
+   25730.6  2454.423 elrs_gfsk_like               snr  14.8 pre None pay None None None None None None
+   27826.7  2452.421 elrs_gfsk_like               snr  15.0 pre None pay None None None None None None
+   28749.3  2452.421 elrs_gfsk_like               snr  24.4 pre None pay None None None None None None
+   29746.0  2449.422 elrs_gfsk_like               snr  21.4 pre None pay None None None None None None
+   30076.4  2449.438 elrs_gfsk_like               snr  19.4 pre None pay None None None None None None
+   30754.9  2449.422 elrs_gfsk_like               snr  21.6 pre None pay None None None None None None
+== EXPRESSELRS_BK500_20261223_125807_576 27.49 s
+      35.7  2445.423 elrs_gfsk_like               snr  22.8 pre None pay None None None None None None
+    1029.8  2449.412 elrs_gfsk_like               snr  25.4 pre None pay None None None None None None
+    2035.2  2449.410 elrs_gfsk_like               snr  26.1 pre None pay None None None None None None
+    7040.4  2441.426 elrs_gfsk_like               snr  14.6 pre None pay None None None None None None
+   11030.4  2432.417 elrs_gfsk_like               snr  16.0 pre None pay None None None None None None
+   12036.5  2432.420 elrs_gfsk_like               snr  16.4 pre None pay None None None None None None
+   17030.7  2421.421 elrs_gfsk_like               snr  18.2 pre None pay None None None None None None
+   17039.2  2461.419 elrs_gfsk_like               snr  25.9 pre None pay None None None None None None
+   18036.9  2421.410 elrs_gfsk_like               snr  18.0 pre None pay None None None None None None
+   18042.5  2461.428 elrs_gfsk_like               snr  26.4 pre None pay None None None None None None
+   19039.8  2447.426 elrs_gfsk_like               snr  21.1 pre None pay None None None None None None
+   20042.3  2447.428 elrs_gfsk_like               snr  20.9 pre None pay None None None None None None
+   21030.6  2425.414 elrs_gfsk_like               snr  18.8 pre None pay None None None None None None
+   21039.4  2465.411 elrs_gfsk_like               snr  21.0 pre None pay None None None None None None
+   22036.6  2425.411 elrs_gfsk_like               snr  19.8 pre None pay None None None None None None
+   22044.4  2465.408 elrs_gfsk_like               snr  21.1 pre None pay None None None None None None
+   23036.6  2417.419 elrs_gfsk_like               snr  14.9 pre None pay None None None None None None
+   23039.2  2457.414 elrs_gfsk_like               snr  24.7 pre None pay None None None None None None
+   24034.8  2417.417 elrs_gfsk_like               snr  15.5 pre None pay None None None None None None
+   24041.8  2457.411 elrs_gfsk_like               snr  23.8 pre None pay None None None None None None
+   24235.8  2445.007 elrs_flrc_like               snr  19.3 pre None pay None None None None None None
+   25039.1  2463.431 elrs_gfsk_like               snr  23.4 pre None pay None None None None None None
+   26032.7  2423.423 elrs_gfsk_like               snr  17.7 pre None pay None None None None None None
+   26043.3  2463.430 elrs_gfsk_like               snr  23.9 pre None pay None None None None None None
+   28060.2  2427.424 elrs_gfsk_like               snr  20.3 pre None pay None None None None None None
+   29044.1  2417.425 elrs_gfsk_like               snr  16.0 pre None pay None None None None None None
+   30042.3  2417.425 elrs_gfsk_like               snr  15.6 pre None pay None None None None None None
+   31031.8  2436.423 elrs_gfsk_like               snr   8.5 pre None pay None None None None None None

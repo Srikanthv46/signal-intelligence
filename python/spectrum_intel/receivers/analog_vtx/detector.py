@@ -124,21 +124,21 @@ def match_channel(f_mhz, tol_mhz=3.0):
 
 
 # ============================================================== time-frequency fold
-def tf_power(x, fs):
+def tf_power(x, fs, return_med=False):
     """~1 us Hann STFT, 50 % overlap. Returns q (median-normalised, clipped power),
-    raw P, frame times (s), bin offsets (Hz)."""
+    raw P, frame times (s), bin offsets (Hz) [, the per-bin time median of P + 1e-30]."""
     nfft = int(2 ** round(np.log2(fs * 1e-6)))
     nfft = max(nfft, 8)
     hop = nfft // 2
     n = (len(x) - nfft) // hop + 1
-    idx = np.arange(nfft)[None, :] + hop * np.arange(n)[:, None]
     win = np.hanning(nfft).astype(np.float32)
-    P = np.abs(np.fft.fftshift(np.fft.fft(x[idx] * win, axis=1), axes=1)).astype(np.float32) ** 2
+    seg = np.lib.stride_tricks.sliding_window_view(x, nfft)[:(n - 1) * hop + 1:hop]    # a view: no frame copy
+    P = np.fft.fftshift(np.abs(np.fft.fft(seg * win, axis=1)).astype(np.float32), axes=1) ** 2
     t = (np.arange(n) * hop + nfft / 2) / fs
     f = (np.arange(nfft) - nfft // 2) / nfft * fs
-    med = np.median(P, 0) + 1e-30
+    med = np.median(np.ascontiguousarray(P.T), 1) + 1e-30     # = np.median(P, 0), on contiguous columns (faster)
     q = np.minimum(P / med, CLIP)
-    return q, P, t, f
+    return (q, P, t, f, med) if return_med else (q, P, t, f)
 
 
 def fold(q, t, rate, nb=NB):
@@ -166,31 +166,51 @@ def zscore(F, q_sd, n_per_bin, nb_box):
     return zb, np.maximum(zb, z2)
 
 
-def scan(q, t, f, col_mask=None, ppm_max=PPM_MAX):
-    """Best (score, std, ppm, phase_bin, bin) over all line-rate hypotheses; also the
-    per-hypothesis maxima (for the ppm profile)."""
-    D = t[-1] - t[0]
-    step = 0.6e-6 / D * 1e6                     # residual drift < 0.3 us over the capture
-    ppms = np.arange(-ppm_max, ppm_max + step / 2, step)
-    q_sd = q.std(0)
-    best = None
-    prof = {}
-    for std, nom in NOMINAL.items():
-        nb_box = int(round(SYNC_S * nom["fl"] * NB))
-        prof[std] = []
-        for p in ppms:
-            r = nom["fl"] * (1 + p * 1e-6)
-            F, cnt = fold(q, t, r)
-            zb, zs = zscore(F, q_sd, cnt.mean(), nb_box)
+class Scanner:
+    """All line-rate hypotheses folded and z-scored once; best() then masks columns. The emitter loop asks for the
+    best hypothesis up to MAX_EMITTERS + 1 times with a growing column mask: the folds do not depend on the mask,
+    so they are computed once (same result as folding again on every call; C++ si::analog_vtx::Scanner)."""
+
+    def __init__(self, q, t, f, ppm_max=PPM_MAX):
+        D = t[-1] - t[0]
+        step = 0.6e-6 / D * 1e6                     # residual drift < 0.3 us over the capture
+        self.ppms = np.arange(-ppm_max, ppm_max + step / 2, step)
+        self.q, self.t = q, t
+        self.q_sd = q.std(0)
+        self.hyp = []                               # (std, ppm, rate, zs)
+        for std, nom in NOMINAL.items():
+            nb_box = int(round(SYNC_S * nom["fl"] * NB))
+            for p in self.ppms:
+                r = nom["fl"] * (1 + p * 1e-6)
+                F, cnt = fold(q, t, r)
+                zs = zscore(F, self.q_sd, cnt.mean(), nb_box)[1]
+                self.hyp.append((std, float(p), r, zs))
+
+    def best(self, col_mask=None):
+        """Best (score, std, ppm, phase_bin, bin) over all line-rate hypotheses; also the per-hypothesis maxima
+        (for the ppm profile)."""
+        best = None
+        prof = {k: [] for k in NOMINAL}
+        for std, p, r, zs in self.hyp:
             if col_mask is not None:
+                zs = zs.copy()
                 zs[:, col_mask] = -np.inf
             i = np.unravel_index(np.argmax(zs), zs.shape)
             s = float(zs[i])
             prof[std].append(s)
             if best is None or s > best["score"]:
-                best = dict(score=s, std=std, ppm=float(p), rate=r, b0=int(i[0]), k0=int(i[1]), zb=zb, F=F)
-    best["ppm_profile"] = {k: (ppms, np.array(v)) for k, v in prof.items()}
-    return best
+                best = dict(score=s, std=std, ppm=p, rate=r, b0=int(i[0]), k0=int(i[1]))
+        nb_box = int(round(SYNC_S * NOMINAL[best["std"]]["fl"] * NB))
+        F, cnt = fold(self.q, self.t, best["rate"])
+        best["zb"] = zscore(F, self.q_sd, cnt.mean(), nb_box)[0]
+        best["F"] = F
+        best["ppm_profile"] = {k: (self.ppms, np.array(v)) for k, v in prof.items()}
+        return best
+
+
+def scan(q, t, f, col_mask=None, ppm_max=PPM_MAX):
+    """Best (score, std, ppm, phase_bin, bin) over all line-rate hypotheses (one-shot Scanner)."""
+    return Scanner(q, t, f, ppm_max).best(col_mask)
 
 
 def emitter_columns(zb, b0, k0, f, nbins_win, thr=3.5):
@@ -247,22 +267,52 @@ def _sync_start(prof, rate, nbf):
     return ((c - w / 2) % nbf) / nbf / rate
 
 
+GRID_BLOCK_S = 0.25e-3   # harmonic line-rate search: sub-block length (in-block drift <= 0.08 cycle at m = 127, 160 ppm)
+GRID_NBF = 2048          # ... fine fold per sub-block (harmonic m <= 255 loses <= 3 % to the bin width)
+# (span ppm, step ppm, fold bins nb, smoothing box): the binned estimator this one reproduces
+GRID_PASSES = ((None, 4.0, 256, 1), (6.0, 0.25, 1024, 4))
+
+
+def _block_harmonics(e, efs, rate, M):
+    """Line-rate harmonics 1..M of e per 0.25 ms sub-block: H[k, m-1] = sum over block k of e_i exp(-2 pi i m phase_i),
+    phase_i = frac(t_i rate) (one fine fold per block + an FFT over the fold), and the blocks' centre times."""
+    n = len(e)
+    Lb = max(1, int(round(GRID_BLOCK_S * efs)))
+    K = -(-n // Lb)
+    i = np.arange(n)
+    b = (np.mod(i / efs * rate, 1.0) * GRID_NBF).astype(np.int64)
+    S = np.bincount((i // Lb) * GRID_NBF + b, e, K * GRID_NBF).reshape(K, GRID_NBF)
+    H = np.fft.rfft(S, axis=1)[:, 1:M + 1]
+    cnt = np.bincount(i // Lb, minlength=K)
+    tc = (np.bincount(i // Lb, i, K) / cnt) / efs
+    return H, tc
+
+
 def grid_line_rate(e, efs, rate, span_ppm=160.0):
-    """Line rate that makes the folded sync leading edge sharpest (energy of the
-    leading-edge profile): coarse 4 ppm / 0.25 us bins, then fine 0.25 ppm / 62 ns bins.
-    Robust at low SNR (it integrates the whole capture), quantised at ~0.3 ppm."""
-    tt = np.arange(len(e)) / efs
-    def sharp(r, nb):
-        # energy of the folded profile = sum of |line-rate harmonics|^2 (classic period
-        # estimator); a short box tames the per-bin noise of the fine fold
-        p = _fold_prof((np.mod(tt * r, 1.0) * nb).astype(np.int64), e, nb)
-        p = ndimage.uniform_filter1d(p, max(nb // 256, 1), mode="wrap")
-        return np.sum((p - p.mean()) ** 2)
-    for span, step, nb in ((span_ppm, 4.0, 256), (6.0, 0.25, 1024)):
+    """Line rate that makes the folded sync leading edge sharpest, coarse 4 ppm then fine 0.25 ppm (quantised at
+    ~0.3 ppm, robust at low SNR: it integrates the whole capture). Sharpness = energy of the folded profile = sum over
+    the line-rate harmonics m of w_m |A_m(r)|^2 (Parseval; w_m: the bin width and smoothing box of the profile it
+    replaces, nb = 256 / box 1 coarse, nb = 1024 / box 4 fine). A_m(r) is built from per-0.25 ms-block harmonics at the
+    centre rate, phase-rotated per hypothesis (A_m(r) = sum_k H_k,m exp(-2 pi i m (r - r0) t_k)): one pass over the
+    envelope per stage instead of one fold per hypothesis (65 -> ~3 passes)."""
+    for span, step, nb, box in GRID_PASSES:
+        span = span_ppm if span is None else span
+        M = nb // (2 * box) - 1
+        m = np.arange(1, M + 1)
+        w = np.sinc(m / nb) ** 2 * (np.sin(np.pi * m * box / nb) / (box * np.sin(np.pi * m / nb))) ** 2
+        H, tc = _block_harmonics(e, efs, rate, M)
         ppms = np.arange(-span, span + step / 2, step)
-        met = np.array([sharp(rate * (1 + p * 1e-6), nb) for p in ppms])
+        # z[h, k] = exp(-2 pi i (r_h - r0) t_k); harmonic m rotates by z^m (built by repeated multiplication)
+        z = np.exp(-2j * np.pi * (ppms * 1e-6 * rate)[:, None] * tc[None, :])
+        zm = np.ones_like(z)
+        Ht = np.ascontiguousarray(H.T)
+        met = np.zeros(len(ppms))
+        for j in range(M):                                    # elementwise (no BLAS: tiny products, thread overhead)
+            zm *= z
+            a = (zm * Ht[j]).sum(1)
+            met += w[j] * (a.real ** 2 + a.imag ** 2)
         if step < 1:
-            met = ndimage.uniform_filter1d(met, 3)            # bin-quantisation ripple
+            met = ndimage.uniform_filter1d(met, 3)            # bin-quantisation ripple (kept from the fold version)
         k = int(np.argmax(met)); d = 0.0
         if 0 < k < len(met) - 1:
             y0, y1, y2 = met[k - 1], met[k], met[k + 1]
@@ -438,7 +488,7 @@ def spectrum_features(P, f, k_sync, max_half_hz=25e6):
                 edge_cut=bool(lo <= 1 or hi >= nb - 2))
 
 
-def line_locked_spectrum(P, t, f, rate, t0, k_sync, max_half_hz=25e6, clip=50.0):
+def line_locked_spectrum(P, t, f, rate, t0, k_sync, max_half_hz=25e6, clip=50.0, med=None):
     """VTX power spectrum with everything that is NOT locked to its line clock removed.
     During the core of the sync tip the VTX is in the sync bin only, so frames from that
     phase measure, in every other bin, noise + Wi-Fi + DJI + ... exactly as they are
@@ -449,7 +499,7 @@ def line_locked_spectrum(P, t, f, rate, t0, k_sync, max_half_hz=25e6, clip=50.0)
     T = 1 / rate
     nb = len(f); df = f[1] - f[0]
     ph = np.mod(t - t0, T)
-    med = np.median(P, 0) + 1e-30
+    med = np.median(P, 0) + 1e-30 if med is None else med
     Pn = np.minimum(P / med, clip)       # weak VTX: low clip, so Wi-Fi bursts cannot swamp it
     core = (ph > 1.2e-6) & (ph < 3.5e-6)
     act = (ph > 12.5e-6) & (ph < T - 2.5e-6)
@@ -503,7 +553,7 @@ def line_locked_spectrum(P, t, f, rate, t0, k_sync, max_half_hz=25e6, clip=50.0)
         fv = fb
     cv = np.cumsum(v) / (v.sum() + 1e-30)
     f_white = float(fv[min(np.searchsorted(cv, 0.995), len(fv) - 1)])
-    flo = np.percentile(P, 25, axis=0) / 0.2877
+    flo = np.percentile(np.ascontiguousarray(P.T), 25, axis=1) / 0.2877      # = np.percentile(P, 25, axis=0)
     n0 = np.percentile(flo, 20)
     snr_db = float(10 * np.log10(max(tot / (n0 * len(seg)), 1e-6)))
     return dict(centre=centre, e_lo=e_lo, e_hi=e_hi, rms=rms, snr_db=snr_db, lo=lo, hi=hi,
@@ -799,7 +849,7 @@ def detect(x, fs, fc, ctx=None):
     ctx = ctx or {}
     x = np.asarray(x[:MAX_SAMPLES], np.complex64)
     dur_us = len(x) / fs * 1e6
-    q, P, t, f = tf_power(x, fs)
+    q, P, t, f, med = tf_power(x, fs, return_med=True)
     ch = ctx.get("channelizer")
     if ch is None or getattr(ch, "L", None) != len(x):
         # notch CW spurs / LO leakage: a pure tone in the sync band would otherwise be
@@ -808,8 +858,9 @@ def detect(x, fs, fc, ctx=None):
         ch = C.Channelizer(x.astype(np.complex128), fs, notch)
     mask = np.zeros(len(f), bool)
     found = []
+    scanner = Scanner(q, t, f)
     for _ in range(MAX_EMITTERS):
-        best = scan(q, t, f, mask if mask.any() else None)
+        best = scanner.best(mask if mask.any() else None)
         if best["score"] < THRESHOLD:
             break
         nbw = int(round(10e-6 * best["rate"] * NB))
@@ -817,7 +868,7 @@ def detect(x, fs, fc, ctx=None):
         mask[max(cols[0] - 1, 0):cols[1] + 2] = True
         if _is_part_of(best, f, fc, found):
             continue
-        em = _characterise(x, fs, fc, ch, q, P, t, f, best, cols, dur_us)
+        em = _characterise(x, fs, fc, ch, q, P, t, f, best, cols, dur_us, med)
         if em is None or _capture_locked(em, fs, fc):
             continue
         # the whole occupied band (+ audio sidebands) belongs to this VTX
@@ -827,15 +878,21 @@ def detect(x, fs, fc, ctx=None):
         mask[max(lo_k, 0):hi_k + 1] = True
         # same line clock and same sync phase as an emitter already reported -> a piece
         # of that transmitter (audio sideband, blanking level), not a second VTX
+        # ... or a later piece of its horizontal blanking (back porch: up to 12 us after its sync, sync tip inside its
+        # band); a -10 dB PAL VTX had been reported twice, the second at +5 us, score 11
+        def _dph(o):
+            return ((em.features["sync_phase_us"] - o.features["sync_phase_us"]) + 32) % (1e6 / o.features["line_rate_hz"]) - 32
         dup = [o for o in found if o.features["standard"] == em.features["standard"]
                and abs(o.features["line_rate_ppm"] - em.features["line_rate_ppm"]) < 5
-               and abs(((o.features["sync_phase_us"] - em.features["sync_phase_us"]) + 32) % (1e6 / o.features["line_rate_hz"]) - 32) < 3]
+               and (abs(((o.features["sync_phase_us"] - em.features["sync_phase_us"]) + 32) % (1e6 / o.features["line_rate_hz"]) - 32) < 3
+                    or (-3 < _dph(o) < BLANK_US and o.f_lo_mhz - 5 <= em.features["sync_tip_mhz"] <= o.f_hi_mhz + 5))]
         if dup:
             continue
         found.append(em)
     return found
 
 
+BLANK_US = 12.0        # a second scan peak up to this long after a reported VTX's sync, inside its band: its blanking
 LOCK_PPM = 2.0          # line rate within this of fs / N: generated by the capture chain
 LOCK_DC_HZ = 100e3     # ... with the "sync tip" on the LO
 
@@ -873,13 +930,15 @@ def _is_part_of(best, f, fc, found):
     return False
 
 
-def _characterise(x, fs, fc, ch, q, P, t, f, best, cols, dur_us):
+def _characterise(x, fs, fc, ch, q, P, t, f, best, cols, dur_us, med=None):
     std, rate = best["std"], best["rate"]
     df = f[1] - f[0]
     # sync-tip bin: the scan's best cell can be the blanking level or, at high SNR, an
     # audio sideband of the sync tip (clipping equalises them). In the UNCLIPPED fold the
     # sync tip is unambiguous: it holds all of the carrier power for a full 4.7 us.
-    Pn = np.minimum(P / (np.median(P, 0) + 1e-30), 50.0)
+    if med is None:
+        med = np.median(P, 0) + 1e-30
+    Pn = np.minimum(P / med, 50.0)
     Fr, _ = fold(Pn, t, rate)
     nb_box = int(round(SYNC_S * rate * NB))
     Fb = ndimage.convolve1d(Fr, np.ones(nb_box) / nb_box, axis=0, mode="wrap")
@@ -915,7 +974,7 @@ def _characterise(x, fs, fc, ch, q, P, t, f, best, cols, dur_us):
     # robust to bursts). Sets the clip levels below: high enough not to flatten the VTX,
     # low enough that Wi-Fi / DJI bursts cannot dominate the averages.
     insync = np.abs(((bph - b0) + NB // 2) % NB - NB // 2) <= max(nb_box // 2 - 1, 1)
-    lvl = float(np.median(P[insync, k0]) / (np.median(P[:, k0]) + 1e-30))
+    lvl = float(np.median(P[insync, k0]) / med[k0])
     clip_v = max(6.0, 2.0 * lvl)
     # line rate, sync phase, precise sync-tip frequency from the sync-band envelope
     tm = refine_timing(ch, fs, f_sync, rate, best["score"], clip_v)
@@ -924,7 +983,7 @@ def _characterise(x, fs, fc, ch, q, P, t, f, best, cols, dur_us):
     ppm = (rate / nom["fl"] - 1) * 1e6
     # spectrum: centre, band, SNR
     k_s = int(np.argmin(np.abs(f - f_sync)))
-    sp = line_locked_spectrum(P, t, f, rate, t0, k_s, clip=clip_v)
+    sp = line_locked_spectrum(P, t, f, rate, t0, k_s, clip=clip_v, med=med)
     sp["source"] = "line_locked"
     if sp["hi"] - sp["lo"] < 3:
         # too weak for the line-locked spectrum (few sync-core frames): plain PSD excess,

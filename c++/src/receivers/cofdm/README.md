@@ -10,3 +10,7 @@ synthetic validation only, technology `cofdm_video_link` tagged `research`):
 
 `tables.hpp` is generated from python `tables.py`. Tests: `tests/unit/test_cofdm.cpp` against
 `tests/vectors/cofdm/gen_cofdm.py` (synthetic DVB-T, no capture).
+
+**2026-12-23 low SNR (ported with Python):** weak-link candidates (240 kHz smoothing, floor + 0.3 dB), CP fold by
+z-score, coherent pilot sum over 8 symbols, TPS integer-offset fix, shared CP sums. `gen_cofdm.py` adds a −8 dB
+off-grid case (`dvbt_2.cf32`); si_tests cofdm pass. Synthetic only.

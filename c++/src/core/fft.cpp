@@ -1,6 +1,7 @@
 #include "core/fft.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <thread>
 
 #include <pocketfft_hdronly.h>
@@ -10,9 +11,28 @@
 namespace si::fft {
 namespace {
 
+// One thread's plans for short transforms. pocketfft::c2c of one 1-D array copies it into a
+// buffer and runs this same plan's exec, so the result is identical; it only skips the
+// per-call shape/stride setup and the shared plan cache's lock (about 40% of a 1024-point FFT).
+template <class T>
+const pocketfft::detail::pocketfft_c<T>& short_plan(size_t n) {
+  thread_local std::vector<std::pair<size_t, std::unique_ptr<pocketfft::detail::pocketfft_c<T>>>> plans;
+  for (auto& p : plans)
+    if (p.first == n) return *p.second;
+  if (plans.size() >= 16) plans.erase(plans.begin());
+  plans.emplace_back(n, std::make_unique<pocketfft::detail::pocketfft_c<T>>(n));
+  return *plans.back().second;
+}
+constexpr size_t kShortFft = 16384;
+
 template <class T>
 void c2c_impl(const std::complex<T>* in, std::complex<T>* out, size_t n, bool forward, T scale) {
   if (n == 0) return;
+  if (n <= kShortFft) {
+    if (in != out) std::copy(in, in + n, out);
+    short_plan<T>(n).exec(reinterpret_cast<pocketfft::detail::cmplx<T>*>(out), scale, forward);
+    return;
+  }
   pocketfft::shape_t shape{n};
   pocketfft::stride_t stride{static_cast<ptrdiff_t>(sizeof(std::complex<T>))};
   pocketfft::c2c(shape, stride, stride, {0}, forward, in, out, scale, 1);

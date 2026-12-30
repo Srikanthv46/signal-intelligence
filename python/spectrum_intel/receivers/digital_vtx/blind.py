@@ -43,10 +43,11 @@ sl(f_off, half_bw, out_fs) -> (complex slice, its exact rate) is the caller's ch
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from scipy import fft as sfft, ndimage
 from scipy.signal import find_peaks
 
 from spectrum_intel.core import bursts as BU, ofdm15k as O15
+from spectrum_intel.core.parallel import threads
 
 WIDTHS = (10e6, 20e6)                # scan slice widths (step W/2)
 AGC_S = 20e-6                        # time-AGC envelope
@@ -65,6 +66,38 @@ MIN_SYMS, MIN_LONGEST = 40, 10
 LOWSNR_WIN = 5                       # a confirmed link whose segmentation fails is still reported (low_snr) when it
                                      # has >= this many strong 1 ms fold windows, or a symbol-rate line (far / minimal-
                                      # hardware drone; research: low-SNR drone path)
+
+
+LAG_OFF = (0.8, 0.9, 1.1, 1.2)       # a weak link's CP evidence (symbol-rate line, strong windows) must be specific to lag Tu:
+LAG_RATIO = 3.0                      # a CP repeats only at Tu, so at these lags (x Tu) it vanishes. A line >= LAG_RATIO x
+                                     # the strongest off-lag line, or >= LOWSNR_WIN more strong windows than any off lag
+                                     # (2427 MHz Lightbridge capture: 3 'links' at Tu 74 / 77 / 83 us had their line at
+                                     # 88.8 us equally strong at every lag: another emitter's envelope, not a CP)
+BLANK_Z = 5.0                        # a weak link whose slice energy is mostly other emitters' strong bursts keeps
+BLANK_PAD_S = 0.1e-3                 # its CP correlation (z) with those bursts blanked (+- this), or is dropped
+
+
+def _cp_z_blanked(yb, ofs, tu, pw, cap):
+    """CP correlation z of a weak link's slice at lag Tu with the samples above cap (+- BLANK_PAD_S) blanked, or
+    None when those strong samples hold < half the slice energy (no check needed). HOLI 2026-12-17: an FLRC dwell
+    (35 dB) and clipped BLE adverts made 'links' at 2446.5 / 2426 MHz whose CP evidence was the strong bursts."""
+    strong = pw > cap
+    if not strong.any() or pw[strong].sum() < 0.5 * pw.sum():
+        return None
+    n, k = len(pw), max(1, int(round(BLANK_PAD_S * ofs)))
+    cs = np.concatenate(([0], np.cumsum(strong.astype(np.int64))))
+    i = np.arange(n)
+    bad = cs[np.minimum(i + k + 1, n)] - cs[np.maximum(i - k, 0)] > 0
+    L = int(round(tu * ofs))
+    if L <= 0 or L >= n:
+        return 0.0
+    ok = ~bad[L:] & ~bad[:-L]
+    m = int(ok.sum())
+    if m < 1000:
+        return 0.0
+    p = float(np.mean(pw[~bad]))
+    c = (yb[L:] * np.conj(yb[:-L]))[ok]
+    return float(abs(c.mean()) / max(p, 1e-30) * np.sqrt(m))
 
 
 def _movsum(v, k):
@@ -163,13 +196,51 @@ def _symrate(m, N, ofs, seg_s=4e-3, lo=1.02, hi=1.30):
     return nf / (i + d), float(z)
 
 
+def _line_at(m, N, P, ofs, seg_s=4e-3):
+    """Cyclic power of the CP metric m at period P (samples), power-summed over seg_s blocks as in _symrate, over
+    the median of the same wide range (z)."""
+    L = min(int(seg_s * ofs), len(m))
+    nf = 1 << int(np.ceil(np.log2(L)))
+    w = np.hanning(L)
+    acc = np.zeros(nf // 2 + 1)
+    for i in range(0, len(m) - L + 1, L):
+        s = m[i:i + L] - np.mean(m[i:i + L])
+        acc += np.abs(np.fft.rfft(s * w, nf)) ** 2
+    a = np.arange(len(acc)) / nf
+    wide = (a >= 1 / (2.5 * N)) & (a <= 1 / (0.8 * N))
+    i = int(round(nf / P))
+    return float(acc[max(0, i - 1):min(len(acc), i + 2)].max() / (np.median(acc[wide]) + 1e-30))
+
+
+def off_lag_evidence(sl, off, W, tu, ts):
+    """The CP evidence of confirm() at lags LAG_OFF x Tu, where a CP gives none: (strongest symbol-rate line z at the
+    symbol period ts, most strong 1 ms windows folded at ts). Large values mean the evidence is the envelope of
+    something else in the slice, not a cyclic prefix."""
+    ofs, N = rate_for(tu, W)
+    yr, ofs = sl(off, W / 2, ofs)
+    y = _agc(yr, ofs)
+    P, Wn = ts * ofs, int(1e-3 * ofs)
+    zo, wo = 0.0, 0
+    for k in LAG_OFF:
+        NN = int(round(k * N))
+        if NN < 4 or NN >= len(y) // 2:
+            continue
+        m, _ = _cp_metric(y, NN, max(3, NN // 16))
+        zo = max(zo, _line_at(m, NN, P, ofs))
+        mr, _ = _cp_metric(yr, NN, max(3, NN // 16))
+        wo = max(wo, int(np.sum(window_phases(mr, P, Wn, Wn)[1] > WIN_Z)))
+    return zo, wo
+
+
 def _tu_refine(y, ofs, N):
     """Sub-sample Tu: parabola through |ACF| around its maximum in N-1..N+1 (the lag with the best
     symbol-rate line need not be the ACF peak); |ACF| summed per ACF_CHUNK_S chunk, so other links of the same
     numerology in the slice (another carrier offset, another CP phase) do not pull the peak."""
     C = int(ACF_CHUNK_S * ofs)
-    r = np.array([sum(abs(np.vdot(y[i:min(i + C, len(y) - L)], y[i + L:min(i + C, len(y) - L) + L]))
-                      for i in range(0, len(y) - L, C)) for L in range(N - 2, N + 3)])
+    # vectorised per-chunk sums (latency: np.vdot per chunk went through BLAS, ~15 ms a call on a loaded machine,
+    # 110 of 179 s on LIVE_OFDM_VTX_5805MHz)
+    r = np.array([np.abs(np.add.reduceat(np.conj(y[:len(y) - L]) * y[L:], np.arange(0, len(y) - L, C))).sum()
+                  for L in range(N - 2, N + 3)])
     j = 1 + int(np.argmax(r[1:4]))
     den = r[j - 1] - 2 * r[j] + r[j + 1]
     d = 0.5 * (r[j - 1] - r[j + 1]) / den if den < 0 else 0.0
@@ -178,21 +249,32 @@ def _tu_refine(y, ofs, N):
 
 def window_phases(m, P, Wn, H):
     """Per window (length Wn, hop H): the CP metric folded modulo P (3-bin smoothed) -> phase of
-    its peak and the peak's robust z."""
+    its peak and the peak's robust z. All windows at once: one bincount over (hop block, bin); a window is the sum of
+    its Wn / H hop blocks (latency)."""
     nW = max(1, (len(m) - Wn) // H + 1)
     nb = int(np.ceil(P))
-    ph = np.zeros(nW, np.int64)
-    zw = np.zeros(nW)
-    for w in range(nW):
-        seg = m[w * H:w * H + Wn]
-        idx = np.floor(np.mod(np.arange(w * H, w * H + len(seg)), P)).astype(np.int64)
-        f = np.bincount(idx, seg, nb) / np.maximum(np.bincount(idx, minlength=nb), 1)
-        f = f + np.roll(f, 1) + np.roll(f, -1)
-        med = np.median(f)
-        k = int(np.argmax(f))
-        ph[w] = k
-        zw[w] = (f[k] - med) / (1.4826 * np.median(np.abs(f - med)) + 1e-12)
-    return ph, zw
+    n = min(len(m), (nW - 1) * H + Wn)
+    bins = np.floor(np.mod(np.arange(n), P)).astype(np.int64)
+    if Wn % H == 0 and n == (nW - 1) * H + Wn:
+        r = Wn // H
+        nB = nW - 1 + r
+        blk = np.arange(n) // H * nb + bins
+        sb = np.bincount(blk, m[:n], nB * nb).reshape(nB, nb)
+        cb = np.bincount(blk, minlength=nB * nb).reshape(nB, nb)
+        cs = np.concatenate([np.zeros((1, nb)), np.cumsum(sb, 0)])
+        cc = np.concatenate([np.zeros((1, nb), np.int64), np.cumsum(cb, 0)])
+        F = (cs[r:r + nW] - cs[:nW]) / np.maximum(cc[r:r + nW] - cc[:nW], 1)
+    else:
+        F = np.empty((nW, nb))
+        for w in range(nW):
+            a, b = w * H, min(w * H + Wn, n)
+            idx = bins[a:b]
+            F[w] = np.bincount(idx, m[a:b], nb) / np.maximum(np.bincount(idx, minlength=nb), 1)
+    F = F + np.roll(F, 1, 1) + np.roll(F, -1, 1)
+    med = np.median(F, 1)
+    k = np.argmax(F, 1)
+    zw = (F[np.arange(nW), k] - med) / (1.4826 * np.median(np.abs(F - med[:, None]), 1) + 1e-12)
+    return k.astype(np.int64), zw
 
 
 def refine_period(m, P, ofs, win_s=1e-3, iters=4):
@@ -410,14 +492,14 @@ def band_cp(sl, off, W, tu, ts, tsym):
     M = max(8, int(0.9 * cp))
     nf = max(64, 1 << int(np.ceil(np.log2(4 * M))))
     win = np.hanning(M)
+    st = np.array([int(round(t * ofs)) + max(0, (cp - M) // 2) for t in tsym], np.int64)
+    st = st[(st >= 0) & (st + N + M <= len(y))]
+    n = len(st)
     acc = np.zeros(nf, complex)
-    n = 0
-    for t in tsym:
-        a = int(round(t * ofs)) + max(0, (cp - M) // 2)
-        if a < 0 or a + N + M > len(y):
-            continue
-        acc += np.fft.fft(y[a + N:a + N + M] * win, nf) * np.conj(np.fft.fft(y[a:a + M] * win, nf))
-        n += 1
+    for i in range(0, n, 256):                # batched FFTs (latency), 256 symbols at a time (memory)
+        idx = st[i:i + 256, None] + np.arange(M)[None, :]
+        acc += np.sum(sfft.fft(y[idx + N] * win, nf, axis=1, workers=threads())
+                      * np.conj(sfft.fft(y[idx] * win, nf, axis=1, workers=threads())), 0)
     acc = np.fft.fftshift(acc)
     c = np.real(acc * np.exp(-1j * np.angle(np.sum(acc))))
     return off + (np.arange(nf) - nf / 2) * ofs / nf, c / max(n, 1)
@@ -475,6 +557,12 @@ def blind_links(sl, fs, fc, usable, noise_pps, log=None, tf=None, keep_slice_snr
         (coherent over the whole capture, no per-symbol detection needed); duty / frame / tx are unknown."""
         if nwin < LOWSNR_WIN and zl < LINE_Z:
             return
+        zo, wo = off_lag_evidence(sl, c["off"], c["W"], tu, ts)
+        if not ((zl >= LINE_Z and zl >= LAG_RATIO * zo) or nwin - wo >= LOWSNR_WIN):
+            if log:
+                log(f"  weak link Tu {tu * 1e6:.3f} us at {(fc + c['off']) / 1e6:.1f} MHz dropped: CP evidence not "
+                    f"specific to lag Tu (line {zl:.1f} vs {zo:.1f}, windows {nwin} vs {wo} at {LAG_OFF} x Tu)")
+            return
         # symbol grid over the burst times only (a coarse > median-power mask on the candidate band), so the CP
         # cross-spectrum is not diluted by the TDD off-slots: gives the true video bandwidth, not just the centre
         yc, oc = sl(c["off"], c["W"] / 2, 2.5e6)
@@ -495,8 +583,20 @@ def blind_links(sl, fs, fc, usable, noise_pps, log=None, tf=None, keep_slice_snr
             return
         ofs2, _ = rate_for(tu, B)
         yb, ofs2 = sl(cen, B / 2, ofs2)
-        p_on = float(np.mean(np.abs(yb) ** 2))
-        snr = 10 * np.log10(max(p_on / (noise_pps * B / fs + 1e-30) - 1, 1e-3))
+        pw = np.abs(yb) ** 2
+        p_on = float(np.mean(pw))
+        # SNR from the samples within 100 x the median power: a weak continuous link shares its slice with strong
+        # short bursts of other emitters (HOLI 2026-12-17: clipped 60 dB BLE adverts made a ~-2 dB 15 kHz link
+        # read 44 dB); p_on itself is kept for the image test
+        cap = 100 * np.median(pw) if len(pw) else 0.0
+        p_snr = float(np.mean(pw[pw <= cap])) if len(pw) else 0.0
+        snr = 10 * np.log10(max(p_snr / (noise_pps * B / fs + 1e-30) - 1, 1e-3))
+        zb = _cp_z_blanked(yb, ofs2, tu, pw, cap) if len(pw) else None
+        if zb is not None and zb < BLANK_Z:
+            if log:
+                log(f"  weak link Tu {tu * 1e6:.3f} us at {(fc + cen) / 1e6:.3f} MHz dropped: CP z {zb:.1f} with the "
+                    f"strong bursts of other emitters blanked")
+            return
         lk = dict(tu=tu, ts=ts, lo=lo, hi=hi, cen=cen, bw=B, line_z=zl, win_z=nwin, acf_z=c["z"],
                   runs=[(0.0, dur, int(round(dur / ts)))], n_grids=0, frame_s=None, frame_contrast=0.0,
                   snr_db=float(snr), p_on=p_on, duty=None, cfo_frac_hz=0.0, low_snr=True, image_of=None)
@@ -625,7 +725,13 @@ def blind_links(sl, fs, fc, usable, noise_pps, log=None, tf=None, keep_slice_snr
 
 
 # ============================================================== hopping narrowband links (RC uplinks)
-HOP_FAMILIES = ((66.667e-6, 144 / 2048), (33.333e-6, 72 / 1024))   # LTE-like 15 kHz, DJI O4 30 kHz (normal CP)
+HOP_FAMILIES = ((66.667e-6, 144 / 2048), (33.333e-6, 72 / 1024),   # LTE-like 15 kHz, DJI O4 30 kHz (normal CP),
+                (1 / 10937.5, 1 / 8))                            # 802.16e-like 10.94 kHz, CP 1/8: Walksnail / AR8030
+                                     # goggle uplink, also sent with no video (bench 2026-12-22: 4.73 MHz x 0.95 ms
+                                     # every 7.163 ms at 5770 MHz, no video downlink in the block)
+# bands where a hop family is searched (None: everywhere); 10.94 kHz costs ~1.5 s per block, and Walksnail / AR8030 /
+# Lightbridge 2 operate only at 2.4 GHz and 5.1-6.0 GHz (research files 02 / 20)
+HOP_FAMILY_BANDS = (None, None, ((2.400e9, 2.4835e9), (5.100e9, 6.000e9)))
 HOP_WIN_S = 0.25e-3                  # scan window (half-overlapping)
 HOP_K = 5.0                          # scan threshold (robust sigma of the window scores)
 HOP_TRACK_K = 3.5                    # threshold at the times the frame cadence predicts
@@ -637,6 +743,11 @@ HOP_MAX_S = 1.0e-3                   # longer: not a hop (OFDM RC uplink hops: O
 HOP_BW = (0.5e6, 8e6)                # hop width (video modes: >= 9 MHz)
 HOP_PAD_S = 1e-3                     # context either side of a hit for its edges and off-spectrum
 HOP_DUR_TOL, HOP_BW_TOL = 0.2, 0.3   # a link's hops: dwell / width within these fractions of the median
+HOP_OWN_BAND_W = 0.6                 # a scan hit centred in a same-numerology link whose scan width W is >= this
+                                     # fraction of the link's band is the link's own burst, whatever its time (DJI
+                                     # 5 MHz Wi-Fi, CDRF Mavic Air: 16 of ~69 bursts were link runs, the rest were
+                                     # refined as hops: 306 refines, 110 s per block). Real hops are narrower than
+                                     # the link they share a numerology with (O2 1.1 of 18 MHz, O4 2.25 of >= 9 MHz)
 HOP_WIDEN_MAX = 6                    # band-fit passes of refine_hop (window x1.5 per pass, up to HOP_BW max)
 
 
@@ -723,6 +834,23 @@ def refine_hop(sl, f_off, t0_s, t1_s, tu, cpf, W):
     bw = hi - lo
     if not (HOP_BW[0] <= bw <= HOP_BW[1]):
         return None
+    # edges again over the fitted band: the scan slice (~W) can sit where the burst's first symbols are weak, which
+    # moved edges by up to 0.24 ms and hid the hop period (bench 2026-12-22, Walksnail uplink 4.73 MHz x 0.95 ms)
+    yb, ob = sl((lo + hi) / 2, bw / 2, 1.25 * bw)
+    a3 = max(0, int((t0 - HOP_PAD_S) * ob)); b3 = min(len(yb), int((t1 + HOP_PAD_S) * ob))
+    k3 = max(4, int(10e-6 * ob))
+    n3 = (b3 - a3) // k3
+    if n3 >= 5:
+        e3 = (np.abs(yb[a3:a3 + n3 * k3]) ** 2).reshape(n3, k3).mean(1)
+        on3 = ndimage.binary_closing(e3 > np.sqrt(np.percentile(e3, 90) * np.percentile(e3, 10)), np.ones(3, bool))
+        m3 = int(np.clip(((t0 + t1) / 2 * ob - a3) // k3, 0, n3 - 1))
+        if on3[m3]:
+            u0 = u1 = m3
+            while u0 > 0 and on3[u0 - 1]: u0 -= 1
+            while u1 < n3 - 1 and on3[u1 + 1]: u1 += 1
+            n0, n1 = (a3 + u0 * k3) / ob, (a3 + (u1 + 1) * k3) / ob
+            if HOP_MIN_SYMS * ts <= n1 - n0 <= HOP_MAX_S:
+                t0, t1 = n0, n1
     o3, N = rate_for(tu, bw, tu * cpf)
     cp = max(1, int(round(N * cpf)))
     y3, o3 = sl((lo + hi) / 2, bw / 2, o3)
@@ -770,8 +898,9 @@ def blind_hops(sl, fs, fc, usable, links, log=None, skip=None):
     if skip is not None and all(skip(float(f)) for f in np.arange(-usable, usable + 1, 1e6)):
         return []
     nums = []
-    for tu, cpf, T in [(lk["tu"], (lk["ts"] - lk["tu"]) / lk["tu"], lk["frame_s"]) for lk in links] + \
-                      [(t, c, None) for t, c in HOP_FAMILIES]:
+    fams = [(t, c, None) for (t, c), bands in zip(HOP_FAMILIES, HOP_FAMILY_BANDS)
+            if bands is None or any(a < fc + usable and fc - usable < b for a, b in bands)]
+    for tu, cpf, T in [(lk["tu"], (lk["ts"] - lk["tu"]) / lk["tu"], lk["frame_s"]) for lk in links] + fams:
         if tu >= TU_MIN and not any(abs(tu - n[0]) < 0.015 * n[0] for n in nums):
             nums.append((float(tu), float(cpf), T))
     ch = _Ch(sl)
@@ -785,9 +914,14 @@ def blind_hops(sl, fs, fc, usable, links, log=None, skip=None):
         # threshold statistics without the found links' bands (a same-numerology video lifts them over the hops)
         hits, st = O15.ofdm15k_scan(ch, fc, [("hop", ofs, N, cp, W, W / 2)], win_s=HOP_WIN_S, k_sigma=HOP_K,
                                     usable_half=usable, stats_exclude=[(lk["lo"], lk["hi"]) for lk in links])
-        own = [lk for lk in links if abs(lk["tu"] - tu) < 0.015 * tu]
+        # a weak unsegmented link (low_snr: one run over the whole capture) owns no times: its "bursts" may be these
+        # hops (bench 2026-12-22: the Walksnail goggle uplink at 10 dB was taken as a weak link and its hops skipped)
+        own = [lk for lk in links if abs(lk["tu"] - tu) < 0.015 * tu and not lk.get("low_snr")]
         if dur is None:
             dur = len(ch.slice(0.0, W / 2, 1.25 * W)) / (1.25 * W)
+
+        def own_band(f):                         # cheap gate, no timing: a burst of a link of this numerology
+            return any(lk["lo"] <= f <= lk["hi"] and W >= HOP_OWN_BAND_W * (lk["hi"] - lk["lo"]) for lk in own)
 
         def inside_link(r):
             c = (r["lo"] + r["hi"]) / 2
@@ -802,7 +936,7 @@ def blind_hops(sl, fs, fc, usable, links, log=None, skip=None):
         for h in sorted(hits, key=lambda h: (-h["score"], h["t0_s"], h["f_off"])):
             if any(h["t0_s"] < g["t1"] and h["t1_s"] > g["t0"] and g["lo"] <= h["f_off"] <= g["hi"] for g in hops):
                 continue
-            if skip is not None and skip(h["f_off"]):
+            if (skip is not None and skip(h["f_off"])) or own_band(h["f_off"]):
                 continue
             # cheap gate: a hit centred in one of its own numerology's links during that link's burst is a piece of
             # the link (inside_link would reject it after the costly refine; the lower threshold lets many through)
@@ -855,6 +989,8 @@ def blind_hops(sl, fs, fc, usable, links, log=None, skip=None):
                         if best[0] > thr:
                             sc.append((best[0], o, best[1]))
                     for _, o, t0 in sorted(sc, reverse=True)[:4]:
+                        if own_band(o):
+                            continue
                         r = refine_hop(sl, o, t0, t0 + dmed, tu, cpf, W)
                         if (r is None or r["z"] < HOP_Z or r["contrast"] < HOP_CON_DB or inside_link(r) or dup(r, hops)
                                 or abs((r["t1"] - r["t0"]) - dmed) > 0.25 * dmed

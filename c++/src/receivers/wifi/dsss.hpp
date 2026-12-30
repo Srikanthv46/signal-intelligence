@@ -60,6 +60,26 @@ struct Candidate {
 };
 std::vector<Candidate> candidates(const cfvec& y2);
 
+// ---- weak preambles (python PRE_* / sync_metric / weak_preambles, 2026-12-23 low-SNR work): Barker energy over 64
+// symbols per sample phase (peak / mean > 1.8), then the 802.11 scrambler SYNC m-sequence correlation of the
+// differential Barker symbols at the dominant phase (|corr|^2 / (W mean |D|^2) >= 22; noise exponential(1))
+inline constexpr int kPreK = 64;
+inline constexpr double kPreRatio = 1.8;
+inline constexpr int kPreSyncW = 120, kPreSyncWShort = 52;
+inline constexpr double kPreSyncMetric = 22.0, kPreSyncMetricShort = 30.0;  // W 52: zero-byte runs mimic SYNC
+struct SyncHit {
+  double metric = 0;
+  int w = 0;
+  int64_t k = 0;
+};
+SyncHit sync_metric(const cdvec& s);
+struct WeakPreamble {
+  int64_t a, b;        // 2-sps samples
+  double ratio, metric;
+  int w;
+};
+std::vector<WeakPreamble> weak_preambles(const cfvec& y2);
+
 // ---- demodulation helpers
 Bits dbpsk_bits(const cdvec& s);                                       // _dbpsk_bits
 std::vector<std::pair<int64_t, std::string>> find_sfds(const Bits& bits);  // _find_sfds
@@ -73,6 +93,7 @@ struct Chan {
   cdvec c;     // Barker MF: c[n] = Barker starting at n
   dvec ac;     // |c|
   cdvec ym;    // chip MF (4 samples), centred at n + 1.5
+  std::optional<double> valid_end_s;  // box mode (python _Chan.valid_end_s): where the box's samples end
   Chan(cfvec y4, double ofs4, double fc);
   struct Track {
     cdvec s;
@@ -93,8 +114,13 @@ struct ScanResult {
   std::vector<Json> ppdus;
   size_t n_candidates = 0;
   std::vector<Json> unexplained;
+  std::vector<Json> preambles;  // python ctx.cache "wifi_dsss_preambles": weak preambles no PPDU explains
 };
-ScanResult scan(const Channelizer& ch, double cap_fc, double cap_fs);
+// table (box mode, python ctx.cache "wifi_dsss_channels"): only these channels {ch, centre Hz}; valid_end_s: where
+// the box's own samples end (a PPDU running past it is decoded up to there, header only)
+ScanResult scan(const Channelizer& ch, double cap_fc, double cap_fs,
+                const std::vector<std::pair<int, double>>* table = nullptr,
+                std::optional<double> valid_end_s = std::nullopt);
 
 namespace detail {
 // scipy.signal.oaconvolve(x, k, "full") for a complex64 x and a short float64 kernel,

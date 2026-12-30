@@ -19,6 +19,7 @@ method and the same report; the Python README describes the protocol coverage.
   intent, integrity, capabilities, BDS50/60 disambiguation with the aircraft's own ADS-B state, wind and static
   air temperature, interrogation environment (ACAS, radar dwells and revisit, DF11 interrogators), flags.
 - Plugin `adsb` (package `adsb`): capture level, one receiver signal (1089–1091 MHz) with every frame as a burst.
+  Since 2026-12-23 it calls `demod_lowsnr` (below) instead of `demod`.
 
 ## Standards used (no pyModeS code)
 The Python package calls pyModeS (GPL-3) for the encodings; the C++ library implements them from the public
@@ -87,3 +88,9 @@ sync within 4 bit errors, `core/rs` Reed-Solomon (own implementation), DO-282B f
 `modeac.{hpp,cpp}` (python `modeac.py`): framing pulses 20.3 µs apart, 13 positions on the 1.45 µs grid, SPI, Gillham
 altitude; `mode_ac` fields on the Mode S signal, or an "SSR Mode A/C replies[-like]" signal without Mode S. Vectors:
 `tests/vectors/signal_gaps/modeac*` (Gillham table on all 2048 words, decode / summarise, a capture through the plugin).
+
+## 2026-12-23 low SNR (ported with Python)
+`modes.cpp` `demod_lowsnr`: pulse matched filter, robust preamble trigger (3 deviations), soft PPM, CRC-24 from
+per-bit syndromes, DF17/18 repair (`corrected_bits`, `frame_z`). Test "adsb: low-SNR demod ... matches python" on
+`tests/vectors/adsb/{gen_lowsnr.py, lowsnr.json, synth_9db.cf32}` (real_1090_commb slice + synthetic 9 dB block):
+identical frames. Parity `--receivers adsb,pmr_digital --refresh`: 5/5 inputs identical (adsb 1/1).

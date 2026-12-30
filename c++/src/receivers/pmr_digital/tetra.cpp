@@ -255,7 +255,8 @@ Demod demod(const cfvec& y, int quarter, int block_syms) {
       blkd[i] = np::cmul(v[i + 1], std::conj(v[i]));
       b4[i] = pow4(blkd[i]);
     }
-    const double r = (angle(np::mean(b4)) - kPi) / 4;
+    const double r = angle(-np::mean(b4)) / 4;   // residual turn per symbol in (-pi/4, pi/4]: the block keeps the
+                                                 // quarter chosen for the whole carrier
     const cd er = std::exp(cd(0.0, -r));
     for (const cd& x : blkd) dd.push_back(np::cmul(x, er));
   }
@@ -287,6 +288,48 @@ Demod demod(const cfvec& y, int quarter, int block_syms) {
   }
   out.foff = rot * kSr / (2 * kPi);
   return out;
+}
+
+dvec soft_corr(const dvec& soft, const int8_t* seq, int n) {
+  if (soft.size() < static_cast<size_t>(n)) return {};
+  double ms = 0;
+  for (double v : soft) ms += v * v;   // np.mean(soft ** 2) (pairwise in numpy; agrees to rounding)
+  const double sc = 1.0 / (std::sqrt(ms / static_cast<double>(soft.size())) + 1e-12);
+  dvec c(soft.size() - n + 1);
+  for (size_t i = 0; i < c.size(); ++i) {
+    double acc = 0;
+    for (int k = 0; k < n; ++k) acc += soft[i + k] * sc * (2.0 * seq[k] - 1);
+    c[i] = acc;
+  }
+  return c;
+}
+
+dvec sync_corr(const dvec& soft) { return soft_corr(soft, kYSync, 38); }
+
+dvec normal_corr(const dvec& soft) {
+  dvec a = soft_corr(soft, kNTs, 22);
+  const dvec b = soft_corr(soft, kPTs, 22);
+  for (size_t i = 0; i < a.size(); ++i) a[i] = std::max(a[i], b[i]);
+  return a;
+}
+
+Fold slot_fold(const dvec& c) {
+  const int64_t n = static_cast<int64_t>(c.size()) / kSlotBits;
+  if (n < 1) return {0, 0.0, 0};
+  dvec f(kSlotBits, 0.0);
+  for (int64_t s = 0; s < n; ++s)
+    for (int64_t j = 0; j < kSlotBits; ++j) f[j] += c[s * kSlotBits + j];
+  const int64_t k = static_cast<int64_t>(np::argmax(f));
+  dvec rest;
+  for (int64_t j = 0; j < kSlotBits; ++j) {
+    const int64_t dlt = ((j - k + kSlotBits / 2) % kSlotBits + kSlotBits) % kSlotBits - kSlotBits / 2;
+    if (std::llabs(dlt) > 4) rest.push_back(f[j]);
+  }
+  const double med = np::median(rest);
+  dvec dev(rest.size());
+  for (size_t i = 0; i < rest.size(); ++i) dev[i] = std::fabs(rest[i] - med);
+  const double sd = 1.4826 * np::median(dev) + 1e-12;
+  return {k, (f[k] - med) / sd, n};
 }
 
 Training find_training(const std::vector<int8_t>& bits) {

@@ -51,7 +51,8 @@ class Slice {
  public:
   Slice(const Channelizer& ch, double f_center, std::shared_ptr<const TemplateBank> bank = nullptr);
   // python _Slice.best(offsets): first maximum of z over (offset, root). want_m fills .m.
-  PssBest best(const dvec& offsets, bool want_m, bool parallel = false) const;
+  // only_root >= 0: that root only (python best(offsets, roots=(r,)))
+  PssBest best(const dvec& offsets, bool want_m, bool parallel = false, int only_root = -1) const;
   cdvec shifted(double df) const;         // y * exp(-2j pi df n / ofs), complex128
 
   double f_center = 0, ofs = 0;
@@ -98,6 +99,16 @@ struct Cell {
   bool sss_ok = false;
   int64_t phase = 0;
 };
+// python weak_regions(det, lo, hi): bands whose 34 ms mean power stays >= kWeakExcessDb over the coarse floor across
+// >= 1.08 MHz (short gaps bridged), padded by 0.55 MHz; strongest first. A trigger for carriers below the energy
+// detector (bench 2026-12-23); a cell still needs a decisive PSS + SSS.
+constexpr double kWeakExcessDb = 0.8;
+constexpr int kWeakMaxRasters = 40;
+struct WeakRegion {
+  double f0, f1, excess_db;
+};
+std::vector<WeakRegion> weak_regions(const DetectResult& det, double lo, double hi);
+
 // python raster_grid(sig): EARFCN raster carriers whose PSS (+-0.55 MHz) lies inside the energy signal
 dvec raster_grid(const Signal& sig);
 // python raster_offsets(f_hz, ppm_known)

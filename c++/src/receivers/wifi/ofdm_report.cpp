@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "core/drone_models.hpp"
+#include "receivers/wifi/droneid.hpp"
 #include "core/npcompat.hpp"
 #include "core/parallel.hpp"
 #include "core/pyfmt.hpp"
@@ -42,14 +43,6 @@ struct Payload {
   bool decodable = true;
   std::string note;
 };
-
-std::string vht_note(const Json& bw, std::optional<int> nss, int ldpc, double fs) {
-  const double b = bw.get<double>();
-  if (b != 0 && b * 1e6 > fs) return pstr(bw) + " MHz payload is wider than the " + fmt("%g", fs / 1e6) + " MHz capture";
-  if (nss && *nss > 1) return std::to_string(*nss) + " spatial streams (needs as many antennas)";
-  if (ldpc) return "LDPC-coded VHT payload (only 20 MHz HT LDPC implemented)";
-  return pstr(bw) + " MHz VHT payload decoding not implemented";
-}
 
 std::string he_note(const Json& bw, std::optional<int> nss, double fs) {
   const double b = bw.get<double>();
@@ -144,7 +137,8 @@ std::vector<Json> field_frames(const std::vector<Json*>& recs) {
 }
 
 // python _fields(mine, sifs_us, block_s) -> (fields, fcs records)
-Json fields_of(const std::vector<Json*>& mine, double sifs_us, std::vector<Json*>& fcs, double block_s) {
+Json fields_of(const std::vector<Json*>& mine, double sifs_us, std::vector<Json*>& fcs, double block_s,
+               double clock_mhz = 0) {
   Json fmts = Json::object(), chans = Json::object(), bws = Json::object();
   for (const Json* p : mine) {
     count(fmts, (*p)["fmt"]);
@@ -203,14 +197,19 @@ Json fields_of(const std::vector<Json*>& mine, double sifs_us, std::vector<Json*
     const Json* rid = nullptr;
     for (const auto& m : macs)
       if (truthy(jget(m, "remote_id"))) rid = &m["remote_id"];
-    if (rid) f["model"] = drone_models::remote_id_model(*rid);
+    if (rid) {
+      f["model"] = drone_models::remote_id_model(*rid);
+      std::vector<const Json*> mp;
+      for (const auto& m : macs) mp.push_back(&m);
+      f["remote_id_macs"] = droneid::remote_id_macs(mp);  // every frame: no identity token for them (api/identity)
+    }
   }
   Json notes = Json::object();
   for (const Json* p : mine)
     if (truthy(jget(*p, "payload_note"))) count(notes, (*p)["payload_note"]);
   if (!notes.empty()) f["payload_not_decodable"] = notes;
   if (block_s > 0) {  // research, PLAN W1
-    const Json fs = field_summary(field_frames(mine), block_s);
+    const Json fs = field_summary(field_frames(mine), block_s, clock_mhz);
     for (auto it = fs.begin(); it != fs.end(); ++it) f[it.key()] = it.value();
   }
   return f;
@@ -251,6 +250,16 @@ std::vector<Json> records(const std::vector<ofdm::Packet>& pkts, double fs, doub
             }
             out.ht = payload::decode_ht_payload(*p.rx, *p.mcs, p.ht_length, p.short_gi, p.aggregation, p.n_ess,
                                                 p.chan_offset_hz, p.chan_usable_half_hz, p.stbc, p.ldpc, p.smoothing);
+          } else if (p.fmt == "VHT" && p.sig_crc_ok && *p.sig_crc_ok) {
+            const double bw = clock_hz != 20e6 ? 20.0 : p.bandwidth_mhz;
+            auto dec = payload::vht_decodable(bw, p.nsts_su, p.ldpc, p.mcs, p.stbc, fs * 20e6 / clock_hz);
+            if (!dec.first) {
+              out.decodable = false;
+              out.note = dec.second;
+              return;
+            }
+            out.ht = payload::decode_vht_payload(*p.rx, *p.mcs, p.lsig_length, p.short_gi, p.sgi_disambiguation,
+                                                 p.ldpc_extra, p.chan_offset_hz, p.chan_usable_half_hz);
           }
         } catch (const std::exception& e) {
           out.error = clip120(e.what());
@@ -278,6 +287,7 @@ std::vector<Json> records(const std::vector<ofdm::Packet>& pkts, double fs, doub
     rec["cfo_khz"] = p.cfo_khz;
     rec["start_us"] = p.start_us;
     rec["dur_us"] = p.duration_us;
+    if (p.stf_half_band) rec["stf_half_band"] = true;  // python _records: preamble found in one clean 10 MHz half
     if (p.rx) {
       const cdvec& r = *p.rx->r;
       const int64_t a = std::min<int64_t>(p.rx->start, static_cast<int64_t>(r.size()));
@@ -346,7 +356,35 @@ std::vector<Json> records(const std::vector<ofdm::Packet>& pkts, double fs, doub
         rec["direction"] = nullptr;
       }
       if (p.partial_aid) rec["partial_aid"] = *p.partial_aid;
-      rec["payload_note"] = vht_note(bwj, p.nsts_su, p.ldpc, fs);
+      if (!p.rx) {
+        const auto d = payload::vht_decodable(clock_hz != 20e6 ? 20.0 : p.bandwidth_mhz, p.nsts_su, p.ldpc, p.mcs,
+                                              p.stbc, fs * 20e6 / clock_hz);
+        rec["payload_note"] = d.first ? std::string("no receiver state for the payload") : d.second;
+      } else if (!pl.decodable) {
+        rec["payload_note"] = pl.note;
+      } else {
+        rec["coding"] = "LDPC";
+        rec["aggregated"] = true;
+        rec["short_gi"] = p.short_gi != 0;
+        if (pl.error) {
+          rec["payload_error"] = *pl.error;
+        } else if (pl.ht) {
+          const auto& r = *pl.ht;
+          rec["fcs_ok"] = r.n_fcs_ok > 0;
+          rec["n_subframes"] = r.subframes.size();
+          rec["n_fcs_ok"] = r.n_fcs_ok;
+          rec["scrambler_seed"] = r.scrambler_seed;
+          rec["seed_ok"] = r.service_ok || r.n_fcs_ok > 0;
+          rec["ldpc_codewords_ok"] = std::to_string(r.n_codewords_ok) + "/" + std::to_string(r.n_codewords);
+          Json macs = Json::array();
+          for (const auto& s : r.subframes)
+            if (s.mac && truthy(*s.mac)) macs.push_back(*s.mac);
+          if (!macs.empty()) {
+            rec["mac"] = macs[0];
+            rec["macs"] = macs;
+          }
+        }
+      }
     } else if (p.fmt == "HE" && p.sig_crc_ok && *p.sig_crc_ok) {
       rec["he_format"] = p.he_format;
       rec["bss_color"] = p.bss_color;
@@ -492,7 +530,7 @@ Summary summarise_scaled(const scaled::Link& ln, const std::vector<Json*>& recs,
       std::to_string(recs.size()) + " PPDUs, " + std::to_string(ln.n_rejects) + " preambles rejected"};
   for (const auto& t : steps_common()) s.steps.push_back(t);
   std::vector<Json*> fcs;
-  Json fields = fields_of(recs, 16.0 * 20 / clk, fcs, block_s);
+  Json fields = fields_of(recs, 16.0 * 20 / clk, fcs, block_s, clk);
   const Json fmts = fields["formats"];
   fields["center_mhz"] = py_round(ln.center_hz / 1e6, 4);
   fields["clock_mhz"] = clk;
@@ -545,9 +583,9 @@ Summary summarise_scaled(const scaled::Link& ln, const std::vector<Json*>& recs,
   return s;
 }
 
-Json field_summary(const std::vector<Json>& frames, double block_s) {
+Json field_summary(const std::vector<Json>& frames, double block_s, double clock_mhz) {
   Json out = Json::object();
-  const Json lk = field::links(frames, block_s);
+  const Json lk = field::links(frames, block_s, clock_mhz);
   if (lk.empty()) return out;
   Json top = Json::array(), dl = Json::array();
   for (size_t i = 0; i < lk.size() && i < 10; ++i) top.push_back(lk[i]);
@@ -569,7 +607,8 @@ std::pair<std::string, std::string> drone_label(const Json& fields) {
   const Json* d = &dl[0];
   for (const auto& x : dl)
     if (conf(x) > conf(*d)) d = &x;
-  const std::string what = (*d)["platform"].is_null() ? "by behaviour" : pstr((*d)["platform"]);
+  const std::string what = !(*d)["platform"].is_null() ? pstr((*d)["platform"])
+                           : (jget(*d, "basis") == "radio" ? "by its Wi-Fi clock" : "by behaviour");
   return {", drone link-like (" + what + ")", "; drone link-like on BSS " + pstr((*d)["bssid"]) + " (" + what + ", " +
                                                   pstr((*d)["basis"]) + ", confidence " + pstr((*d)["confidence"]) + ")"};
 }

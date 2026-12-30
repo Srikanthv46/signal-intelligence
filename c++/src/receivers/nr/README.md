@@ -39,3 +39,8 @@ scores, PBCH LLRs, peaks, GSCN, PSS templates.
 **Deviations:** window energies (running float64 sum) and the SSS/PBCH dot products (sequential sums vs BLAS)
 agree with numpy to ~1e-15 relative; ties in argsort of float64 metrics are resolved as a reversed stable sort
 (numpy's quicksort order is not reproduced for exact ties, which do not occur on real data).
+
+## 2026-12-23 low SNR (ported with Python)
+CP trigger, coarse-then-fine SSB scan, `INST_Z_MIN` 25, weak-PSS tier gated by the PBCH CRC, coherent SSS fallback,
+one shifted slice per CFO. Identical steps and labels to Python on the synthetic n78 blocks; si_tests nr pass. Parity
+`--receivers gsm,lte,nr`: 9/9 inputs identical (nr_ssb 4 signals, 0 diffs). C++ 2.6–3.1 s on `LIVE_NR_n78_3488MHz`.

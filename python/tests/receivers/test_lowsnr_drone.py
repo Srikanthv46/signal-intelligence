@@ -32,6 +32,16 @@ def test_strong_link_unchanged():
     assert em[0].features["n_bursts"] >= 3 and abs(em[0].features["scs_khz"] - 30) < 0.1
 
 
+def test_weak_link_still_reported():
+    # a link whose bursts segment no longer (-10 dB over the full 61.44 MHz, ~-2 dB in band) but whose CP evidence is
+    # confirmed over the capture is still reported weak: its strong 1 ms windows vanish at lags 0.8-1.2 Tu
+    # (blind.off_lag_evidence keeps it; it drops 'links' whose evidence is another emitter's envelope)
+    em = [e for e in D.detect(_cpofdm(snr_db=-10, seed=9), FS, FC, {"herelink": False, "hdzero": False})
+          if e.family == "digital_vtx"]
+    low = [e for e in em if e.features.get("low_snr")]
+    assert low and abs(low[0].features["scs_khz"] - 30) < 0.1
+
+
 def test_noise_no_false_lowsnr():
     for s in range(4):
         r = np.random.default_rng(s)

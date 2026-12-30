@@ -1,6 +1,7 @@
 // python receivers/rc_link/afhds2a.py (see there for the sources, the packet and the candidate conventions).
 #include "receivers/rc_link/afhds2a.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -8,6 +9,7 @@
 #include <tuple>
 #include <vector>
 
+#include "core/npcompat.hpp"
 #include "receivers/rc_link/sik.hpp"
 
 namespace si::rx::rc_link::afhds2a {
@@ -44,24 +46,36 @@ std::tuple<std::string, std::string, std::string> afhds2a_role(const std::vector
   }
   return {"unknown", "unknown", std::string("type ") + h + ": sent by both sides during binding"};
 }
-constexpr const char* kLayouts[] = {"systematic", "classic"};
-constexpr unsigned kCrc[][2] = {{0x1021, 0x0000}, {0x1021, 0xFFFF}, {0x8005, 0x0000}, {0x8005, 0xFFFF}};
+// python FEC_LAYOUTS / CRC_VARIANTS: "a7105" and CRC 0x1021 / 0x1D0F are live-verified (2026-12-16, bench/afhds2a_live);
+// the others are the earlier research candidates, tried after them
+constexpr const char* kLayouts[] = {"a7105", "systematic", "classic"};
+constexpr int kNLayouts = 3;
+constexpr unsigned kCrc[][2] = {{0x1021, 0x1D0F}, {0x1021, 0x0000}, {0x1021, 0xFFFF}, {0x8005, 0x0000}, {0x8005, 0xFFFF}};
+constexpr int kNChannels = 14;   // python N_CHANNELS
 
 unsigned encode7(unsigned nib, int layout) {
   const unsigned d3 = (nib >> 3) & 1, d2 = (nib >> 2) & 1, d1 = (nib >> 1) & 1, d0 = nib & 1;
-  const unsigned b[7] = {layout == 0 ? d3 : d3 ^ d2 ^ d0, layout == 0 ? d2 : d3 ^ d1 ^ d0, layout == 0 ? d1 : d3,
-                         layout == 0 ? d0 : d2 ^ d1 ^ d0, layout == 0 ? d3 ^ d2 ^ d0 : d2,
-                         layout == 0 ? d3 ^ d1 ^ d0 : d1, layout == 0 ? d2 ^ d1 ^ d0 : d0};
+  unsigned b[7];
+  if (layout == 0) {          // a7105: d3 d2 d1 d0, p0 = d3^d2^d1, p1 = d2^d1^d0, p2 = d3^d2^d0
+    const unsigned v[7] = {d3, d2, d1, d0, d3 ^ d2 ^ d1, d2 ^ d1 ^ d0, d3 ^ d2 ^ d0};
+    std::copy(v, v + 7, b);
+  } else if (layout == 1) {   // systematic: d3 d2 d1 d0 p0 p1 p2
+    const unsigned v[7] = {d3, d2, d1, d0, d3 ^ d2 ^ d0, d3 ^ d1 ^ d0, d2 ^ d1 ^ d0};
+    std::copy(v, v + 7, b);
+  } else {                    // classic positions 1..7: p1 p2 d3 p4 d2 d1 d0
+    const unsigned v[7] = {d3 ^ d2 ^ d0, d3 ^ d1 ^ d0, d3, d2 ^ d1 ^ d0, d2, d1, d0};
+    std::copy(v, v + 7, b);
+  }
   unsigned v = 0;
   for (unsigned x : b) v = (v << 1) | x;
   return v;
 }
 
-struct Tables { std::array<std::array<uint8_t, 16>, 2> enc; std::array<std::array<uint8_t, 128>, 2> dec; };
+struct Tables { std::array<std::array<uint8_t, 16>, kNLayouts> enc; std::array<std::array<uint8_t, 128>, kNLayouts> dec; };
 const Tables& tables() {
   static const Tables t = [] {
     Tables a{};
-    for (int l = 0; l < 2; ++l) {
+    for (int l = 0; l < kNLayouts; ++l) {
       for (unsigned n = 0; n < 16; ++n) a.enc[l][n] = static_cast<uint8_t>(encode7(n, l));
       for (unsigned w = 0; w < 128; ++w) {   // nearest codeword; python min() keeps the first on ties
         int best = 0, bd = 99;
@@ -213,7 +227,7 @@ Json try_identify(const cfvec& y, double ofs, double rate, std::optional<double>
           for (int i = 0; i < 7; ++i) v = (v << 1) | static_cast<unsigned>(bits[static_cast<size_t>(h.pos) + 7 * k + i] ^ (h.inv ? 1 : 0));
           w[k] = v;
         }
-        for (int l = 0; l < 2; ++l)
+        for (int l = 0; l < kNLayouts; ++l)
           for (bool high_first : {true, false}) {
             std::vector<uint8_t> raw(w.size() / 2);
             int fixes = 0;
@@ -244,6 +258,17 @@ Json try_identify(const cfvec& y, double ofs, double rate, std::optional<double>
               out["packet_hex"] = hexs(raw.data(), kPayload);
               out["convention"] = {{"fec", kLayouts[l]}, {"nibble", high_first ? "high first" : "low first"},
                                    {"crc_poly", cp}, {"crc_init", ci}};
+              out["convention_verified"] = l == 0 && high_first && cv[0] == 0x1021 && cv[1] == 0x1D0F;
+              if (raw[0] == 0x58 || raw[0] == 0x56) {
+                Json ch = Json::array(), hn = Json::array();
+                for (int i = 0; i < kNChannels; ++i) {
+                  const unsigned v = raw[9 + 2 * i] | (raw[10 + 2 * i] << 8);
+                  ch.push_back(v & 0x0FFF);
+                  hn.push_back(v >> 12);
+                }
+                out["channels_us"] = ch;
+                out["channel_high_nibbles"] = hn;
+              }
               const auto [ro, cert, basis] = afhds2a_role(raw);
               out["role"] = ro;
               out["role_certainty"] = cert;
@@ -263,6 +288,154 @@ Json try_identify(const cfvec& y, double ofs, double rate, std::optional<double>
         best["note"] = "ID code only: FEC / CRC convention not verified (research)";
       }
     }
+  return best;
+}
+
+Json try_identify_soft(const cfvec& y, double ofs, double rate) {
+  // python _bit_soft: sum of the phase steps over one bit ("same" convolution), median removed, clipped
+  const double sps = ofs / rate;
+  if (y.size() < 3) return nullptr;
+  const int64_t n = static_cast<int64_t>(y.size()) - 1;
+  std::vector<double> ifr(static_cast<size_t>(n));
+  for (int64_t i = 0; i < n; ++i) {
+    const cf z = y[static_cast<size_t>(i) + 1] * std::conj(y[static_cast<size_t>(i)]);
+    ifr[static_cast<size_t>(i)] = static_cast<double>(std::atan2(z.imag(), z.real()));
+  }
+  const int64_t k = std::max<int64_t>(1, static_cast<int64_t>(std::nearbyint(sps))), off = (k - 1) / 2;
+  std::vector<double> v(static_cast<size_t>(n), 0.0);
+  for (int64_t i = 0; i < n; ++i) {
+    double acc = 0;
+    for (int64_t j = 0; j < k; ++j) {
+      const int64_t m = i + off - j;
+      if (m >= 0 && m < n) acc += ifr[static_cast<size_t>(m)];
+    }
+    v[static_cast<size_t>(i)] = acc;
+  }
+  const double med = np::median(v), a = kSoftClip * 2 * 3.14159265358979323846 * kDev / rate;
+  for (auto& q : v) q = std::clamp(q - med, -a, a);
+  // python _TPL: 0101..01 (16) + the ID code MSB first, as +-1
+  std::vector<double> tpl;
+  for (int i = 32 - kSoftPreBits; i < 32; ++i) tpl.push_back(i % 2 ? 1.0 : -1.0);
+  for (int i = 0; i < 32; ++i) tpl.push_back(((kId >> (31 - i)) & 1) ? 1.0 : -1.0);
+  const int64_t nt = static_cast<int64_t>(tpl.size());
+  const int64_t span = static_cast<int64_t>(std::nearbyint(sps * static_cast<double>(nt - 1))) + 1;
+  const int64_t m = n - span + 1;
+  if (m <= 0) return nullptr;
+  std::vector<int64_t> idx(static_cast<size_t>(nt));
+  for (int64_t t = 0; t < nt; ++t) idx[static_cast<size_t>(t)] = static_cast<int64_t>(std::nearbyint(static_cast<double>(t) * sps));
+  std::vector<double> nc(static_cast<size_t>(m));
+  for (int64_t i = 0; i < m; ++i) {
+    double num = 0, den = 0;
+    for (int64_t t = 0; t < nt; ++t) {
+      const double q = v[static_cast<size_t>(i + idx[static_cast<size_t>(t)])];
+      num += tpl[static_cast<size_t>(t)] * q;
+      den += std::fabs(q);
+    }
+    nc[static_cast<size_t>(i)] = num / (den + 1e-12);
+  }
+  // python find_id_soft: strongest |ncorr| first (stable), >= kSoftMinNcorr, top 2, >= 64 bits apart
+  std::vector<int64_t> order(static_cast<size_t>(m));
+  for (int64_t i = 0; i < m; ++i) order[static_cast<size_t>(i)] = i;
+  std::stable_sort(order.begin(), order.end(), [&](int64_t p, int64_t q) {
+    return std::fabs(nc[static_cast<size_t>(p)]) > std::fabs(nc[static_cast<size_t>(q)]);
+  });
+  struct H { int64_t i; double nc; bool inv; };
+  std::vector<H> hits;
+  for (int64_t i : order) {
+    const double c = std::fabs(nc[static_cast<size_t>(i)]);
+    if (c < kSoftMinNcorr || hits.size() >= 2) break;
+    bool far = true;
+    for (const auto& h : hits) far = far && std::fabs(static_cast<double>(i - h.i)) >= 64 * sps;
+    if (far) hits.push_back({i, c, nc[static_cast<size_t>(i)] < 0});
+  }
+  const Tables& T = tables();
+  char idh[16];
+  std::snprintf(idh, sizeof idh, "0x%08X", static_cast<unsigned>(kId));
+  const int64_t nb = (kPayload + 2) * 2 * 7;
+  Json best = nullptr;
+  double best_nc = -1;
+  for (const auto& h : hits) {
+    const double sg = h.inv ? -1.0 : 1.0;
+    int id_err = 0;
+    for (int64_t t = kSoftPreBits; t < nt; ++t) {
+      const int64_t q = h.i + static_cast<int64_t>(std::nearbyint(static_cast<double>(t) * sps));
+      id_err += (sg * v[static_cast<size_t>(q)] > 0) != (tpl[static_cast<size_t>(t)] > 0);
+    }
+    std::vector<int64_t> pos(static_cast<size_t>(nb));
+    for (int64_t j = 0; j < nb; ++j)
+      pos[static_cast<size_t>(j)] = h.i + static_cast<int64_t>(std::nearbyint(static_cast<double>(nt + j) * sps));
+    for (int sh : {0, -1, 1}) {
+      if (!(0 <= pos.front() + sh && pos.back() + sh < n)) continue;
+      std::vector<unsigned> nib(static_cast<size_t>(nb / 7));
+      int fixes = 0;
+      for (size_t w = 0; w < nib.size(); ++w) {
+        double sv[7];
+        for (int b = 0; b < 7; ++b) sv[b] = sg * v[static_cast<size_t>(pos[7 * w + static_cast<size_t>(b)] + sh)];
+        double bm = -1e300;
+        unsigned bn = 0;
+        for (unsigned c = 0; c < 16; ++c) {   // python argmax(sv @ CW.T): the first maximum
+          const unsigned cw = T.enc[0][c];
+          double mtr = 0;
+          for (int b = 0; b < 7; ++b) mtr += sv[b] * (((cw >> (6 - b)) & 1) ? 1.0 : -1.0);
+          if (mtr > bm) bm = mtr, bn = c;
+        }
+        nib[w] = bn;
+        bool diff = false;
+        for (int b = 0; b < 7; ++b) diff = diff || ((((T.enc[0][bn] >> (6 - b)) & 1) != 0) != (sv[b] > 0));
+        fixes += diff;
+      }
+      std::vector<uint8_t> raw(nib.size() / 2);
+      for (size_t q = 0; q < raw.size(); ++q) raw[q] = static_cast<uint8_t>((nib[2 * q] << 4) | nib[2 * q + 1]);
+      if (!type_name(raw[0]) || crc16(raw.data(), kPayload, 0x1021, 0x1D0F) != ((raw[kPayload] << 8) | raw[kPayload + 1]))
+        continue;
+      char t[8];
+      std::snprintf(t, sizeof t, "0x%02X", raw[0]);
+      Json out = Json::object();
+      out["protocol"] = "FlySky AFHDS 2A (A7105)";
+      out["id_code"] = idh;
+      out["id_bit_errors"] = id_err;
+      out["polarity_inverted"] = h.inv;
+      out["crc_ok"] = true;
+      out["packet_type"] = t;
+      out["packet_name"] = type_name(raw[0]);
+      out["tx_id"] = hexs(raw.data() + 1, 4);
+      out["rx_id"] = hexs(raw.data() + 5, 4);
+      out["binding"] = raw[5] == 0xFF && raw[6] == 0xFF && raw[7] == 0xFF && raw[8] == 0xFF;
+      out["fec_corrections"] = fixes;
+      out["packet_hex"] = hexs(raw.data(), kPayload);
+      out["convention"] = {{"fec", "a7105"}, {"nibble", "high first"}, {"crc_poly", "0x1021"}, {"crc_init", "0x1D0F"}};
+      out["convention_verified"] = true;
+      out["demod"] = "soft";
+      out["id_ncorr"] = std::nearbyint(h.nc * 1000.0) / 1000.0;
+      if (raw[0] == 0x58 || raw[0] == 0x56) {
+        Json ch = Json::array(), hn = Json::array();
+        for (int i = 0; i < kNChannels; ++i) {
+          const unsigned w = raw[9 + 2 * i] | (raw[10 + 2 * i] << 8);
+          ch.push_back(w & 0x0FFF);
+          hn.push_back(w >> 12);
+        }
+        out["channels_us"] = ch;
+        out["channel_high_nibbles"] = hn;
+      }
+      const auto [ro, cert, basis] = afhds2a_role(raw);
+      out["role"] = ro;
+      out["role_certainty"] = cert;
+      out["role_basis"] = basis;
+      return out;
+    }
+    if (h.nc >= kSoftIdOnlyNcorr && (best.is_null() || h.nc > best_nc)) {
+      best_nc = h.nc;
+      best = Json::object();
+      best["protocol"] = "FlySky AFHDS 2A-like (A7105 ID code)";
+      best["id_code"] = idh;
+      best["id_bit_errors"] = id_err;
+      best["polarity_inverted"] = h.inv;
+      best["crc_ok"] = nullptr;
+      best["demod"] = "soft";
+      best["id_ncorr"] = std::nearbyint(h.nc * 1000.0) / 1000.0;
+      best["note"] = "ID code only (soft correlation of preamble + ID): FEC / CRC not verified";
+    }
+  }
   return best;
 }
 

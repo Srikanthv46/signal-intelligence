@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 from .. import __version__
-from ..analyze import analyze
+from ..analyze import analyze, analyze_box as _analyze_box
 from ..core import parallel
 from ..decode import registry
 from ..io.sigmf import Capture
@@ -124,6 +124,38 @@ def validate(block: IQBlock) -> str | None:
     return None
 
 
+def validate_box(block: IQBlock, span_low_hz: float, span_high_hz: float) -> str | None:
+    """Why a box cannot be analysed, or None. A box has no minimum length: receivers find what fits in it."""
+    for name, v in (("sample_rate_hz", block.sample_rate_hz), ("center_frequency_hz", block.center_frequency_hz),
+                    ("span_low_hz", span_low_hz), ("span_high_hz", span_high_hz)):
+        if not isinstance(v, (int, float, np.integer, np.floating)) or not np.isfinite(v):
+            return f"{name} must be a finite number, got {v!r}"
+    fs, fc = float(block.sample_rate_hz), float(block.center_frequency_hz)
+    if fs <= 0:
+        return f"sample_rate_hz must be > 0, got {fs}"
+    if not span_low_hz < span_high_hz:
+        return f"span_low_hz ({span_low_hz}) must be below span_high_hz ({span_high_hz})"
+    if span_high_hz <= fc - fs / 2 or span_low_hz >= fc + fs / 2:
+        return (f"the box span [{span_low_hz}, {span_high_hz}] Hz lies outside the sampled band "
+                f"[{fc - fs / 2}, {fc + fs / 2}] Hz")
+    if block.receiver_ppm is not None and not (np.isfinite(block.receiver_ppm) and abs(block.receiver_ppm) < 1000):
+        return f"receiver_ppm must be a finite number of ppm (|x| < 1000), got {block.receiver_ppm}"
+    try:
+        x = block.samples
+    except Exception as e:                                  # noqa: BLE001
+        return f"iq: {e}"
+    if len(x) < 1:
+        return "the box holds no samples"
+    if not np.isfinite(np.sum(x)):
+        return "iq contains NaN or Inf"
+    return None
+
+
+def _box_capable(p) -> bool:
+    from ..decode.base import Decoder
+    return type(p).box_signals is not Decoder.box_signals
+
+
 class Engine:
     """Holds the receivers (loaded once) and analyses blocks. Thread-compatible: one
     engine may serve one block at a time per thread; receivers keep no per-block state."""
@@ -133,6 +165,7 @@ class Engine:
         if detail not in ("full", "compact"):
             raise ValueError("detail must be 'full' or 'compact'")
         self.plugins = registry.plugins(enable, disable)
+        self.box_plugins = {p.name for p in self.plugins if _box_capable(p)}
         self.detail = detail
         self.packages: dict[str, list[str]] = {}
         for p in self.plugins:
@@ -164,6 +197,47 @@ class Engine:
             rep = writer.build(a)
             return R.build(rep, analysis=a, block=block, engine=self.info, packages=self.packages,
                            total_s=time.time() - t, detail=self.detail)
+        except Exception as e:                              # noqa: BLE001 — the caller gets a response, always
+            return R.failure(block, self.info, "error", "ANALYSIS_FAILED",
+                             f"{type(e).__name__}: {e} | {traceback.format_exc()[-600:]}", time.time() - t)
+
+    def analyze_box(self, iq, sample_rate_hz: float, center_frequency_hz: float, span_low_hz: float,
+                    span_high_hz: float, start_time=None, receiver_ppm: float | None = None,
+                    gain_db: float | None = None, source_id: str | None = None, request_id: str | None = None,
+                    iq_format: str | None = None) -> dict:
+        """Box mode: one detection box (the IQ of one detection, e.g. from a detector plus extractor) instead of
+        a block. iq is the box at sample_rate_hz with baseband 0 Hz at center_frequency_hz, band-limited to
+        [span_low_hz, span_high_hz] (RF). Any length: the receivers with a box mode (Wi-Fi today) report what
+        the box holds; the others are skipped (coverage lists only the box-capable receivers). The response has
+        the block response's shape, with input.box set (schema 1.7.0)."""
+        t = time.time()
+        block = IQBlock(iq, sample_rate_hz, center_frequency_hz, None, start_time, gain_db, source_id, request_id,
+                        iq_format, receiver_ppm)
+        why = validate_box(block, span_low_hz, span_high_hz)
+        if why:
+            return R.failure(block, self.info, "insufficient_input", "INVALID_INPUT", why, time.time() - t)
+        fs, fc = float(block.sample_rate_hz), float(block.center_frequency_hz)
+        req = (float(span_low_hz), float(span_high_hz))
+        span_low_hz, span_high_hz = max(req[0], fc - fs / 2), min(req[1], fc + fs / 2)   # no wider than sampled
+        block.bandwidth_hz = float(span_high_hz - span_low_hz)
+        try:
+            ppm = None if block.receiver_ppm is None else {
+                "ppm": float(block.receiver_ppm), "source": "caller (receiver_ppm)"}
+            a = _analyze_box(block.samples, float(block.sample_rate_hz), float(block.center_frequency_hz),
+                             float(span_low_hz), float(span_high_hz), t0=block.start_time,
+                             name=block.source_id or "box", plugins=self.plugins, gain_db=block.gain_db, ppm=ppm)
+            rep = writer.build(a)
+            pk = {k: v for k, v in self.packages.items() if any(n in self.box_plugins for n in v)}
+            resp = R.build(rep, analysis=a, block=block, engine=self.info, packages=pk, total_s=time.time() - t,
+                           detail=self.detail)
+            resp["input"]["box"] = {"span_low_hz": span_low_hz, "span_high_hz": span_high_hz,
+                                    "span_requested_hz": list(req),
+                                    "receivers_skipped": sorted(a.timings.get("box_unsupported", []))}
+            # a box is short and as narrow as its detection by design: the block-size and block-bandwidth
+            # warnings do not apply (each receiver reports what fits in the box)
+            resp["warnings"] = [w for w in resp["warnings"] if w["code"] not in
+                                ("SHORT_BLOCK", "BLOCK_TOO_SHORT_FOR_RECEIVER", "SAMPLE_RATE_TOO_LOW")]
+            return resp
         except Exception as e:                              # noqa: BLE001 — the caller gets a response, always
             return R.failure(block, self.info, "error", "ANALYSIS_FAILED",
                              f"{type(e).__name__}: {e} | {traceback.format_exc()[-600:]}", time.time() - t)

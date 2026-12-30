@@ -2,6 +2,9 @@
 //
 //   si_analyze PATH [options]          PATH: .sigmf-meta/.sigmf-data, a folder with one, or a folder tree
 //   si_analyze --raw FILE --format ci16 --fs 61.44e6 --fc 2.437e9 [--bw 56e6] [--start ISO] [options]
+//   si_analyze --raw FILE --format cf32 --fs F --fc C --box LO:HI [options]
+//                                      box mode (Engine::analyze_box): FILE is one detection box, band-limited to
+//                                      [LO, HI] Hz (RF); response only
 //
 // options:
 //   --out DIR|FILE   write <name>_response.json (or _report.json) there; default: stdout (one capture)
@@ -11,6 +14,8 @@
 //   --ppm X          the receiver's frequency error in ppm (if known)
 //   --threads N      worker threads            --compact       response without provenance detail
 //   --indent N       JSON indent (default 1)   --receivers     list receivers   --requirements  print them
+//   --repeat N       run the analysis N times (profiling / timing); the last result is written
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -96,11 +101,11 @@ void emit(const si::Json& j, const std::string& out, const std::string& name, co
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string path, raw, format = "cf32", out, start;
+  std::string path, raw, format = "cf32", out, start, box;
   double fsr = 0, fc = 0, bw = 0;
   std::optional<double> ppm;
   bool report = false, compact = false;
-  int threads = 0, indent = 1;
+  int threads = 0, indent = 1, repeat = 1;
   std::vector<std::string> enable, disable;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -114,6 +119,7 @@ int main(int argc, char** argv) {
     else if (a == "--fc") fc = std::atof(next().c_str());
     else if (a == "--bw") bw = std::atof(next().c_str());
     else if (a == "--start") start = next();
+    else if (a == "--box") box = next();
     else if (a == "--ppm") ppm = std::atof(next().c_str());
     else if (a == "--out") out = next();
     else if (a == "--report") report = true;
@@ -122,6 +128,7 @@ int main(int argc, char** argv) {
     else if (a == "--disable") disable = split(next());
     else if (a == "--threads") threads = std::atoi(next().c_str());
     else if (a == "--indent") indent = std::atoi(next().c_str());
+    else if (a == "--repeat") repeat = std::max(1, std::atoi(next().c_str()));
     else if (a == "--receivers") {
       for (const auto& n : si::available_receivers()) std::cout << n << "\n";
       return 0;
@@ -161,7 +168,16 @@ int main(int argc, char** argv) {
       if (!start.empty()) b.start_time_utc = start;
       b.receiver_ppm = ppm;
       b.source_id = fs::path(raw).stem().string();
-      if (report) {
+      if (!box.empty()) {
+        const auto colon = box.find(':');
+        if (colon == std::string::npos) usage("--box needs LO:HI (Hz)");
+        if (report) usage("--box gives a response, not a report");
+        si::Engine engine(cfg);
+        const double lo = std::atof(box.substr(0, colon).c_str()), hi = std::atof(box.substr(colon + 1).c_str());
+        si::Json r;
+        for (int k = 0; k < repeat; ++k) r = engine.analyze_box(b, lo, hi);
+        emit(r, out, *b.source_id, "_response.json", indent, false);
+      } else if (report) {
         si::cfvec x = si::convert_iq(b.data, b.n_samples, sigmf_datatype(f));
         auto cap = si::Capture::from_iq(std::move(x), fsr, fc, std::nullopt, *b.source_id, std::nullopt,
                                         bw > 0 ? std::optional<double>(bw) : std::nullopt);

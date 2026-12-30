@@ -190,12 +190,18 @@ SSID_PATTERNS = (
     (r"^cgo3p?_", "Yuneec CGO3 camera video link (Typhoon Q500 4K / Typhoon H)"),
     (r"^(typhoon|yuneec)[_-]", "Yuneec"),
     (r"^(hubsan|h501|h107)", "Hubsan"),
+    # CageDroneRF Skydio 2 (2026-12-20): "Skydio2-<4 chars>", 5 GHz ch 153, Skydio OUI, WPA2
+    (r"^skydio ?2\+?[_-]", "Skydio 2 / 2+"),
     (r"^skydio[_-]", "Skydio"),
     (r"^(fimi|xiaomi[_-]fimi)[_-]", "FIMI"),
     (r"^(openhd|wfb|wifibroadcast)", "open-source FPV link (OpenHD / wfb-ng)"),
     # PLAN W3 (research file 18): vendor-documented default hotspot names
     (r"^rmtt-", "DJI RoboMaster TT (Tello Talent)"),
     (r"^holystone ?fpv", "Holy Stone (Wi-Fi FPV: HS720 / HS100 series)"),
+    # CageDroneRF HS720E (2026-12-20): "HolyStoneEIS-<6 hex of the BSSID>D", 5 GHz VHT, Bilian module
+    (r"^holystone ?eis", "Holy Stone EIS camera drone (HS720E class, 5 GHz Wi-Fi FPV)"),
+    # CageDroneRF Ruko F11 GIM (2026-12-20): "RUKO-GIM-<6 hex of the BSSID>", 5 GHz ch 161, Bilian module, open BSS
+    (r"^ruko[_-]gim", "Ruko F11 GIM (gimbal camera drone, 5 GHz Wi-Fi FPV)"),
     (r"^ruko[_-]f11", "Ruko F11"),
     (r"^ruko[_-]", "Ruko"),
     (r"^wifi-720p-", "toy Wi-Fi FPV drone (Eachine E58 class)"),
@@ -264,3 +270,13 @@ def summary(rid: dict) -> str:
     if rid.get("description"):
         s.append(f"'{rid['description']}'")
     return " ".join(s)
+
+
+RID_MAC_KEYS = ("ta", "sa", "addr2", "addr2_ta", "bssid", "addr3")
+
+
+def remote_id_macs(macs) -> list[str]:
+    """Addresses (lower case) of the transmitters whose dissected frames carry Remote ID / DroneID; keep in sync with
+    c++ wifi::droneid::remote_id_macs."""
+    return sorted({str(m[k]).lower() for m in macs if isinstance(m, dict) and m.get("remote_id")
+                   for k in RID_MAC_KEYS if isinstance(m.get(k), str) and m[k]})

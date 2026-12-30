@@ -476,6 +476,9 @@ def _llc(body: bytes) -> dict:
                     ip["mavlink"] = mv
                 if proto == 17:                              # PLAN W4: Tello SDK, video streams (open links)
                     ip.update(_udp_app(p[off:], sp, dp))
+                vs = _vison(p[off:], proto, sp, dp)
+                if vs:
+                    ip["vison"] = vs
             out["ipv4"] = ip
         elif et == 0x86DD and len(p) >= 40:
             nh = p[6]
@@ -681,12 +684,93 @@ def _udp_app(d: bytes, sp: int, dp: int) -> dict:
     return out
 
 
+# Vison "macrochip" Wi-Fi camera SDK (Holy Stone HS GPS app family; drone AP 172.16.10.1, video TCP 8888).
+# Measured on a Holy Stone HS110G capture (CageDroneRF, bench/cdrf): the phone sends 19-byte frames to UDP 8080 every
+# 0.2 s, 5A 55 | n | type | n-1 bytes | XOR of bytes 2..end-1 (n = length - 4), type 01 carrying the phone's GPS
+# (lat / lon big-endian x1e7, accuracy m, heading 0.1 deg, follow-me), and a 12-byte keepalive 00 01 .. 09 k k
+# (k = 0x25 / 0x28) on each TCP connection to port 8888. Layout as documented by github.com/zturner1/h120d-protocol
+# (Holy Stone H120D); other frame types are reported by number only.
+VISON_KEEPALIVE = bytes(range(10))
+
+
+def _vison(d: bytes, proto: int, sp: int, dp: int):
+    if proto == 17 and 8080 in (sp, dp) and 6 <= len(d) <= 64 and d[:2] == b"\x5a\x55" and d[2] + 4 == len(d):
+        x = 0
+        for v in d[2:-1]:
+            x ^= v
+        if x != d[-1]:
+            return None
+        out = {"protocol": "Vison macrochip app frame", "port": 8080, "type": d[3],
+               "direction": "to drone" if dp == 8080 else "from drone"}
+        if d[3] == 1 and d[2] == 15:
+            lat, lon = int.from_bytes(d[4:8], "big", signed=True) / 1e7, int.from_bytes(d[8:12], "big", signed=True) / 1e7
+            if abs(lat) <= 90 and abs(lon) <= 180:
+                out["phone_gps"] = {"lat": lat, "lon": lon, "accuracy_m": int.from_bytes(d[12:14], "big"),
+                                    "heading_deg": int.from_bytes(d[14:16], "big", signed=True) / 10,
+                                    "follow_me": d[16:18] == b"\xff\xff"}
+        return out
+    if proto == 6 and 8888 in (sp, dp) and len(d) == 12 and d[:10] == VISON_KEEPALIVE and d[10] == d[11]:
+        return {"protocol": "Vison macrochip video keepalive", "port": 8888, "type": d[10],
+                "direction": "to drone" if dp == 8888 else "from drone"}
+    return None
+
+
 def _mavlink(data: bytes):
     """CRC-valid MAVLink frames in a datagram -> {frames, summary} or None."""
     if len(data) < 8:
         return None
     fr = [f for f in mavlink.scan(data) if f.get("crc_ok")]
     return {"frames": len(fr), **mavlink.summary(fr)} if fr else None
+
+
+VALID_RATES = {2, 4, 11, 22, 12, 18, 24, 36, 48, 72, 96, 108}      # 802.11 rates in 500 kb/s units
+HEADER_ONLY_MIN_BYTES = 40         # MAC header (24) + beacon fixed fields (12) + SSID element header + 2 bytes
+
+
+def header_only(mpdu) -> dict | None:
+    """A beacon / probe response cut before its FCS (the start of a frame, e.g. the part of a 1 Mb/s beacon that
+    fits in a detection box): its dissection when the start is self-consistent, else None. Without the FCS the
+    bytes are checked against the frame's own redundancy, which random bits pass with probability < 1e-9:
+    protocol version 0, management beacon / probe response, transmitter = BSSID (address 2 = address 3), a unicast
+    BSSID, a beacon addressed to broadcast, a beacon interval of 16-2048 TU, and the first elements as 802.11
+    requires them (SSID first, <= 32 bytes, then Supported Rates with valid rates). The result carries
+    "header_only": True and the checks passed; nothing past the cut is used (elements_truncated)."""
+    b = bytes(bytearray(int(v) & 0xFF for v in mpdu))
+    if len(b) < HEADER_ONLY_MIN_BYTES:
+        return None
+    fc0 = b[0]
+    if fc0 & 3 != 0 or (fc0 >> 2) & 3 != 0 or (fc0 >> 4) & 0xF not in (8, 5):
+        return None
+    beacon = (fc0 >> 4) & 0xF == 8
+    a1, a2, a3 = b[4:10], b[10:16], b[16:22]
+    if a2 != a3 or a2[0] & 1 or (beacon and a1 != b"\xff" * 6):
+        return None
+    interval = _u16(b, 32)
+    if not 16 <= interval <= 2048:
+        return None
+    if b[36] != 0 or b[37] > 32:                                     # SSID element first
+        return None
+    k = 38 + b[37]
+    if k + 2 <= len(b):                                              # Supported Rates next, when it fits
+        if b[k] != 1 or not 1 <= b[k + 1] <= 8:
+            return None
+        rates = b[k + 2:k + 2 + b[k + 1]]
+        if any((r & 0x7F) not in VALID_RATES and (r & 0x7F) < 120 for r in rates):
+            return None
+    info = parse(b)
+    if info.get("elements_truncated") or len(b) <= 38 + b[37]:
+        # the elements that settle security (RSN / WPA) and the PHY generation (HT / VHT / HE capabilities) may lie
+        # past the cut: what parse() inferred without them (e.g. "WEP" from the privacy bit) is not known
+        if not (info.get("rsn") or info.get("wpa")):
+            info.pop("security", None)
+        info.pop("phy", None)
+        info["summary"] = summary(info)
+    info["header_only"] = True
+    info["header_checks"] = ["protocol version 0", "beacon / probe response", "address 2 = address 3 (BSSID)",
+                             "unicast BSSID"] + (["to broadcast"] if beacon else []) + [
+        f"beacon interval {interval} TU", "SSID element first"] + (
+        ["Supported Rates valid"] if k + 2 <= len(b) else [])
+    return info
 
 
 def parse(mpdu) -> dict:
@@ -869,6 +953,16 @@ def _drone(info):
                          "confidence": 0.9 if te["port"] == "state" else 0.8,
                          "evidence": (f"state: battery {te.get('battery_pct')} %, height {te.get('height_cm')} cm"
                                       if te["port"] == "state" else f"command '{te['text']}' ({te['direction']})")}
+        return
+    vs = (info.get("ipv4") or {}).get("vison")
+    if vs:
+        gps = vs.get("phone_gps")
+        info["drone"] = {"platform": "Vison macrochip Wi-Fi FPV drone (Holy Stone HS GPS app family)",
+                         "source": "drone app protocol over open Wi-Fi", "confidence": 0.9 if vs["port"] == 8080 else 0.8,
+                         "evidence": (f"app frame type {vs['type']:#04x} ({vs['direction']}, XOR-valid)"
+                                      if vs["port"] == 8080 else f"video keepalive ({vs['direction']})")}
+        if gps:
+            info["drone"]["pilot_position"] = {**gps, "source": "pilot phone GPS sent to the drone (follow-me)"}
         return
     tx = info.get("ta") or info.get("sa") or info.get("bssid")
     sig = droneid.signature(vendor(tx) if tx else None, info.get("ssid"))

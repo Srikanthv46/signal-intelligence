@@ -1,0 +1,247 @@
+{
+ "inits": [
+  {
+   "pdu": "10111000011010111110010110100101",
+   "crc": "011010100010001111101101",
+   "init": 2244812
+  },
+  {
+   "pdu": "111111000110101110111110101000110000110011101000001001111010000100111000010100100010000100001110",
+   "crc": "110110111100110010100000",
+   "init": 7700647
+  },
+  {
+   "pdu": "011110011010100011100110",
+   "crc": "000111011000111011100100",
+   "init": 15489295
+  },
+  {
+   "pdu": "0001011010101110001010010101011111110011001001110110001011001010",
+   "crc": "111100100100000101010110",
+   "init": 4101634
+  },
+  {
+   "pdu": "110100001001000010110100",
+   "crc": "110110101111111101101101",
+   "init": 12687444
+  },
+  {
+   "pdu": "0000001001100011110101101111001010011111111001000000001011110011001100011011111100010010011000111101111100011001",
+   "crc": "011101110100000010001100",
+   "init": 8331762
+  }
+ ],
+ "seg_ofs": 7999897.6,
+ "ch": 9,
+ "try_decode": {
+  "protocol": "Bluetooth LE connection",
+  "aa": "50654AAD",
+  "channel_index": 9,
+  "crc_init_hex": "ADF3B1",
+  "crc_init_alt_hex": "17770F",
+  "crc_ok": false,
+  "data_channel": true,
+  "llid": 1,
+  "llid_name": "LL data continuation / empty",
+  "nesn": 0,
+  "sn": 0,
+  "md": 0,
+  "pdu_len": 0,
+  "pdu_hex": "0100",
+  "t_offset_us": 11.25
+ },
+ "links_in": [
+  {
+   "aa": "50654AAD",
+   "crc_init_hex": "ADF3B1",
+   "crc_init_alt_hex": "000001",
+   "pdu_hex": "0100",
+   "crc_ok": false
+  },
+  {
+   "aa": "50654AAD",
+   "crc_init_hex": "ADF3B1",
+   "crc_init_alt_hex": "000001",
+   "pdu_hex": "0500",
+   "crc_ok": false
+  },
+  {
+   "aa": "50654AAD",
+   "crc_init_hex": "123456",
+   "crc_init_alt_hex": "123457",
+   "pdu_hex": "0900",
+   "crc_ok": false
+  },
+  null,
+  {
+   "aa": "11223344",
+   "crc_init_hex": "000001",
+   "crc_init_alt_hex": "ADF3B0",
+   "pdu_hex": "0100",
+   "crc_ok": false
+  }
+ ],
+ "links_out": [
+  {
+   "aa": "50654AAD",
+   "crc_init_hex": "ADF3B1",
+   "pdu_hex": "0100",
+   "crc_ok": true,
+   "crc": "CRC-24 (0x00065B), CRCInit recovered",
+   "crc_last_bit_fixed": false,
+   "link_packets": 2
+  },
+  {
+   "aa": "50654AAD",
+   "crc_init_hex": "ADF3B1",
+   "pdu_hex": "0500",
+   "crc_ok": true,
+   "crc": "CRC-24 (0x00065B), CRCInit recovered",
+   "crc_last_bit_fixed": false,
+   "link_packets": 2
+  },
+  {
+   "aa": "50654AAD",
+   "crc_init_hex": "123456",
+   "pdu_hex": "0900",
+   "crc_ok": false
+  },
+  null,
+  {
+   "aa": "11223344",
+   "crc_init_hex": "000001",
+   "pdu_hex": "0100",
+   "crc_ok": false
+  }
+ ],
+ "scene": {
+  "fs": 61440000.0,
+  "fc": 2440000000.0,
+  "signals": [
+   {
+    "label": "Bluetooth LE connection (AA 50654AAD)",
+    "status": "success",
+    "confidence": 0.97,
+    "fields": {
+     "n_bursts": 2,
+     "labels": {
+      "ble_connection": 2
+     },
+     "bursts": [
+      {
+       "t_start_s": 0.0009961780482237717,
+       "t_end_s": 0.0010936478694596615,
+       "f_center_hz": 2422025472.0,
+       "label": "ble_connection",
+       "snr_db": 17.38290548131085,
+       "features": {
+        "modulation": "gfsk",
+        "bw_hz": 1060224.0,
+        "bw_mhz": 1.060224,
+        "burst_us": 97.46982123588975,
+        "symbol_rate": 1000573.2275199998,
+        "dev_hz": 204163.109375,
+        "mod_index": 0.40809229016304016,
+        "const_env_rho": 1.1713016957582134,
+        "sym_conc": 0.8024729795697889,
+        "clock_ppm": 573.227519999886,
+        "symbol_us": 0.9994271008815411
+       },
+       "decoded": {
+        "protocol": "Bluetooth LE connection",
+        "aa": "50654AAD",
+        "channel_index": 9,
+        "crc_init_hex": "ADF3B1",
+        "crc_ok": true,
+        "data_channel": true,
+        "llid": 1,
+        "llid_name": "LL data continuation / empty",
+        "nesn": 0,
+        "sn": 0,
+        "md": 0,
+        "pdu_len": 0,
+        "pdu_hex": "0100",
+        "t_offset_us": 14.75,
+        "crc": "CRC-24 (0x00065B), CRCInit recovered",
+        "crc_last_bit_fixed": false,
+        "link_packets": 2
+       }
+      },
+      {
+       "t_start_s": 0.0012314056516426483,
+       "t_end_s": 0.0013293276195455001,
+       "f_center_hz": 2422061056.0,
+       "label": "ble_connection",
+       "snr_db": 17.98899864310903,
+       "features": {
+        "modulation": "gfsk",
+        "bw_hz": 960546.4000000001,
+        "bw_mhz": 0.9605464000000001,
+        "burst_us": 97.92196790285197,
+        "symbol_rate": 1000257.9160664988,
+        "dev_hz": 158096.65625,
+        "mod_index": 0.3161117732524872,
+        "const_env_rho": 1.031438642188039,
+        "sym_conc": 0.6100423333813711,
+        "clock_ppm": 257.9160664988311,
+        "symbol_us": 0.9997421504370462
+       },
+       "decoded": {
+        "protocol": "Bluetooth LE connection",
+        "aa": "50654AAD",
+        "channel_index": 9,
+        "crc_init_hex": "ADF3B1",
+        "crc_ok": true,
+        "data_channel": true,
+        "llid": 2,
+        "llid_name": "LL data start / complete",
+        "nesn": 1,
+        "sn": 0,
+        "md": 0,
+        "pdu_len": 2,
+        "pdu_hex": "06021234",
+        "t_offset_us": 9.75,
+        "crc": "CRC-24 (0x00065B), CRCInit recovered",
+        "crc_last_bit_fixed": false,
+        "link_packets": 2
+       }
+      }
+     ],
+     "ble_connection": {
+      "access_addresses": [
+       "50654AAD"
+      ],
+      "crc_inits": [
+       "ADF3B1"
+      ],
+      "channel_indices": [
+       9
+      ],
+      "packets": 2,
+      "empty_pdus": 1
+     },
+     "fsk_frame": {
+      "packets": 2,
+      "sync24_candidates": [
+       [
+        "AA9130",
+        1
+       ],
+       [
+        "EA1530",
+        1
+       ]
+      ],
+      "preamble_bits": [
+       12,
+       13
+      ],
+      "known_sync": []
+     }
+    },
+    "f0": 2421478208.0,
+    "f1": 2422555584.0
+   }
+  ]
+ }
+}

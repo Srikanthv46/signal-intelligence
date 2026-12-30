@@ -91,15 +91,23 @@ void check(const std::string& tag, const cfvec& x) {
     CHECK(cands[i].peak_db == r["peak_db"].get<double>());
     CHECK(cands[i].width_hz == doctest::Approx(r["width_hz"].get<double>()).epsilon(1e-12));
     CHECK(cands[i].noise_density == doctest::Approx(r["noise_density"].get<double>()).epsilon(1e-14));
+    CHECK(cands[i].noise_local == doctest::Approx(r["noise_local"].get<double>()).epsilon(1e-14));
+    CHECK(cands[i].weak == r.value("weak", false));
     const auto m = vf::measure(ch, cands[i]);
     const Json& rm = ref["measure"][i];
     REQUIRE(m.has_value() == !rm.is_null());
     if (!m) continue;
-    Json cm = {{"f_hz", m->f_hz}, {"keyed_s", m->keyed_s}, {"duration_s", m->duration_s},
-               {"envelope_cv", m->envelope_cv}, {"deviation_hz", m->deviation_hz}, {"voice_rms_hz", m->voice_rms_hz},
-               {"voice_kurtosis", m->voice_kurtosis}, {"voice_activity", m->voice_activity},
-               {"subaudible", m->sub ? *m->sub : Json(nullptr)},
-               {"snr_db", m->snr_db ? Json(*m->snr_db) : Json(nullptr)}, {"peak_db", m->peak_db}};
+    CHECK(m->weak == rm.value("weak", false));
+    Json cm = m->weak
+                  ? Json{{"f_hz", m->f_hz}, {"keyed_s", m->keyed_s}, {"duration_s", m->duration_s},
+                         {"envelope_cv", m->envelope_cv}, {"subaudible", m->sub ? *m->sub : Json(nullptr)},
+                         {"snr_db", m->snr_db ? Json(*m->snr_db) : Json(nullptr)}, {"peak_db", m->peak_db},
+                         {"weak", true}, {"keying_resolved", m->keying_resolved}}
+                  : Json{{"f_hz", m->f_hz}, {"keyed_s", m->keyed_s}, {"duration_s", m->duration_s},
+                         {"envelope_cv", m->envelope_cv}, {"deviation_hz", m->deviation_hz},
+                         {"voice_rms_hz", m->voice_rms_hz}, {"voice_kurtosis", m->voice_kurtosis},
+                         {"voice_activity", m->voice_activity}, {"subaudible", m->sub ? *m->sub : Json(nullptr)},
+                         {"snr_db", m->snr_db ? Json(*m->snr_db) : Json(nullptr)}, {"peak_db", m->peak_db}};
     same(rm, cm, "measure[" + std::to_string(i) + "]", 1e-9);
   }
   const auto em = vf::detect(ch, 0.0);
@@ -115,7 +123,7 @@ void check(const std::string& tag, const cfvec& x) {
     same(r["features"], em[i].features, "features");
     same(r["decoded"], em[i].decoded, "decoded");
   }
-  if (em.empty()) return;
+  if (em.empty() || !ref.contains("fields")) return;
 
   // one-shot audio
   const auto a = vf::demodulate(x, fs, fc, ref["fields"]);
@@ -169,6 +177,16 @@ TEST_CASE("voice_fm: real PMR446 capture (DCS D053N) matches python") {
 }
 
 TEST_CASE("voice_fm: synthetic speech + CTCSS 88.5 Hz matches python") { check("synth", load_bin<cf>(kDir + "synth.cf32")); }
+
+// below the FM threshold (research/lowsnr): reported only with a verified sub-audible code; a CW at 18 dB is not voice
+TEST_CASE("voice_fm: weak CTCSS carrier (-3 dB) matches python") { check("weak_ctcss", load_bin<cf>(kDir + "weak_ctcss.cf32")); }
+TEST_CASE("voice_fm: weak DCS carrier (0 dB) matches python") { check("weak_dcs", load_bin<cf>(kDir + "weak_dcs.cf32")); }
+TEST_CASE("voice_fm: CW at 18 dB is not voice, as in python") {
+  check("cw18", load_bin<cf>(kDir + "cw18.cf32"));
+  CHECK(vf::rician_cv(0.0) == doctest::Approx(0.5227232008770634).epsilon(1e-12));
+  CHECK(vf::rician_cv(3.0) == doctest::Approx(0.3548074840521108).epsilon(1e-12));
+  CHECK(vf::rician_cv(1000.0) == doctest::Approx(0.022352294343049268).epsilon(1e-9));
+}
 
 TEST_CASE("voice_fm: WAV header") {
   const auto b = vf::wav_bytes(fvec{0.f, 1.f, -1.f}, 16000.0);

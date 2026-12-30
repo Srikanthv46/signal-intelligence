@@ -56,9 +56,10 @@ std::string hexbits(const uint8_t* b, size_t n) {
 
 }  // namespace
 
-std::optional<Packet> slice_packet(const cf* y, size_t len, double ofs) {
+std::optional<Packet> slice_packet(const cf* y, size_t len, double ofs, double rate, int min_preamble, int preamble_start,
+                                   int min_after) {
   using namespace si::rx::rc_link::detail;
-  const double sps = ofs / kRate;
+  const double sps = ofs / rate;
   if (static_cast<double>(len) < 48 * sps || len < 2) return std::nullopt;
   const size_t n = len - 1;
   fvec ifr(n), pw(n);
@@ -102,16 +103,16 @@ std::optional<Packet> slice_packet(const cf* y, size_t len, double ofs) {
   const int64_t nalt = static_cast<int64_t>(bits.size()) - 1;   // alt[j]: bits j and j + 1 differ
   auto alt = [&](int64_t j) { return bits[j] != bits[j + 1]; };
   int64_t start = -1;
-  for (int64_t s0 = 0; s0 < std::min<int64_t>(kPreambleStart, nalt); ++s0) {
+  for (int64_t s0 = 0; s0 < std::min<int64_t>(preamble_start, nalt); ++s0) {
     if (s0 > 0 && alt(s0 - 1)) continue;   // inside a run, not its first bit
     int64_t k = s0;
     while (k < nalt && alt(k)) ++k;
-    if (k - s0 + 1 >= kMinPreamble) {      // bits s0..k alternate
+    if (k - s0 + 1 >= min_preamble) {      // bits s0..k alternate
       start = k;
       break;
     }
   }
-  if (start < 0 || static_cast<int64_t>(bits.size()) - start < kMinSpan + 16) return std::nullopt;
+  if (start < 0 || static_cast<int64_t>(bits.size()) - start < min_after) return std::nullopt;
   Packet p;
   p.bits.assign(bits.begin() + start, bits.end());
   p.preamble_bits = start;

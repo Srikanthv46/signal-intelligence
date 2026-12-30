@@ -167,6 +167,7 @@ def test_receiver_ppm_reaches_the_receivers():
     ("HDZero digital FPV video link", "digital_vtx", "hdzero"),
     ("RadioLink (air)", "rc_link", "radiolink"),
     ("Hubsan (A7105)", "rc_link", "hubsan"),
+    ("Pelikan RC (A7105)", "rc_link", "pelikan"),
     ("Toy drone RC link: MJXQ (WLH08 / E010 class) (XN297)", "rc_link", "toy_drone"),
     ("Herelink (CubePilot) drone video/control link", "digital_vtx", "herelink"),
     ("unknown OFDM video/data link (44.7 kHz SCS)", "digital_vtx", "ofdm_data_link"),

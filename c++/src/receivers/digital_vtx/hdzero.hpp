@@ -1,7 +1,7 @@
 // HDZero (Divimath DM6300) digital FPV video link, 27 MHz mode (python: receivers/digital_vtx/hdzero.py).
 // Measured on an HDZero Freestyle V2 (testdata/live/LIVE_HDZERO_5658MHz): CP-OFDM, 1024 FFT at 27 MSps, CP 32,
 // 889 used subcarriers, 26 continual pilots, a per-frame preamble block. A link is accepted on the continual-pilot
-// coherence against the data carriers beside them.
+// coherence against the data carriers beside them, or (weak link) on the pilots summed coherently (pilot z).
 #pragma once
 
 #include <cstdint>
@@ -24,7 +24,7 @@ extern const int CONTINUAL[N_CONTINUAL];
 struct Link {
   std::string channel;
   double channel_mhz = 0, off = 0, cfo_hz = 0, ppm = 0, lo = 0, hi = 0;
-  double pilot_coherence = 0, data_coherence = 0, fold_contrast = 0, p_band = 0, half_bw = 0;
+  double pilot_coherence = 0, data_coherence = 0, fold_contrast = 0, pilot_z = 0, p_band = 0, half_bw = 0;
   int64_t n_symbols = 0;
   dvec preamble_ms;
   std::vector<int64_t> preamble_symbols;
@@ -38,6 +38,7 @@ struct LogEntry {
   double fold_contrast = 0, pilot_coherence = 0, data_coherence = 0;
   int64_t shift = 0;
   bool accepted = false;
+  double pilot_z = 0;   // continual pilots summed coherently (python log pilot_z)
 };
 
 // python slice_plan(n_samples, fs) -> (slice length, per-symbol FFT size)

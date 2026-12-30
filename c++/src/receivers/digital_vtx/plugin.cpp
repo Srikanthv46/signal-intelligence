@@ -7,6 +7,7 @@
 #include <regex>
 
 #include "core/bands_india.hpp"
+#include "core/drone_models.hpp"
 #include "core/npcompat.hpp"
 #include "core/pyfmt.hpp"
 #include "decode/emission_adapter.hpp"
@@ -19,6 +20,7 @@ namespace {
 
 constexpr double kHerelinkMinHz = 2.400e9;  // below: LTE band 40 (same PHY), left to the LTE decoder
 constexpr const char* kUnknownHopLabel = "unknown frequency-hopping link";  // PLAN I3
+constexpr const char* kNamedHopSuffix = "-like hopping link (hop timing)";   // named from the hop timing only
 constexpr double kUnknownHopConf = 0.5;
 constexpr double kUnknownHopExplained = 0.3;   // share of a train's channels inside another receiver's signal
 
@@ -112,9 +114,14 @@ class DigitalVtxDecoder : public EmissionReceiver {
     return false;
   }
 
+  std::vector<std::string> after() const override { return {"analog_vtx"}; }  // reads its emitters (cache)
+
   std::vector<Emission> run_detector(DecodeContext& ctx) const override {
     if (!triggered(ctx)) return {};
-    std::vector<Emission> em = detect(ctx.cap.iq(), ctx.cap.fs, ctx.cap.fc, false);
+    std::vector<std::pair<double, double>> video;  // the line-locked analog videos analog_vtx found (runs first)
+    if (const auto* an = ctx.cache.get<std::vector<Emission>>("analog_vtx"))
+      for (const auto& e : *an) video.emplace_back(e.f_lo_mhz * 1e6 - ctx.cap.fc, e.f_hi_mhz * 1e6 - ctx.cap.fc);
+    std::vector<Emission> em = detect(ctx.cap.iq(), ctx.cap.fs, ctx.cap.fc, false, video);
     std::vector<Emission> ht = hop_train_emissions(ctx, em);
     em.insert(em.end(), ht.begin(), ht.end());
     return em;
@@ -215,27 +222,40 @@ class DigitalVtxDecoder : public EmissionReceiver {
   // spacing covers over more than half of its band is that receiver's signal (recorded on the host)
   // python _drop_explained_unknown_hops (PLAN I3): an unknown hop train is dropped (recorded on the host) when another
   // receiver's signal covers >= kUnknownHopExplained of its channels (> half the hop width, overlapping in time)
+  // A train named only from its hop timing is dropped the same way when the other receiver DECODED those hops
+  // (status success), e.g. an FLRC link that also fits the Autel SkyLink uplink timing (bench 2026-12-16).
   std::vector<Signal> drop_explained_unknown_hops(std::vector<Signal> signals) const {
-    std::vector<size_t> unk, others;
+    std::vector<size_t> unk, named, others, decoded;
     for (size_t i = 0; i < signals.size(); ++i) {
       const Signal& s = signals[i];
-      const bool u = s.features.value("decoder", std::string()) == name() && starts_with(s.label, kUnknownHopLabel);
-      (u ? unk : others).push_back(i);
+      const bool mine = s.features.value("decoder", std::string()) == name();
+      const bool u = mine && starts_with(s.label, kUnknownHopLabel);
+      const bool n = mine && !u && s.label.size() >= std::string(kNamedHopSuffix).size() &&
+                     s.label.compare(s.label.size() - std::string(kNamedHopSuffix).size(), std::string::npos,
+                                     kNamedHopSuffix) == 0;
+      if (u) unk.push_back(i);
+      else others.push_back(i);
+      if (n) named.push_back(i);
+      if (!mine && s.decoded.status == "success") decoded.push_back(i);
     }
-    if (unk.empty()) return signals;
-    std::vector<std::pair<double, std::vector<size_t>>> trains;   // insertion order, as the python dict
-    for (size_t i : unk) {
-      const double id = signals[i].emissions[0].features["train_id"].get<double>();
-      auto it = std::find_if(trains.begin(), trains.end(), [&](const auto& t) { return t.first == id; });
-      if (it == trains.end()) trains.push_back({id, {i}});
+    if (unk.empty() && named.empty()) return signals;
+    // insertion order, as the python dict keyed (named, train_id)
+    std::vector<std::pair<std::pair<bool, double>, std::vector<size_t>>> trains;
+    auto add = [&](size_t i, bool is_named) {
+      const std::pair<bool, double> key{is_named, signals[i].emissions[0].features["train_id"].get<double>()};
+      auto it = std::find_if(trains.begin(), trains.end(), [&](const auto& t) { return t.first == key; });
+      if (it == trains.end()) trains.push_back({key, {i}});
       else it->second.push_back(i);
-    }
+    };
+    for (size_t i : unk) add(i, false);
+    for (size_t i : named) add(i, true);
     std::vector<uint8_t> drop(signals.size(), 0);
-    for (const auto& [id, members] : trains) {
+    for (const auto& [key, members] : trains) {
+      const std::vector<size_t>& hosts = key.first ? decoded : others;
       std::vector<std::pair<size_t, size_t>> hits;
       for (size_t m : members) {
         const Signal& s = signals[m];
-        for (size_t o : others) {
+        for (size_t o : hosts) {
           const Signal& h = signals[o];
           if (!(std::min(h.f1, s.f1) - std::max(h.f0, s.f0) > 0.5 * std::min(h.bw(), s.bw()))) continue;
           bool tov = false;
@@ -395,7 +415,9 @@ class DigitalVtxDecoder : public EmissionReceiver {
                                  "used_subcarriers", "continual_pilots", "pilot_coherence", "data_coherence",
                                  "cp_fold_contrast", "n_symbols", "preamble_ms", "frame_symbols", "frame_rate_fps",
                                  "lattice_fit",  "hop_channels_mhz", "hop_rate_per_s", "hop_span_mhz",
-                                 "band_context", "sync",     "system_id"};
+                                 "band_context", "sync",     "system_id",      "lte_pss",  "system_like",
+                                 "preamble_z",   "found_by",   "preamble_times_ms", "preamble_period_ms",
+                                 "n_preambles",  "preamble_carrier_mhz"};
     Json fields = Json::object();
     for (const char* k : keys)
       if (F.contains(k) && !F[k].is_null()) fields[k] = F[k];
@@ -420,6 +442,16 @@ class DigitalVtxDecoder : public EmissionReceiver {
         na = F["tx_antennas"]["tx_antennas"].get<int>();
       Json mb = catalog::model_candidates(F["system_candidates"], opt("carrier_mhz"), opt("bw_mhz"), na);
       if (!mb.is_null()) fields["model"] = std::move(mb);
+    }
+    const bool has_like = F.contains("system_like") && F["system_like"].is_string();
+    if (has_like) {  // LTE PSS without SSS + numerology (inferred)
+      const std::string sys = F["system_like"].get<std::string>();
+      const auto fm = catalog::system_models(sys);
+      const Json nid2 = F.contains("lte_pss") ? F["lte_pss"].value("nid2", Json(nullptr)) : Json(nullptr);
+      fields["model"] = drone_models::model_block(fm ? fm->first : sys, fm ? fm->second : std::vector<std::string>{},
+                                                  {"system " + sys + " (research catalog)",
+                                                   "LTE PSS N_ID2 " + py_str(nid2) + " without SSS"},
+                                                  "inferred");
     }
     const bool has_sid = F.contains("system_id") && !F["system_id"].is_null();
     if (has_sid) fields["model"] = F["system_id"]["model"];  // sync identification overrides the numerology catalog
@@ -496,7 +528,9 @@ class DigitalVtxDecoder : public EmissionReceiver {
       const std::string role = F.value("role", std::string()), num = F.value("numerology", std::string());
       const Json nch = get("n_channels");
       const bool hopping = nch.is_number() && nch.get<double>() >= 2;
-      if (role == "drone")
+      if (has_sid)                              // identified by its preamble (walksnail.cpp)
+        label = F["system_id"]["system"].get<std::string>() + "-like goggle / VRX uplink (preamble)";
+      else if (role == "drone")
         label = std::string("OFDM ") + (hopping ? "hopping " : "") + "RC uplink-like (" + numerology_name(num) +
                 " numerology, " + sc + " kHz SCS)";
       else if (role == "infrastructure")
@@ -513,6 +547,14 @@ class DigitalVtxDecoder : public EmissionReceiver {
            py_str(get("hop_us")) + " us x " + py_str(get("hop_bw_mhz")) + " MHz each, hop period " +
            py_str(get("hop_period_ms")) + " ms" +
            (pl.is_array() && !pl.empty() ? "; same numerology as the OFDM link at " + py_str(pl) + " MHz" : "");
+      if (has_sid) {
+        reason = "identified by its sync sequence (" + F["system_id"]["sequence"].get<std::string>() +
+                 "); the payload is proprietary / encrypted";
+        ev = "matched preamble search: " + py_str(get("n_hops")) + " burst(s) of " + py_str(get("hop_us")) + " us x " +
+             py_str(get("hop_bw_mhz")) + " MHz at " + py_str(get("channel_mhz")) + " MHz, preamble z " +
+             py_str(get("preamble_z")) + ", burst period " + py_str(get("hop_period_ms")) + " ms; OFDM Tu " +
+             py_str(get("tu_us")) + " us, CP " + py_str(get("cp_us")) + " us (bench numerology)";
+      }
     } else {
       const Json s = get("scs_khz");
       const double scs = s.is_number() ? s.get<double>() : 0.0;
@@ -521,11 +563,18 @@ class DigitalVtxDecoder : public EmissionReceiver {
       if (!sc.empty() && sc.back() == '.') sc.pop_back();
       const std::string role = F.value("role", std::string()), num = F.value("numerology", std::string());
       const bool hop_like = F.value("unsegmented", std::string()) == "short_or_hopping_bursts";  // strong, unsegmented
-      if (has_sid) {
+      const bool sid_label = has_sid && F["system_id"].contains("label") && F["system_id"]["label"].is_string();
+      if (sid_label) {  // identified by a fixed preamble (lightbridge.cpp)
+        label = F["system_id"]["label"].get<std::string>();
+      } else if (has_sid) {
         const Json& sid = F["system_id"];
         const Json& mdl = sid["model"]["model"];
         label = sid["system"].get<std::string>() + " video link" +
                 (mdl.is_string() && !mdl.get<std::string>().empty() ? " (" + mdl.get<std::string>() + ")" : "");
+      } else if (has_like) {  // LTE PSS without SSS + numerology: inferred, "-like"
+        const auto fm = catalog::system_models(F["system_like"].get<std::string>());
+        label = (fm ? fm->first : F["system_like"].get<std::string>()) +
+                "-like drone video link (LTE-like PSS without cell id, " + sc + " kHz SCS)";
       } else if (hop_like && (role == "drone" || role == "infrastructure"))
         label = "OFDM link-like (" + numerology_name(num) + " numerology, " + sc + " kHz SCS)";
       else if (role == "drone")
@@ -542,7 +591,7 @@ class DigitalVtxDecoder : public EmissionReceiver {
         label += ", low SNR";  // confirmed over the whole capture but below the burst floor
       const std::string band_ctx = F.contains("band_context") && F["band_context"].is_string()
                                        ? F["band_context"].get<std::string>() : std::string();
-      if (!band_ctx.empty()) label += " in the " + band_ctx.substr(0, band_ctx.find(" ("));  // PLAN G8
+      if (!band_ctx.empty() && !sid_label) label += " in the " + band_ctx.substr(0, band_ctx.find(" ("));  // PLAN G8
       reason = has_sid ? "CP-OFDM link found blindly and identified by its sync sequence (" +
                              F["system_id"]["sequence"].get<std::string>() + "); the payload is proprietary / encrypted"
                : role == "drone" || role == "infrastructure"
@@ -579,6 +628,19 @@ class DigitalVtxDecoder : public EmissionReceiver {
       ev = "blind CP-OFDM: Tu " + py_str(get("tu_us")) + " us, CP " + py_str(get("cp_us")) + " us (" +
            py_str(get("cp_fraction")) + " Tu), " + py_str(get("bw_mhz")) + " MHz at " + py_str(get("carrier_mhz")) +
            " MHz, " + burstdesc + ", " + tail;
+      if (F.value("found_by", std::string()) == "lightbridge_preamble") {  // below the CP floor: found by its preamble
+        reason = "identified by its fixed preamble (" + F["system_id"]["sequence"].get<std::string>() +
+                 ") in a matched search below the CP floor; the video payload is proprietary / encrypted";
+        ev = "matched preamble search: " + py_str(get("n_preambles")) + " preamble(s) at " +
+             py_str(get("preamble_times_ms")) + " ms, z " + py_str(get("preamble_z")) + ", period " +
+             py_str(get("preamble_period_ms")) + " ms, carrier " + py_str(get("preamble_carrier_mhz")) + " MHz, SNR " +
+             py_str(get("link_snr_db")) + " dB; numerology from the template: Tu " + py_str(get("tu_us")) + " us, CP " +
+             py_str(get("cp_us")) + " us, " + py_str(get("used_subcarriers")) + " subcarriers, " + py_str(get("bw_mhz")) +
+             " MHz";
+      } else if (F.contains("preamble_z") && !F["preamble_z"].is_null() && has_sid) {
+        ev += "; Lightbridge preamble: " + py_str(get("n_preambles")) + " at " + py_str(get("preamble_times_ms")) +
+              " ms, z " + py_str(get("preamble_z")) + ", period " + py_str(get("preamble_period_ms")) + " ms";
+      }
       if (!band_ctx.empty()) ev += "; band: " + band_ctx;
       if (tx.contains("verdict") && tx["verdict"].is_string() && !tx["verdict"].get<std::string>().empty()) {
         ev += "; transmit streams: " + tx["verdict"].get<std::string>();
@@ -589,6 +651,12 @@ class DigitalVtxDecoder : public EmissionReceiver {
         std::string t;
         for (size_t q = 0; q < F["sync"].size() && q < 3; ++q) t += (q ? ", " : "") + seq_text(F["sync"][q]);
         ev += "; sync: " + t;
+      }
+      if (F.contains("lte_pss") && F["lte_pss"].is_object()) {
+        const Json& p = F["lte_pss"];
+        ev += "; LTE PSS N_ID2 " + py_str(p["nid2"]) + " (root " + py_str(p["root"]) + ") at " + py_str(p["carrier_mhz"]) +
+              " MHz, window SNR " + py_str(p["window_snr_db"]) + " dB, " + py_str(p["pss_instances"]) + "/" +
+              py_str(p["pss_total"]) + " on the 5 ms grid, no SSS (cell id): not an LTE cell / Herelink";
       }
       const Json cands = F.contains("system_candidates") && F["system_candidates"].is_array() ? F["system_candidates"] : Json::array();
       if (!cands.empty() && !has_sid) {

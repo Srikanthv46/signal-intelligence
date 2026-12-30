@@ -327,6 +327,39 @@ std::pair<bool, std::string> ht_decodable(std::optional<int> mcs, int ldpc, int 
   return {true, ""};
 }
 
+std::pair<bool, std::string> vht_decodable(double bw_mhz, int nss, int ldpc, std::optional<int> mcs, int stbc,
+                                           double fs) {
+  const std::string bw = py_str(bw_mhz == std::floor(bw_mhz) ? Json(static_cast<int64_t>(bw_mhz)) : Json(bw_mhz));
+  if (bw_mhz != 0 && bw_mhz * 1e6 > fs)
+    return {false, bw + " MHz payload is wider than the " + fmt("%g", fs / 1e6) + " MHz capture"};
+  if (bw_mhz != 20) return {false, bw + " MHz VHT payload (only 20 MHz implemented)"};
+  if (nss > 1) return {false, std::to_string(nss) + " spatial streams (needs as many antennas)"};
+  if (stbc) return {false, "VHT STBC payload not implemented"};
+  if (!ldpc) return {false, "BCC-coded VHT payload (not yet verified on a real capture)"};
+  if (!ht_mcs_known(mcs))
+    return {false, "VHT MCS " + (mcs ? std::to_string(*mcs) : std::string("None")) + " (256-QAM) not implemented"};
+  return {true, ""};
+}
+
+int vht_nsym(int lsig_length, bool short_gi, int sgi_disambiguation, int n_ltf) {
+  const int t = (lsig_length + 3) / 3 * 4 - 12 - 4 * n_ltf - 4;
+  return short_gi ? static_cast<int>(std::floor(t / 3.6)) - sgi_disambiguation : t / 4;
+}
+
+Ht decode_vht_payload(const ofdm::RxState& rx, int mcs, int lsig_length, bool short_gi, int sgi_disambiguation,
+                      int ldpc_extra, double chan_offset_hz, double usable_half_hz) {
+  const auto dec = vht_decodable(20, 1, 1, mcs, 0, 20e6);
+  if (!dec.first) throw std::runtime_error(dec.second);
+  int nbpsc = 1;
+  const Rate cr = ht_mcs(mcs, &nbpsc);
+  const int ndbps = 52 * nbpsc * cr.first / cr.second;
+  const int nsym_init = vht_nsym(lsig_length, short_gi, sgi_disambiguation) - ldpc_extra;
+  if (nsym_init <= 0) throw std::runtime_error("VHT PPDU without data symbols");
+  const int psdu = (nsym_init * ndbps - 16) / 8;
+  return decode_ht_payload(rx, mcs, psdu, short_gi, true, 0, chan_offset_hz, usable_half_hz, 0, 1, 1,
+                           static_cast<int64_t>(nsym_init) * ndbps);
+}
+
 int vht_uplink_paid(const std::string& bssid) {
   int o[6];
   for (int i = 0; i < 6; ++i) o[i] = std::stoi(bssid.substr(3 * i, 2), nullptr, 16);
@@ -334,6 +367,30 @@ int vht_uplink_paid(const std::string& bssid) {
 }
 
 // ------------------------------------------------------------------ non-HT
+cdvec smooth_cpe(const cdvec& c, double snr_lin) {
+  const size_t n = c.size();
+  if (n < 3 || !(snr_lin > 0) || snr_lin >= kCpeSmoothSnr) return c;
+  const double db = 10 * std::log10(std::max(snr_lin, 1e-3));
+  const int K = static_cast<int>(
+      std::min<double>(kCpeSmoothMax, std::max(1.0, std::nearbyint(kCpeSmoothMax * (1 - db / 12)))));
+  cdvec u(n), t(n - 1);
+  for (size_t i = 0; i < n; ++i) u[i] = cdiv(c[i], cd(cabs(c[i]) + 1e-30, 0));
+  for (size_t i = 1; i < n; ++i) t[i - 1] = cmul(u[i], conjd(u[i - 1]));
+  const double d = angle(np::sum(t));
+  cdvec cs(n + 1, cd(0, 0)), ramp(n);
+  for (size_t i = 0; i < n; ++i) {
+    ramp[i] = expj(d * static_cast<double>(i));
+    cs[i + 1] = cs[i] + cmul(c[i], conjd(ramp[i]));
+  }
+  cdvec out(n);
+  for (size_t i = 0; i < n; ++i) {
+    const int64_t lo = std::max<int64_t>(static_cast<int64_t>(i) - K, 0);
+    const int64_t hi = std::min<int64_t>(static_cast<int64_t>(i) + K + 1, static_cast<int64_t>(n));
+    out[i] = cmul(cs[hi] - cs[lo], ramp[i]);
+  }
+  return out;
+}
+
 NonHt decode_nonht_payload(const ofdm::RxState& rx, int rate_mbps, int length) {
   const cdvec& r = *rx.r;
   const int64_t start = rx.start;
@@ -356,6 +413,8 @@ NonHt decode_nonht_payload(const ofdm::RxState& rx, int rate_mbps, int length) {
   dvec soft;
   soft.reserve(static_cast<size_t>(n_sym) * ncbps);
   dvec coded(ncbps), llr(ncbps);
+  std::vector<cdvec> Zsym(static_cast<size_t>(n_sym));
+  cdvec cpe(static_cast<size_t>(n_sym));
   for (int k = 0; k < n_sym; ++k) {
     const cdvec Y = fft_at(seg, 400 + 80 * k + 16, back);
     cdvec Z(64, cd(0, 0));
@@ -382,7 +441,13 @@ NonHt decode_nonht_payload(const ofdm::RxState& rx, int rate_mbps, int length) {
       const int am = static_cast<int>(std::max_element(err, err + 4) - err);
       if (err[am] > 0.8) w[am] = 0;
     }
-    const cd rot = expj(-angle(wsum()));
+    cpe[k] = wsum();
+    Zsym[k] = std::move(Z);
+  }
+  cpe = smooth_cpe(cpe, rx.snr_lin);
+  for (int k = 0; k < n_sym; ++k) {
+    const cdvec& Z = Zsym[k];
+    const cd rot = expj(-angle(cpe[k]));
     for (int i = 0; i < 48; ++i) {
       const int b = bin_of(DS[i]);
       const cd d = cmul(Z[b], rot);
@@ -432,14 +497,14 @@ constexpr int kHtLtfP[2][2] = {{1, -1}, {1, 1}};
 constexpr int kPsi1[4] = {1, 1, 1, -1};
 constexpr int kPsi2[2][4] = {{1, 1, -1, -1}, {1, -1, -1, 1}};
 
-// python ht_pilots(n, nsts)[i][j]
-double ht_pilot(int n, int nsts, int i, int j) {
+// python ht_pilots(n, nsts, z)[i][j]: polarity p_{n+z}, z 3 (HT) or 4 (VHT)
+double ht_pilot(int n, int nsts, int i, int j, int z = 3) {
   const int psi = nsts == 1 ? kPsi1[(n + j) % 4] : kPsi2[i][(n + j) % 4];
-  return psi * ofdm::pilot_pol()[(n + 3) % 127];
+  return psi * ofdm::pilot_pol()[(n + z) % 127];
 }
 
 struct HtCtx {
-  int nsts = 1, n_sym = 0, nbpsc = 1, ncbps = 52;
+  int nsts = 1, n_sym = 0, nbpsc = 1, ncbps = 52, pz = 3;  // pz: pilot polarity offset
   std::vector<cdvec> Ys, Yl;
   std::vector<int> used, data_bins, pb;
   std::vector<uint8_t> live_data;  // per data subcarrier
@@ -461,8 +526,8 @@ Tracked tracked(const HtCtx& c, const Hmat& Hs) {
   const double psc[4] = {-21, -7, 7, 21};
   for (int k = 0; k < n_sym; ++k) {
     for (int j = 0; j < 4; ++j) {
-      cd s = cmul(cd(ht_pilot(k, c.nsts, 0, j), 0), Hs[0][c.pb[j]]);
-      for (int i = 1; i < c.nsts; ++i) s += cmul(cd(ht_pilot(k, c.nsts, i, j), 0), Hs[i][c.pb[j]]);
+      cd s = cmul(cd(ht_pilot(k, c.nsts, 0, j, c.pz), 0), Hs[0][c.pb[j]]);
+      for (int i = 1; i < c.nsts; ++i) s += cmul(cd(ht_pilot(k, c.nsts, i, j, c.pz), 0), Hs[i][c.pb[j]]);
       pred[k][j] = s;
     }
     // _track
@@ -666,7 +731,7 @@ Hmat data_aided_channel(const HtCtx& c, const std::map<int64_t, std::vector<uint
     dmat A(n_sym + nsts, nsts);
     cdvec vals;
     for (int k = 0; k < n_sym; ++k) {
-      for (int i = 0; i < nsts; ++i) A(k, i) = ht_pilot(k, nsts, i, j);
+      for (int i = 0; i < nsts; ++i) A(k, i) = ht_pilot(k, nsts, i, j, c.pz);
       vals.push_back(Zc[k][b]);
     }
     for (int n = 0; n < nsts; ++n) {
@@ -682,16 +747,20 @@ Hmat data_aided_channel(const HtCtx& c, const std::map<int64_t, std::vector<uint
 }  // namespace
 
 Ht decode_ht_payload(const ofdm::RxState& rx, int mcs, int length, bool short_gi, bool aggregation, int n_ess,
-                     double chan_offset_hz, double usable_half_hz, int stbc, int ldpc_on, int smoothing) {
+                     double chan_offset_hz, double usable_half_hz, int stbc, int ldpc_on, int smoothing,
+                     int64_t vht_npld) {
+  const bool vht = vht_npld >= 0;
   const auto dec = ht_decodable(mcs, ldpc_on, stbc, n_ess, 20);
   if (!dec.first) throw std::runtime_error(dec.second);
-  if (length > kHtMaxLength)
-    throw std::runtime_error("HT length " + std::to_string(length) + " B over the " + std::to_string(kHtMaxLength) +
-                             " B decode budget");
+  const int budget = vht ? kVhtMaxLength : kHtMaxLength;
+  if (length > budget)
+    throw std::runtime_error(std::string(vht ? "VHT" : "HT") + " length " + std::to_string(length) + " B over the " +
+                             std::to_string(budget) + " B decode budget");
   const cdvec& r = *rx.r;
   const int64_t start = rx.start;
   const int back = rx.back;
   HtCtx c;
+  c.pz = vht ? 4 : 3;
   const Rate cr = ht_mcs(mcs, &c.nbpsc);
   c.ncbps = 52 * c.nbpsc;
   const int ndbps = c.ncbps * cr.first / cr.second;
@@ -699,14 +768,14 @@ Ht decode_ht_payload(const ofdm::RxState& rx, int mcs, int length, bool short_gi
   const int m_stbc = stbc ? 2 : 1;
   ldpc::Params LP;
   if (ldpc_on) {
-    LP = ldpc::params(length, c.ncbps, cr, m_stbc);
+    LP = ldpc::params(length, c.ncbps, cr, m_stbc, vht_npld);
     c.n_sym = static_cast<int>(LP.nsym);
   } else {
     c.n_sym = m_stbc * ((16 + 8 * length + 6 + m_stbc * ndbps - 1) / (m_stbc * ndbps));
   }
   const int n_ltf = std::max(1, c.nsts);
   const int64_t ltf1 = 640;
-  const int64_t data0 = ltf1 + 80 * (n_ltf + n_ess);
+  const int64_t data0 = ltf1 + 80 * (n_ltf + n_ess) + (vht ? 80 : 0);  // VHT: VHT-SIG-B before the data
   const int sym = short_gi ? 72 : 80, gi = short_gi ? 8 : 16;
   const int64_t need = data0 + static_cast<int64_t>(sym) * c.n_sym + 96;
   const int64_t nseg = std::max<int64_t>(0, std::min<int64_t>(need, static_cast<int64_t>(r.size()) - start));
@@ -736,7 +805,8 @@ Ht decode_ht_payload(const ofdm::RxState& rx, int mcs, int length, bool short_gi
   c.base = np::median(nkl);
   dvec nk(64, c.base);
   for (int b : c.used) nk[b] = rx.nk[b] > 0 ? rx.nk[b] : c.base;
-  for (int k : ofdm::kHtDataSc) {
+  for (int i = 0; i < 52; ++i) {  // coded-point order: VHT LDPC goes through the tone mapper
+    const int k = ofdm::kHtDataSc[vht ? 4 * (i % 13) + i / 13 : i];
     c.data_bins.push_back(bin_of(k));
     c.live_data.push_back(is_used[bin_of(k)]);
   }
@@ -866,7 +936,8 @@ Ht decode_ht_payload(const ofdm::RxState& rx, int mcs, int length, bool short_gi
   auto [descr, seed] = descramble(databits);
   out.scrambler_seed = seed_int(seed);
   bool any = false;
-  for (size_t i = 7; i < 16 && i < descr.size(); ++i) any |= descr[i] != 0;
+  // SERVICE bits 7-15 are zero in HT; in VHT bits 8-15 carry the CRC-8 of VHT-SIG-B
+  for (size_t i = 7; i < (vht ? 8u : 16u) && i < descr.size(); ++i) any |= descr[i] != 0;
   out.service_ok = descr.size() >= 16 && !any;
   const std::vector<uint8_t> data = pack_lsb(descr, 16, static_cast<size_t>(length));
   std::vector<std::pair<std::vector<uint8_t>, bool>> parts;

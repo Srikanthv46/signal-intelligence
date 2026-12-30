@@ -69,9 +69,11 @@ RC = bytes([0x00, 0xA2, 0x38, 0x36, 0x80, 0x85])          # RC data (bench 19315
 DT = bytes([0x01, 0x50, 0x7F, 0x83, 0x0D, 0x00])          # data chunk (bench)
 
 
-def test_uid5_bit0_sign_measured_for_lr1121_2g4_only():
+def test_uid5_bit0_sign_measured_for_2g4_lora_only():
+    # LR1121 2.4 GHz side (bench 2026-12-08) and SX1280 (bench 2026-12-21): inverted <=> UID5 bit 0 = 0
     assert E.uid5_bit0("dual_150hz_2g4", True) == 0 and E.uid5_bit0("dual_150hz_2g4", False) == 1
-    assert E.uid5_bit0("2g4_500hz", True) is None and E.uid5_bit0("dual_150hz_2g4", None) is None
+    assert E.uid5_bit0("2g4_100hz_8ch", True) == 0 and E.uid5_bit0("2g4_500hz", False) == 1
+    assert E.uid5_bit0("900_100hz", True) is None and E.uid5_bit0("dual_150hz_2g4", None) is None
 
 
 @pytest.mark.parametrize("body,nonce,role", [(RC, 41, "control"), (LS, 41, "control"), (DT, 41, "control"),

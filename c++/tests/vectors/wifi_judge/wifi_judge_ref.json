@@ -1,0 +1,3666 @@
+{
+ "max_age_s": 2.0,
+ "inputs": [
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:00.000+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         },
+         "ap_uptime_s": 300.0
+        },
+        {
+         "bssid": "18:fd:74:00:00:02",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 0
+         },
+         "uplink": {
+          "data_ppdus": 0
+         },
+         "ap_vendor": "Routerboard.com",
+         "assessment": {
+          "clues": [
+           {
+            "kind": "counter",
+            "clue": "access-point / fixed-wireless maker Routerboard.com",
+            "effect": "opposes",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "context",
+            "clue": "AP powered on 5 min ago",
+            "effect": "supports",
+            "strength": "weak"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "context",
+            "clue": "AP powered on 5 min ago",
+            "effect": "supports",
+            "strength": "weak"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:00.600+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "context",
+            "clue": "AP powered on 5 min ago",
+            "effect": "supports",
+            "strength": "weak"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "context",
+            "clue": "AP powered on 5 min ago",
+            "effect": "supports",
+            "strength": "weak"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:01.200+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "identity",
+            "clue": "DJI: DJI OUI",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         },
+         "drone_link": {
+          "verdict": "drone link",
+          "basis": "identity",
+          "platform": "DJI",
+          "source": "oui",
+          "confidence": 0.75,
+          "evidence": "DJI OUI"
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "context",
+            "clue": "AP powered on 5 min ago",
+            "effect": "supports",
+            "strength": "weak"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "context",
+            "clue": "AP powered on 5 min ago",
+            "effect": "supports",
+            "strength": "weak"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:01.800+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "18:fd:74:00:00:02",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": "Routerboard.com",
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "context",
+            "clue": "AP powered on 5 min ago",
+            "effect": "supports",
+            "strength": "weak"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:02.400+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         },
+         "ap_uptime_s": 302.4
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "context",
+            "clue": "AP powered on 5 min ago",
+            "effect": "supports",
+            "strength": "weak"
+           },
+           {
+            "kind": "counter",
+            "clue": "WPS in the beacon (home router)",
+            "effect": "opposes",
+            "strength": "weak"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:03.000+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "context",
+            "clue": "AP powered on 5 min ago",
+            "effect": "supports",
+            "strength": "weak"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:03.600+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "18:fd:74:00:00:02",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": "Routerboard.com",
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "counter",
+            "clue": "AP up 8.0 h (no drone battery lasts that long)",
+            "effect": "opposes",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:04.200+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "counter",
+            "clue": "AP up 8.0 h (no drone battery lasts that long)",
+            "effect": "opposes",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:04.800+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         },
+         "ap_uptime_s": 304.8
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "counter",
+            "clue": "AP up 8.0 h (no drone battery lasts that long)",
+            "effect": "opposes",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:05.400+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "18:fd:74:00:00:02",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": "Routerboard.com",
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "counter",
+            "clue": "AP up 8.0 h (no drone battery lasts that long)",
+            "effect": "opposes",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:06.000+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "counter",
+            "clue": "AP up 8.0 h (no drone battery lasts that long)",
+            "effect": "opposes",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decoded": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 0.034,
+    "start_time_utc": "2026-12-21T09:00:06.600+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 2437000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:01",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink, video payload",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:03",
+         "ssid": "cam",
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           },
+           {
+            "kind": "counter",
+            "clue": "AP up 8.0 h (no drone battery lasts that long)",
+            "effect": "opposes",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 1,
+     "frequency": {
+      "center_hz": 2437000400.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "60:60:1f:00:00:04",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "radio",
+            "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        },
+        {
+         "bssid": "aa:bb:cc:00:00:05",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 1.5,
+    "start_time_utc": "2026-12-21T09:00:09.000+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 5745000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "aa:bb:cc:00:00:09",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 1.5,
+    "start_time_utc": "2026-12-21T09:00:10.000+00:00"
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 5745000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "aa:bb:cc:00:00:09",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 1.5
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 5745000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "aa:bb:cc:00:00:09",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": {
+    "duration_s": 1.5
+   },
+   "signals": [
+    {
+     "id": 0,
+     "frequency": {
+      "center_hz": 5745000000.0
+     },
+     "decode": {
+      "fields": {
+       "wifi_links": [
+        {
+         "bssid": "aa:bb:cc:00:00:09",
+         "ssid": null,
+         "clients": [
+          "02:00:00:00:00:11"
+         ],
+         "downlink": {
+          "data_ppdus": 7
+         },
+         "uplink": {
+          "data_ppdus": 1
+         },
+         "ap_vendor": null,
+         "assessment": {
+          "clues": [
+           {
+            "kind": "behaviour",
+            "clue": "one client, steady heavy downlink, small uplink",
+            "effect": "supports",
+            "strength": "strong"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "wifi_networks": [
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 300.0,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843600.0,
+    "blocks": 1,
+    "data_blocks": 1,
+    "behaviour_blocks": 1,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 1 of 1 data blocks over 0.0 s",
+    "clues": []
+   },
+   {
+    "bssid": "18:fd:74:00:00:02",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": "Routerboard.com",
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843600.0,
+    "blocks": 1,
+    "data_blocks": 0,
+    "behaviour_blocks": 0,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "access-point / fixed-wireless maker Routerboard.com",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "access-point / fixed-wireless maker Routerboard.com",
+      "effect": "opposes",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843600.0,
+    "blocks": 1,
+    "data_blocks": 1,
+    "behaviour_blocks": 1,
+    "role": "drone link-like",
+    "confidence": 0.6,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 1 of 1 data blocks over 0.0 s",
+    "clues": [
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843600.0,
+    "blocks": 1,
+    "data_blocks": 1,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843600.0,
+    "blocks": 1,
+    "data_blocks": 1,
+    "behaviour_blocks": 0,
+    "role": "no drone evidence",
+    "confidence": null,
+    "basis": null,
+    "evidence": null,
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 300.0,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843600.6,
+    "blocks": 2,
+    "data_blocks": 2,
+    "behaviour_blocks": 2,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 2 of 2 data blocks over 0.6 s",
+    "clues": []
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843600.6,
+    "blocks": 2,
+    "data_blocks": 2,
+    "behaviour_blocks": 2,
+    "role": "drone link-like",
+    "confidence": 0.6,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 2 of 2 data blocks over 0.6 s",
+    "clues": [
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843600.6,
+    "blocks": 2,
+    "data_blocks": 2,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843600.6,
+    "blocks": 2,
+    "data_blocks": 2,
+    "behaviour_blocks": 0,
+    "role": "no drone evidence",
+    "confidence": null,
+    "basis": null,
+    "evidence": null,
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 300.0,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843601.2,
+    "blocks": 3,
+    "data_blocks": 3,
+    "behaviour_blocks": 2,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843601.2,
+    "blocks": 3,
+    "data_blocks": 3,
+    "behaviour_blocks": 3,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 3 of 3 data blocks over 1.2 s (steady)",
+    "clues": [
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843601.2,
+    "blocks": 3,
+    "data_blocks": 3,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843601.2,
+    "blocks": 3,
+    "data_blocks": 3,
+    "behaviour_blocks": 0,
+    "role": "no drone evidence",
+    "confidence": null,
+    "basis": null,
+    "evidence": null,
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 300.0,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843601.8,
+    "blocks": 4,
+    "data_blocks": 4,
+    "behaviour_blocks": 3,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "18:fd:74:00:00:02",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": "Routerboard.com",
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843601.8,
+    "blocks": 2,
+    "data_blocks": 1,
+    "behaviour_blocks": 1,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "access-point / fixed-wireless maker Routerboard.com",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "access-point / fixed-wireless maker Routerboard.com",
+      "effect": "opposes",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843601.8,
+    "blocks": 4,
+    "data_blocks": 4,
+    "behaviour_blocks": 4,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 4 of 4 data blocks over 1.8 s (steady)",
+    "clues": [
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843601.8,
+    "blocks": 4,
+    "data_blocks": 4,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843601.8,
+    "blocks": 4,
+    "data_blocks": 4,
+    "behaviour_blocks": 0,
+    "role": "no drone evidence",
+    "confidence": null,
+    "basis": null,
+    "evidence": null,
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 302.4,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843602.4,
+    "blocks": 5,
+    "data_blocks": 5,
+    "behaviour_blocks": 4,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843602.4,
+    "blocks": 5,
+    "data_blocks": 5,
+    "behaviour_blocks": 5,
+    "role": "drone link-like",
+    "confidence": 0.6,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 5 of 5 data blocks over 2.4 s (steady)",
+    "clues": [
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     },
+     {
+      "kind": "counter",
+      "clue": "WPS in the beacon (home router)",
+      "effect": "opposes",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843602.4,
+    "blocks": 5,
+    "data_blocks": 5,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843602.4,
+    "blocks": 5,
+    "data_blocks": 5,
+    "behaviour_blocks": 0,
+    "role": "no drone evidence",
+    "confidence": null,
+    "basis": null,
+    "evidence": null,
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 302.4,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843603.0,
+    "blocks": 6,
+    "data_blocks": 6,
+    "behaviour_blocks": 5,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843603.0,
+    "blocks": 6,
+    "data_blocks": 6,
+    "behaviour_blocks": 6,
+    "role": "drone link-like",
+    "confidence": 0.6,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 6 of 6 data blocks over 3.0 s (steady)",
+    "clues": [
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     },
+     {
+      "kind": "counter",
+      "clue": "WPS in the beacon (home router)",
+      "effect": "opposes",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843603.0,
+    "blocks": 6,
+    "data_blocks": 6,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843603.0,
+    "blocks": 6,
+    "data_blocks": 6,
+    "behaviour_blocks": 0,
+    "role": "no drone evidence",
+    "confidence": null,
+    "basis": null,
+    "evidence": null,
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 302.4,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843603.6,
+    "blocks": 7,
+    "data_blocks": 7,
+    "behaviour_blocks": 6,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "18:fd:74:00:00:02",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": "Routerboard.com",
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843603.6,
+    "blocks": 3,
+    "data_blocks": 2,
+    "behaviour_blocks": 2,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "access-point / fixed-wireless maker Routerboard.com",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "access-point / fixed-wireless maker Routerboard.com",
+      "effect": "opposes",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843603.6,
+    "blocks": 7,
+    "data_blocks": 7,
+    "behaviour_blocks": 7,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "AP up 8.0 h (no drone battery lasts that long)",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "AP up 8.0 h (no drone battery lasts that long)",
+      "effect": "opposes",
+      "strength": "strong"
+     },
+     {
+      "kind": "counter",
+      "clue": "WPS in the beacon (home router)",
+      "effect": "opposes",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843603.6,
+    "blocks": 7,
+    "data_blocks": 7,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843603.6,
+    "blocks": 7,
+    "data_blocks": 7,
+    "behaviour_blocks": 0,
+    "role": "no drone evidence",
+    "confidence": null,
+    "basis": null,
+    "evidence": null,
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 302.4,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843604.2,
+    "blocks": 8,
+    "data_blocks": 8,
+    "behaviour_blocks": 7,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843604.2,
+    "blocks": 8,
+    "data_blocks": 8,
+    "behaviour_blocks": 8,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "AP up 8.0 h (no drone battery lasts that long)",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "AP up 8.0 h (no drone battery lasts that long)",
+      "effect": "opposes",
+      "strength": "strong"
+     },
+     {
+      "kind": "counter",
+      "clue": "WPS in the beacon (home router)",
+      "effect": "opposes",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843604.2,
+    "blocks": 8,
+    "data_blocks": 8,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843604.2,
+    "blocks": 8,
+    "data_blocks": 8,
+    "behaviour_blocks": 0,
+    "role": "no drone evidence",
+    "confidence": null,
+    "basis": null,
+    "evidence": null,
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 304.8,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843604.8,
+    "blocks": 9,
+    "data_blocks": 9,
+    "behaviour_blocks": 8,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843604.8,
+    "blocks": 9,
+    "data_blocks": 9,
+    "behaviour_blocks": 9,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "AP up 8.0 h (no drone battery lasts that long)",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "AP up 8.0 h (no drone battery lasts that long)",
+      "effect": "opposes",
+      "strength": "strong"
+     },
+     {
+      "kind": "counter",
+      "clue": "WPS in the beacon (home router)",
+      "effect": "opposes",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843604.8,
+    "blocks": 9,
+    "data_blocks": 9,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843604.8,
+    "blocks": 9,
+    "data_blocks": 9,
+    "behaviour_blocks": 0,
+    "role": "no drone evidence",
+    "confidence": null,
+    "basis": null,
+    "evidence": null,
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 304.8,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843605.4,
+    "blocks": 10,
+    "data_blocks": 10,
+    "behaviour_blocks": 9,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "18:fd:74:00:00:02",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": "Routerboard.com",
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843605.4,
+    "blocks": 4,
+    "data_blocks": 3,
+    "behaviour_blocks": 3,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "access-point / fixed-wireless maker Routerboard.com",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "access-point / fixed-wireless maker Routerboard.com",
+      "effect": "opposes",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843605.4,
+    "blocks": 10,
+    "data_blocks": 10,
+    "behaviour_blocks": 10,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "AP up 8.0 h (no drone battery lasts that long)",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "AP up 8.0 h (no drone battery lasts that long)",
+      "effect": "opposes",
+      "strength": "strong"
+     },
+     {
+      "kind": "counter",
+      "clue": "WPS in the beacon (home router)",
+      "effect": "opposes",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843605.4,
+    "blocks": 10,
+    "data_blocks": 10,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843605.4,
+    "blocks": 10,
+    "data_blocks": 10,
+    "behaviour_blocks": 1,
+    "role": "drone link-like",
+    "confidence": 0.55,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 1 of 10 data blocks over 0.0 s",
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 304.8,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843606.0,
+    "blocks": 11,
+    "data_blocks": 11,
+    "behaviour_blocks": 10,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843606.0,
+    "blocks": 11,
+    "data_blocks": 11,
+    "behaviour_blocks": 11,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "AP up 8.0 h (no drone battery lasts that long)",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "AP up 8.0 h (no drone battery lasts that long)",
+      "effect": "opposes",
+      "strength": "strong"
+     },
+     {
+      "kind": "counter",
+      "clue": "WPS in the beacon (home router)",
+      "effect": "opposes",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843606.0,
+    "blocks": 11,
+    "data_blocks": 11,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843606.0,
+    "blocks": 11,
+    "data_blocks": 11,
+    "behaviour_blocks": 2,
+    "role": "drone link-like",
+    "confidence": 0.55,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 2 of 11 data blocks over 0.6 s",
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "60:60:1f:00:00:01",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": 304.8,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843606.6,
+    "blocks": 12,
+    "data_blocks": 12,
+    "behaviour_blocks": 11,
+    "role": "drone link",
+    "confidence": 0.75,
+    "basis": "identity",
+    "platform": "DJI",
+    "evidence": "DJI OUI",
+    "clues": [
+     {
+      "kind": "identity",
+      "clue": "DJI: DJI OUI",
+      "effect": "supports",
+      "strength": "strong"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:03",
+    "ssid": "cam",
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000000,
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843606.6,
+    "blocks": 12,
+    "data_blocks": 12,
+    "behaviour_blocks": 12,
+    "role": "regular Wi-Fi",
+    "confidence": 0.7,
+    "basis": "counter-evidence",
+    "evidence": "AP up 8.0 h (no drone battery lasts that long)",
+    "clues": [
+     {
+      "kind": "counter",
+      "clue": "AP up 8.0 h (no drone battery lasts that long)",
+      "effect": "opposes",
+      "strength": "strong"
+     },
+     {
+      "kind": "counter",
+      "clue": "WPS in the beacon (home router)",
+      "effect": "opposes",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "60:60:1f:00:00:04",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843606.6,
+    "blocks": 12,
+    "data_blocks": 12,
+    "behaviour_blocks": 0,
+    "role": "drone link-like",
+    "confidence": 0.65,
+    "basis": "radio",
+    "evidence": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+    "clues": [
+     {
+      "kind": "radio",
+      "clue": "802.11 at a 5 MHz clock (not a standard Wi-Fi width; DJI Spark / Mavic Air / Mini class)",
+      "effect": "supports",
+      "strength": "strong"
+     },
+     {
+      "kind": "context",
+      "clue": "AP powered on 5 min ago",
+      "effect": "supports",
+      "strength": "weak"
+     }
+    ]
+   },
+   {
+    "bssid": "aa:bb:cc:00:00:05",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     2437000400
+    ],
+    "first_s": 1797843600.0,
+    "last_s": 1797843606.6,
+    "blocks": 12,
+    "data_blocks": 12,
+    "behaviour_blocks": 3,
+    "role": "drone link-like",
+    "confidence": 0.55,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 3 of 12 data blocks over 1.2 s",
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "aa:bb:cc:00:00:09",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     5745000000
+    ],
+    "first_s": 1797843609.0,
+    "last_s": 1797843609.0,
+    "blocks": 1,
+    "data_blocks": 1,
+    "behaviour_blocks": 1,
+    "role": "drone link-like",
+    "confidence": 0.55,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 1 of 1 data blocks over 0.0 s",
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "aa:bb:cc:00:00:09",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     5745000000
+    ],
+    "first_s": 1797843609.0,
+    "last_s": 1797843610.0,
+    "blocks": 2,
+    "data_blocks": 2,
+    "behaviour_blocks": 2,
+    "role": "drone link-like",
+    "confidence": 0.55,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 2 of 2 data blocks over 1.0 s",
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "aa:bb:cc:00:00:09",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     5745000000
+    ],
+    "first_s": 1797843609.0,
+    "last_s": 0.0,
+    "blocks": 3,
+    "data_blocks": 3,
+    "behaviour_blocks": 3,
+    "role": "drone link-like",
+    "confidence": 0.55,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 3 of 3 data blocks over -1797843609.0 s",
+    "clues": []
+   }
+  ],
+  [
+   {
+    "bssid": "aa:bb:cc:00:00:09",
+    "ssid": null,
+    "security": null,
+    "phy": null,
+    "ap_vendor": null,
+    "ap_uptime_s": null,
+    "clients": [
+     "02:00:00:00:00:11"
+    ],
+    "frequencies_hz": [
+     5745000000
+    ],
+    "first_s": 1797843609.0,
+    "last_s": 1.5,
+    "blocks": 4,
+    "data_blocks": 4,
+    "behaviour_blocks": 4,
+    "role": "drone link-like",
+    "confidence": 0.55,
+    "basis": "behaviour",
+    "evidence": "drone traffic shape in 4 of 4 data blocks over -1797843607.5 s",
+    "clues": []
+   }
+  ]
+ ],
+ "final": [
+  {
+   "bssid": "aa:bb:cc:00:00:09",
+   "ssid": null,
+   "security": null,
+   "phy": null,
+   "ap_vendor": null,
+   "ap_uptime_s": null,
+   "clients": [
+    "02:00:00:00:00:11"
+   ],
+   "frequencies_hz": [
+    5745000000
+   ],
+   "first_s": 1797843609.0,
+   "last_s": 1.5,
+   "blocks": 4,
+   "data_blocks": 4,
+   "behaviour_blocks": 4,
+   "role": "drone link-like",
+   "confidence": 0.55,
+   "basis": "behaviour",
+   "evidence": "drone traffic shape in 4 of 4 data blocks over -1797843607.5 s",
+   "clues": []
+  }
+ ]
+}

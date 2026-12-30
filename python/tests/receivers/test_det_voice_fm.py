@@ -89,6 +89,37 @@ def test_audio_tone_and_squelch():
     assert 0.45 < a.meta["squelch_open"] < 0.55
 
 
+def test_weak_carrier_verified_by_its_code():
+    """Below the FM threshold (research/lowsnr): CTCSS from +-1.2 kHz around the carrier to -6 dB in 12.5 kHz, DCS to
+    0 dB, over 0.8 s; reported only with the verified code, flagged weak, label not '-like' (the code verifies it)."""
+    for k, snr in enumerate((6, 0, -3, -6)):
+        e = _one(synth.nbfm(FS, 0.8, -6.25e3, audio="speech", ctcss=88.5, snr_db=snr, seed=k))
+        assert e.features["ctcss_hz"] == 88.5 and e.features["channel"] == 8, e.features
+        assert (snr < 9) == bool(e.features.get("weak_signal")) and e.confidence >= 0.8
+        assert abs(e.center_mhz * 1e6 - (FC - 6.25e3)) < 150
+    for k, snr in enumerate((3, 0)):
+        F = _one(synth.nbfm(FS, 0.8, -6.25e3, audio="speech", dcs="023", snr_db=snr, seed=k)).features
+        assert "D023N" in [F["dcs_code"]] + F["dcs_aliases"] and F["dcs_words_verified"] >= 2 and F["weak_signal"]
+
+
+def test_weak_carrier_without_code_is_not_voice():
+    """A weak narrowband carrier without a verified code is not called voice: below the FM threshold its spectrum
+    cannot tell quiet FM voice from CW or 4FSK data. Nor is a CW at 18 dB (its discriminator noise read as 'deviation'),
+    nor a spur with mains-hum FM at 100 Hz (2 Hz deviation: not a CTCSS tone)."""
+    n = int(0.8 * FS)
+    t = np.arange(n) / FS
+    for k, snr in enumerate((6, 0, -3)):
+        assert detect(synth.nbfm(FS, 0.8, -6.25e3, audio="speech", snr_db=snr, seed=k), FS, FC) == []
+        rng = np.random.default_rng(k)
+        noise = np.sqrt(10 ** (-snr / 10) * FS / 12.5e3 / 2) * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
+        assert detect((np.exp(2j * np.pi * 20e3 * t) + noise).astype(np.complex64), FS, FC) == []
+    rng = np.random.default_rng(9)
+    noise = np.sqrt(10 ** (-2.0) * FS / 12.5e3 / 2) * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
+    assert detect((np.exp(2j * np.pi * 20e3 * t) + noise).astype(np.complex64), FS, FC) == []
+    hum = np.exp(2j * np.pi * 20e3 * t + 0.02j * np.sin(2 * np.pi * 100 * t))
+    assert detect((hum + noise).astype(np.complex64), FS, FC) == []
+
+
 def test_real_pmr446_walkie_talkie():
     meta = json.load(open(os.path.join(DATA, "voice", "real_pmr446_ch8_dcs.json")))
     x = np.fromfile(os.path.join(DATA, "voice", "real_pmr446_ch8_dcs.cf32"), np.complex64)

@@ -41,6 +41,9 @@ def crc(data, init, bits):
     return c & ((1 << bits) - 1)
 
 
+OTA_PROTOCOL = {0: "normal (CRSF)", 1: "MAVLink"}         # common.h TX_NORMAL_MODE / TX_MAVLINK_MODE (3.5+)
+
+
 def _sync_fields(body, ver):
     """OTA_Sync_s (6 bytes) for OTA version 4 (4.x) or 3 (3.x)."""
     f = dict(fhss_index=body[0], nonce=body[1])
@@ -48,6 +51,7 @@ def _sync_fields(body, ver):
         b = body[3]
         f.update(rate_enum=body[2], switch_enc_mode=b & 1, tlm_ratio_code=(b >> 1) & 7, gemini_mode=(b >> 4) & 1,
                  ota_protocol=(b >> 5) & 3, uid4=body[4], uid5=body[5])
+        f["link_mode"] = OTA_PROTOCOL.get(f["ota_protocol"], f"protocol {f['ota_protocol']}")
     else:
         b = body[2]
         f.update(switch_enc_mode=b & 1, tlm_ratio_code=(b >> 1) & 7, rate_index=b >> 4, uid3=body[3], uid4=body[4],
@@ -276,6 +280,211 @@ def gfsk_try_decode(y, ofs, rate=GFSK_RATE):
     return None
 
 
+# ---------------------------------------------------------------- 2.4 GHz FSK modes (LR1121 K1000 / DK500 / DK250)
+# Measured on the 2026-12-23 signal-vault captures (2440MHz_EXPRESSELRS_BK250 / BK500, bench/elrs_20261223); the
+# firmware facts (ExpressLRS LR1121.cpp Config / SetPacketParamsFSK, lib/FEC) were read as reference only and the code
+# below is written from the measured layout:
+# - 300 kb/s 2-FSK, +-100 kHz, no pulse shaping; preamble 1010... (16 bits); 16-bit sync word = UID5, UID4 (MSB
+#   first); fixed length 14 bytes, no radio CRC;
+# - the 14 bytes are the 8-byte OTA4 packet in Hamming(7,4): nibble 2i = low nibble of byte i, 2i+1 = high nibble;
+#   codeword = data nibble in bits 0-3, parity bits 4, 5, 6 = d0^d2^d3, d0^d1^d3, d0^d1^d2; air byte 2r holds bit r of
+#   codewords 0-7 (codeword j in bit j), air byte 2r+1 bit r of codewords 8-15 (r = 0..6);
+# - LR11xx whitening over the 14 bytes: x^9 + x^5 + 1, state 0x100, output bit 0, then bit0 ^ bit5 shifted in at
+#   bit 8, XORed onto the air bits in order (bytes MSB first).
+# Proof (2026-12-23): all 16 codeword syndromes of 33 packets agree only for this layout, the whitening leaves zero
+# FEC corrections on clean packets, and every packet's CRC-14 seed is ((UID4 << 8) | UID5) ^ (4 << 8) ^ nonce with
+# UID4 / UID5 = the sync word (3,034 packets, nonces stepping by one per 1 ms slot). The 900 MHz FSK mode (OTA8, no
+# FEC) keeps gfsk_try_decode.
+FSK2G4_AIR_BYTES = 14
+FSK2G4_PREAMBLE_BITS = 16
+FSK2G4_INTERVAL_US = 1000.0       # 1000 Hz air rate for K1000, DK500 (each packet sent 2x) and DK250 (4x)
+FSK2G4_MAX_CORR = 2               # codeword bits the soft decode changed vs the hard bits, alone (random: ~14 of 16)
+FSK2G4_MAX_CORR_LINK = 6          # ... when another packet of the block confirms the link (UID + nonce walk)
+FSK2G4_RATE_ENUM = {34: "FSK 2.4 GHz DVDA 250 Hz (DK250)", 35: "FSK 2.4 GHz DVDA 500 Hz (DK500)",
+                    36: "FSK 2.4 GHz 1000 Hz (K1000)"}       # common.h expresslrs_RFrates_e (4.x)
+FSK2G4_MODE = "FSK 2.4 GHz, 1000 Hz air rate (K1000, DK500 or DK250)"
+
+
+def lr11xx_whitening(n: int) -> np.ndarray:
+    """LR11xx GFSK whitening bits in air order (measured, see above)."""
+    st, out = 0x100, np.zeros(n, np.uint8)
+    for i in range(n):
+        out[i] = st & 1
+        fb = (st ^ (st >> 5)) & 1
+        st = (st >> 1) | (fb << 8)
+    return out
+
+
+def _h74(n: int) -> int:
+    d0, d1, d2, d3 = n & 1, (n >> 1) & 1, (n >> 2) & 1, (n >> 3) & 1
+    return n | ((d0 ^ d2 ^ d3) << 4) | ((d0 ^ d1 ^ d3) << 5) | ((d0 ^ d1 ^ d2) << 6)
+
+
+H74_CODES = np.array([_h74(n) for n in range(16)], np.uint8)
+_H74_PM = ((H74_CODES[:, None] >> np.arange(7)) & 1).astype(np.float64) * 2 - 1      # 16 x 7, +-1
+_WHITE112 = lr11xx_whitening(8 * FSK2G4_AIR_BYTES)
+
+
+def fec_encode(pkt8: bytes) -> bytes:
+    """8-byte OTA4 packet -> the 14 FEC bytes (before whitening)."""
+    cw = []
+    for b in pkt8:
+        cw += [int(H74_CODES[b & 15]), int(H74_CODES[b >> 4])]
+    out = bytearray(FSK2G4_AIR_BYTES)
+    for r in range(7):
+        for j in range(8):
+            out[2 * r] |= ((cw[j] >> r) & 1) << j
+            out[2 * r + 1] |= ((cw[j + 8] >> r) & 1) << j
+    return bytes(out)
+
+
+def fsk2g4_air_bits(uid, pkt8: bytes) -> np.ndarray:
+    """Synthesis / tests: the on-air bits of one packet (preamble, sync word UID5 UID4, whitened FEC payload)."""
+    pay = np.unpackbits(np.frombuffer(fec_encode(pkt8), np.uint8)) ^ _WHITE112
+    sync = np.unpackbits(np.array([uid[5], uid[4]], np.uint8))
+    return np.r_[np.tile([1, 0], FSK2G4_PREAMBLE_BITS // 2), sync, pay].astype(np.uint8)
+
+
+def fec_decode_soft(llr):
+    """Soft (maximum-likelihood per codeword) decode of the 112 de-whitened air-bit LLRs (positive = 1, air order)
+    -> (8 bytes, bits changed vs the hard decisions, smallest codeword metric margin)."""
+    L = np.asarray(llr, np.float64).reshape(FSK2G4_AIR_BYTES, 8)[:, ::-1]   # [air byte][bit j, LSB first]
+    cw = np.empty((16, 7))
+    cw[:8] = L[0::2].T
+    cw[8:] = L[1::2].T
+    sc = cw @ _H74_PM.T                                                       # 16 codewords x 16 candidates
+    k = sc.argmax(1)
+    hard = (cw > 0).astype(np.int8)
+    flips = int(np.sum(hard != ((H74_CODES[k][:, None] >> np.arange(7)) & 1)))
+    s = np.sort(sc, 1)
+    return bytes(int(k[2 * i]) | (int(k[2 * i + 1]) << 4) for i in range(8)), flips, float((s[:, -1] - s[:, -2]).min())
+
+
+def fsk2g4_check(pkt8: bytes, uid4: int, uid5: int):
+    """(OTA version, nonce or None for SYNC) when the packet's CRC-14 seed carries this UID: the seed's 6 checkable
+    high bits must be UID4 ^ version (OTA 4.x: 4, 3.x: 3); the low byte then is UID5 ^ nonce. A SYNC packet must hit
+    the seed exactly (nonce 0) or the binding seed. None when it does not fit."""
+    ci = crc_init(pkt8)
+    if ci is None:
+        return None
+    init = ci[0]
+    typ = pkt8[0] & 3
+    for ver in (4, 3):
+        seed = (((uid4 << 8) | uid5) ^ (ver << 8)) & 0x3FFF
+        if typ == 2:
+            if init == seed or init == (ver if ver >= 4 else 0):
+                return ver, None
+            continue
+        if (init ^ seed) >> 8 == 0:
+            return ver, (init ^ seed) & 0xFF
+    return None
+
+
+def fsk2g4_decode(y, ofs, rate=GFSK_RATE, uid45=None):
+    """One 300 kb/s FSK burst (complex baseband at ofs ~ 8 samples per bit, the burst with some margin) -> dict or
+    None. The preamble is found by correlating the frequency discriminator with the 1010 pattern (peaks >= 4 bits
+    apart: alternating data bits match too); a 1-bit shift of an alternating pattern inverts it, so both polarities
+    are read. Blind (uid45 None): the sync word starts where the alternation ends (the last preamble bit and the first
+    sync bits may continue it: 3 offsets). Guided (uid45 = (UID4, UID5) of a decoded packet): the sync word is the
+    known one, placed where its soft correlation is largest. The payload bits are integrated over each bit and
+    soft-decoded. Kept when the FEC changed <= FSK2G4_MAX_CORR_LINK bits and the CRC seed carries the UID
+    (fsk2g4_check)."""
+    y = np.asarray(y, np.complex64)
+    sps = ofs / rate
+    n_need = int((FSK2G4_PREAMBLE_BITS + 16 + 112) * sps)
+    if len(y) < n_need:
+        return None
+    d = np.angle(y[1:] * np.conj(y[:-1])).astype(np.float64)
+    L = int(round(8 * sps))                                   # 8 preamble bits
+    t = np.where((np.arange(L) // sps).astype(int) % 2 == 0, 1.0, -1.0)
+    t -= t.mean()
+    c = np.correlate(d - np.convolve(d, np.ones(L) / L, "same"), t, "valid")
+    if not len(c):
+        return None
+    cs = np.cumsum(np.r_[0.0, d])
+    known = None
+    if uid45 is not None:
+        known = np.unpackbits(np.array([uid45[1], uid45[0]], np.uint8)).astype(float) * 2 - 1
+    best = None
+    lim = len(d) - int((16 + 112) * sps)
+    order = []
+    for i in np.argsort(-np.abs(c)):
+        if all(abs(int(i) - j) >= 4 * sps for j in order):
+            order.append(int(i))
+            if len(order) == 8:
+                break
+    for i in order:
+        if i >= lim:
+            continue
+        nb = int((len(d) - i) / sps) - 1
+        ka = np.round(i + np.arange(nb) * sps).astype(int) + 1        # bit k: samples [a_k, b_k)
+        kb = np.round(i + np.arange(1, nb + 1) * sps).astype(int) - 1
+        v = (cs[kb] - cs[ka]) / np.maximum(kb - ka, 1)
+        mid = v[:8].mean()
+        amp = np.abs(v[:8] - mid).mean()
+        if amp <= 0:
+            continue
+        # noncoherent tone energies per bit at the preamble's measured carrier +- deviation (the optimum detector for
+        # 2-FSK without phase; ~3 dB better than the integrated discriminator near the noise): LLR = E(f1) - E(f0)
+        n_ = np.arange(len(y))
+        e_hi = np.cumsum(np.r_[0, y * np.exp(-1j * (mid + amp) * n_)])
+        e_lo = np.cumsum(np.r_[0, y * np.exp(-1j * (mid - amp) * n_)])
+        q = np.abs(e_hi[kb + 1] - e_hi[ka]) ** 2 - np.abs(e_lo[kb + 1] - e_lo[ka]) ** 2
+        qs = np.abs(q[:8]).mean()
+        if qs <= 0:
+            continue
+        v = q / qs
+        mid, amp_q = 0.0, 1.0
+        for pol in (1.0, -1.0):
+            s = pol * (v - mid) / amp_q                           # +1 = bit 1
+            hb = s > 0
+            k = 1
+            while k < len(hb) and hb[k] != hb[k - 1]:
+                k += 1
+            if known is not None:
+                offs = [o for o in range(max(k - 4, 2), k + 2) if o + 128 <= len(s)]
+                if not offs:
+                    continue
+                offs = [max(offs, key=lambda o: float(np.dot(s[o:o + 16], known)))]
+            else:
+                offs = [o for o in (k - 2, k - 1, k) if o >= 2 and o + 128 <= len(s)]
+            for s0 in offs:
+                if known is not None:
+                    uid4, uid5 = uid45
+                else:
+                    sw = np.packbits((s[s0:s0 + 16] > 0).astype(np.uint8))
+                    uid5, uid4 = int(sw[0]), int(sw[1])
+                llr = s[s0 + 16:s0 + 128] * np.where(_WHITE112 == 1, -1.0, 1.0)
+                pkt, flips, margin = fec_decode_soft(llr)
+                if flips > FSK2G4_MAX_CORR_LINK:
+                    continue
+                chk = fsk2g4_check(pkt, uid4, uid5)
+                if chk is None:
+                    continue
+                cand = (flips, -margin, dict(pkt=pkt, uid4=uid4, uid5=uid5, ver=chk[0], nonce=chk[1], flips=flips,
+                                             margin=margin, inverted=pol < 0,
+                                             dev_hz=float(amp * ofs / (2 * np.pi))))
+                if best is None or cand[:2] < best[:2]:
+                    best = cand
+    if best is None:
+        return None
+    b = best[2]
+    p = parse(b["pkt"])
+    out = dict(protocol="ExpressLRS", phy="FSK 2.4 GHz (LR1121)", ota="OTA4", packet_type=p["packet_type"],
+               payload_hex=b["pkt"].hex(), sync_word=f"0x{b['uid5']:02X}{b['uid4']:02X}", uid4=b["uid4"],
+               uid5=b["uid5"], ota_version=b["ver"], nonce=b["nonce"], fec="Hamming(7,4) soft",
+               fec_corrected=b["flips"], fec_margin=round(b["margin"], 2), whitening="lr11xx",
+               binding=False, dev_hz=round(b["dev_hz"]),
+               crc_ok=None, crc_basis="uid_in_sync_word")
+    if p["packet_type"] == "SYNC":
+        q = parse(b["pkt"])
+        if q.get("crc_ok"):
+            out.update(crc_ok=True, crc_basis="sync_self", sync=q["sync"], binding=q["binding"])
+        else:
+            return None
+    return out
+
+
 # ---------------------------------------------------------------- non-SYNC packets: link-level CRC check (bench 2026-12-08)
 # RC data, link statistics and data packets seed their CRC with ((UID4 << 8) | UID5) ^ (OTA_VERSION << 8) ^ nonce
 # (nonce in the low byte, research file 07 §3). Neither the UID nor the nonce is on air, so one packet cannot verify
@@ -375,8 +584,12 @@ def tlm_denom(code: int) -> int:
 # UID5 bit 0 from the LoRa IQ polarity, per air mode (bench 2026-12-08, research file 24). Firmware: both radios
 # invert IQ when UID[5] & 1 (tx_main / rx_main SetRFLinkRate); the LR1121 never inverts on 900 MHz. Measured: on the
 # LR1121 2.4 GHz side our iq_inverted == True <=> UID5 bit 0 = 0 (34 / 34 dual-band 150 Hz links whose nonce walk
-# fixes the bit). Modes whose chip / sign is not measured (SX1280 or LR1121 plain 2.4 GHz rates) are absent.
-UID5_BIT0_WHEN_INVERTED = {"dual_150hz_2g4": 0}
+# fixes the bit). SX1280 (bench 2026-12-21, 2420 MHz captures, 100 Hz full-res OTA8): the same sign -- all 38 receiver
+# DATA packets sit in slots whose CRC-seed low bits are 00, so UID5 bits 1:0 = 00, and every packet is iq_inverted.
+# The SX1280 driver applies InvertIQ identically at every LoRa rate (SetPacketParamsLoRa), so all its 2.4 GHz LoRa
+# modes share it. Only UID5 bit 0 = 0 was seen on air (one binding); bit 0 = 1 follows from the firmware symmetry.
+UID5_BIT0_WHEN_INVERTED = {"dual_150hz_2g4": 0, "2g4_500hz": 0, "2g4_250hz": 0, "2g4_150hz": 0, "2g4_100hz_8ch": 0,
+                           "2g4_50hz": 0, "2g4_333hz_8ch": 0}
 
 
 def uid5_bit0(mode, iq_inverted):
@@ -397,13 +610,15 @@ def link_stats_shaped(p: bytes) -> bool:
 
 
 def single_role(p: bytes, init: int, bit0: int):
-    """Role of ONE FEC-clean OTA4 packet (research file 24): its slot nonce parity is (seed low byte ^ UID5) & 1.
+    """Role of ONE FEC-clean OTA4 / OTA8 packet (research file 24): its slot nonce parity is (seed low byte ^ UID5) & 1.
     - odd slot: control -- the receiver transmits only in slots N % TlmDenom == 0, TlmDenom a power of 2 (or 1 =
       no telemetry), never in an odd one;
     - even slot: the receiver's slot at TLM 1:2, but the handset's too at sparser ratios (ExpressLRS changes the
       ratio while running), so the packet's content decides: link statistics or a data chunk -> telemetry, RC data
       -> control. A data chunk from the handset (MSP burst) is possible: none in 57 bench chunks (all in even slots,
-      carrier ppm = the receiver's).
+      carrier ppm = the receiver's). OTA8 (bench 2026-12-21): 38 / 38 data packets in the receiver's slots.
+    - OTA8 type 0 in an even slot: RC data and link statistics cannot be told apart from one packet (the RC bytes
+      read as plausible link statistics too: bench RC packets give LQ 71, SNR 7.5 dB), so the role is "unknown".
     Returns (role, basis) or None (SYNC / unknown type)."""
     typ = p[0] & 3
     if typ in (2, 3):
@@ -414,6 +629,9 @@ def single_role(p: bytes, init: int, bit0: int):
     if typ == 1:
         return "telemetry", ("data chunk in an even slot: the receiver's telemetry slot (a handset data burst "
                              "would also fit; none seen on the bench)")
+    if len(p) == 13:
+        return "unknown", ("type 0 in an even slot: RC data from the handset (telemetry ratio sparser than 1:2) or "
+                           "link statistics from the receiver; one OTA8 packet cannot tell them apart")
     if link_stats_shaped(p):
         return "telemetry", "link statistics (LQ <= 100 %, SNR in range) in an even slot: only the receiver sends them"
     return "control", "RC data in an even slot: the handset (telemetry ratio sparser than 1:2)"
@@ -481,6 +699,53 @@ def ota4_fields(p: bytes, uplink: bool):
     return dict(kind=PACKET_TYPES[typ])
 
 
+def _us_crsf(v11):
+    """CRSF 11-bit channel value -> microseconds (172..1811 -> 988..2012 us)."""
+    return round((v11 - 992) * 5 / 8 + 1500)
+
+
+def ota8_fields(p: bytes, uplink: bool):
+    """Fields of an OTA8 (13-byte, full-resolution) packet (OTA.h OTA_Packet8_s). Byte 0: type (bits 1:0), then for
+    RC data stubbornAck (bit 2), uplinkPower (bits 5:3, CRSF power level - 1), isHighAux (bit 6), isArmed (bit 7) and
+    two blocks of 4 x 10-bit channels (the 11-bit CRSF value halved, OTA.cpp Decimate11to10_Div2): low block CH1-4
+    and high block CH5-8 (isHighAux 0), or in 12-channel mode CH1-4 and CH9-12, in 16-channel mode CH9-12 and
+    CH13-16 (isHighAux 1; the switch mode is not on air). Data / link statistics: stubbornAck (bit 2), packageIndex
+    (bits 7:3); link statistics then hold uplink RSSI 1 / 2, LQ and SNR (bytes 1-4) and 6 data bytes."""
+    typ = p[0] & 3
+    if typ == 0 and uplink:
+        lo, hi = int.from_bytes(p[1:6], "little"), int.from_bytes(p[6:11], "little")
+        blk = lambda v: [(v >> (10 * i)) & 0x3FF for i in range(4)]
+        return dict(kind="RC data", stubborn_ack=(p[0] >> 2) & 1, uplink_power_level=((p[0] >> 3) & 7) + 1,
+                    is_high_aux=bool((p[0] >> 6) & 1), armed=bool(p[0] >> 7),
+                    channels_10bit_low=blk(lo), channels_10bit_high=blk(hi),
+                    channels_us_low=[_us_crsf(2 * c) for c in blk(lo)],
+                    channels_us_high=[_us_crsf(2 * c) for c in blk(hi)],
+                    channel_blocks=("CH1-4 + CH5-8" if not (p[0] >> 6) & 1 else
+                                    "CH1-4 + CH9-12 (12-channel mode) or CH9-12 + CH13-16 (16-channel mode)"))
+    if typ == 0:
+        snr = p[4] - 256 if p[4] > 127 else p[4]
+        return dict(kind="link statistics", package_index=p[0] >> 3, stubborn_ack=(p[0] >> 2) & 1,
+                    uplink_rssi1_dbm=-(p[1] & 0x7F), antenna=p[1] >> 7, uplink_rssi2_dbm=-(p[2] & 0x7F),
+                    model_match=bool(p[2] >> 7), uplink_lq=p[3] & 0x7F, true_diversity=bool(p[3] >> 7),
+                    snr_raw=snr, payload_hex=p[5:11].hex())
+    if typ == 1:
+        return dict(kind="data", package_index=p[0] >> 3, stubborn_ack=(p[0] >> 2) & 1, payload_hex=p[1:11].hex())
+    return dict(kind=PACKET_TYPES[typ])
+
+
+def ota_fields(p: bytes, uplink: bool):
+    """ota4_fields / ota8_fields by the packet length."""
+    return ota8_fields(p, uplink) if len(p) == 13 else ota4_fields(p, uplink)
+
+
+def build_packet8(body10: bytes, typ: int, uid, nonce: int, ver=4, byte0_high=0) -> bytes:
+    """Encoder for tests: an OTA8 non-SYNC packet (type 0 / 1; byte0_high = byte 0 bits 7:2) as the radios build it."""
+    init = (((uid[4] << 8) | uid[5]) ^ (ver << 8) ^ (nonce & 0xFF))
+    pkt = bytes([(typ & 3) | ((byte0_high & 0x3F) << 2)]) + bytes(body10)
+    c = crc(pkt, init, 16)
+    return pkt + bytes([c & 0xFF, c >> 8])
+
+
 def build_packet(body6: bytes, typ: int, uid, nonce: int, ver=4) -> bytes:
     """Encoder for tests: an OTA4 non-SYNC packet (type 0 / 1) as the radios build it."""
     init = (((uid[4] << 8) | uid[5]) ^ (ver << 8) ^ (nonce & 0xFF))
@@ -544,6 +809,55 @@ def reassemble(chunks, max_index: int):
             close(False)
             cur = None
     close(False)
+    return out
+
+
+# MAVLink link mode (ExpressLRS 3.5+, tx_main.cpp / rx_main.cpp): each stream message is [head, count, raw MAVLink
+# bytes]; the handset side sends head MSP_ELRS_MAVLINK_TLM 0xFD, the receiver CRSF_ADDRESS_USB 0x12. The raw bytes
+# are the serial stream, so a MAVLink frame may span messages: consecutive messages are joined before scanning and
+# only frames whose own CRC (X.25 + CRC_EXTRA) passes are kept.
+MAVLINK_HEAD = {0xFD: "control", 0x12: "telemetry"}
+MAVLINK_MSG_MAX = 62                                       # CRSF_PAYLOAD_SIZE_MAX + 2
+
+
+def mavlink_payload(data: bytes):
+    """(direction of the head, raw bytes, whole) of a rejoined MAVLink-mode message, or None."""
+    if len(data) < 3 or data[0] not in MAVLINK_HEAD or not 1 <= data[1] <= MAVLINK_MSG_MAX - 2:
+        return None
+    raw = bytes(data[2:2 + data[1]])
+    return MAVLINK_HEAD[data[0]], raw, len(raw) == data[1]
+
+
+def mavlink_from_messages(msgs, role: str):
+    """MAVLink frames of one direction's rejoined messages (reassemble output) in MAVLink mode, or None when no
+    message has the MAVLink head. Runs of whole consecutive messages are joined; each CRC-valid frame keeps its own
+    direction (core.mavlink) and whether it agrees with the slot role."""
+    from spectrum_intel.core import mavlink as MAV
+    runs, cur, heads = [], bytearray(), []
+    for m in msgs:
+        p = mavlink_payload(m["data"])
+        if p is None:
+            if cur:
+                runs.append(bytes(cur))
+            cur = bytearray()
+            continue
+        heads.append(p[0])
+        cur += p[1]
+        if not (p[2] and m.get("complete")):
+            runs.append(bytes(cur))
+            cur = bytearray()
+    if cur:
+        runs.append(bytes(cur))
+    if not heads:
+        return None
+    frames = [f for r in runs for f in MAV.scan(r) if f.get("crc_ok")]
+    for f in frames:
+        if f.get("role") not in (None, "unknown"):
+            f["agrees_with_slot_role"] = f["role"] == role
+    out = dict(messages=len(heads), head_direction=heads[0], head_agrees_with_slot_role=all(h == role for h in heads),
+               bytes=sum(len(r) for r in runs), mavlink_frames=frames)
+    if frames:
+        out["mavlink"] = MAV.summary(frames)
     return out
 
 

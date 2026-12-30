@@ -212,6 +212,13 @@ rate to a full byte + added geminiMode/otaProtocol. The field that carries ident
 - `UID4`/`UID5` = UID[4], UID[5], except when model-match is on and not binding: `UID5 ^= (~modelId) & 0x3F`.
   (3.5.3 also sends `UID3 = UID[3]`.)
 
+**Gemini (two radios; firmware `FHSSGeminiFreq`, bench 2026-12-09).** With two radios in Gemini mode the second
+radio's channel is `(idx + numfhss/2) % numfhss`: half the domain away (ISM2G4: 40 channels = 40 MHz). The TX sends
+the same OTA packet on both radios at once (`transmittingRadio = All`); the RX in Gemini may send `otaPkt` /
+`otaPktGemini` swapped per hop, so downlink payloads can differ. Bench (`bench/elrs_gemini`): 22 simultaneous pairs
+exactly 40 channels apart, identical payloads in 18 / 18; the weaker copy above and below the stronger one (9 / 13),
+so not a spur. Decoder: PLAN CT10. Gemini Xrossband (900 MHz + 2.4 GHz at once) is a different mode (PLAN G3b).
+
 **CRC algorithm (CRC/crc.cpp class `Crc2Byte` [S13]).** Generic table-driven CRC, **MSB-first, non-reflected,
 no final XOR**. Table seed per byte i: `i << (bits-8)`, 8 iterations of "test highbit (bit bits-1); shift left 1;
 if set XOR poly". calc: per data byte `idx = ((crc >> (bits-8)) ^ byte) & 0xFF; crc = (crc<<8) ^ table[idx]`,

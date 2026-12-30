@@ -445,6 +445,16 @@ void classify(Signal& s) {
     s.modulation = "CW";
     return;
   }
+  if (s.has_flag("receiver_intermod")) {
+    const double src = num(f, "intermod_of_f_center_hz", 0);
+    const int k = static_cast<int>(num(f, "intermod_order", 2));
+    s.label = "2nd-order product (receiver artifact)";
+    s.confidence = 0.75;
+    s.evidence = std::string("at fc ") + (k > 0 ? "+" : "-") + " 2 x the LO offset of a " +
+                 py_float_repr(num(f, "intermod_rejection_db", 0)) + " dB stronger signal at " + fmt("%.3f", src / MHz) +
+                 " MHz" + (k < 0 ? " (mirrored)" : "") + ", same burst timing: 2nd-order distortion in the receiver";
+    return;
+  }
   if (s.has_flag("iq_image")) {
     const double src = num(f, "image_of_f_center_hz", 0);
     s.label = "IQ image (receiver artifact)";

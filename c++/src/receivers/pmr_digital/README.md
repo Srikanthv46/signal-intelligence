@@ -31,3 +31,10 @@ std::vector<si::Emission> em = detect(channelizer, band /* optional (lo, hi) */,
 ## Parity
 Checked with `c++/tools/parity.py --receivers pmr_digital` on all testdata (TETRA, DMR and NXDN live captures in
 `testdata/live`; null on the rest).
+
+## 2026-12-23 low SNR (ported with Python)
+`tetra.cpp` (carrier-residual fix, vectorised Viterbi, `soft_corr` / `slot_fold`), `fsk4.cpp` (noise-corrected
+envelope CV, DMR soft sync), `detector.cpp` (weak candidates ≥ floor + 1 dB, cheap folds for the quarter choice).
+si_tests pmr / tetra / dmr pass. Parity `--receivers adsb,pmr_digital --refresh`: 5/5 inputs identical
+(LIVE_ADSB_1090MHz, LIVE_TETRA_390.78MHz, LIVE_TETRA_395.28MHz, LIVE_PMR_860.4MHz, CDRF_AUTEL_XSTAR_918MHz_a;
+pmr_digital 7/7, energy 15/15).

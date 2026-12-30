@@ -27,6 +27,10 @@ inline int nid2_of(int u) { return u == 25 ? 0 : u == 29 ? 1 : 2; }
 constexpr double kPssFoldThreshold = 7.0;
 constexpr double kPssPurityMin = 0.5;
 constexpr double kPssInstanceQ = 6.0;
+// python PSS_NO_SSS_SNR / PSS_ON_GRID_MIN: Herelink's SSS decodes down to window SNR -2.8 dB and all its PSS
+// instances lie on the 5 ms grid; a strong PSS without SSS (Autel SkyLink) or mostly off-grid hits is not Herelink
+constexpr double kPssNoSssSnr = 1.0;
+constexpr double kPssOnGridMin = 0.5;
 const double kPssOffsetUs = (160 + 2048 + 5 * 2192 + 144) / 30.72;  // HERELINK["pss_offset_us"]
 const double kHalfFrameMs = 5.0;
 
@@ -358,7 +362,7 @@ std::pair<double, double> occupied(const cdvec& yb, double ofs, double t_a, doub
 // python _herelink_refine(x, fs, fc, X, cand, sr) -> (emissions, accepted f_off)
 std::pair<std::vector<Emission>, std::optional<double>> herelink_refine(size_t n_samples, double fs, double fc,
                                                                         const cdvec& X, const Cand& cand,
-                                                                        const FoldSearch& sr) {
+                                                                        const FoldSearch& sr, Json* no_sss) {
   std::vector<Emission> out;
   const double ofs1 = sr.ofs, P = sr.P;
   const double dur_s = static_cast<double>(n_samples) / fs;
@@ -429,6 +433,19 @@ std::pair<std::vector<Emission>, std::optional<double>> herelink_refine(size_t n
   for (const auto& [k, d] : (good.empty() ? ok : good)) ts.push_back(d.t / ofs);
   const auto [pur, s_med] = pss_purity(X, fs, f_c, u, ts);
   if (s_med > 0.15 && pur < kPssPurityMin) return {out, std::nullopt};
+  if (!sss_ok && s_med >= kPssNoSssSnr) {  // an LTE-like PSS with no cell id: evidence for the blind link there
+    *no_sss = Json{{"f_off", f_c},
+                   {"carrier_mhz", py_round((fc + f_c) / 1e6, 4)},
+                   {"root", u},
+                   {"nid2", nid2_of(u)},
+                   {"window_snr_db", py_round(10 * std::log10(s_med), 1)},
+                   {"purity", py_round(pur, 3)},
+                   {"pss_instances", good.size()},
+                   {"pss_total", ok.size()}};
+    return {out, std::nullopt};
+  }
+  if (!sss_ok && static_cast<double>(good.size()) < kPssOnGridMin * static_cast<double>(ok.size()))
+    return {out, std::nullopt};
   if (!(sss_ok || good.size() >= 3)) return {out, std::nullopt};
   const double f_acc = f_c;
   const double t_sfp = t0 - kPssOffsetUs * 1e-6;
@@ -894,7 +911,7 @@ CarrierHit carrier_search(const cdvec& X, double fs, double f0, const dvec& t_in
   return {best_f, best_u, best_s};
 }
 
-std::vector<Emission> herelink_detect(size_t n_samples, double fs, double fc, const cdvec& X) {
+std::vector<Emission> herelink_detect(size_t n_samples, double fs, double fc, const cdvec& X, Json* pss_no_sss) {
   const double usable = std::min(fs, 56e6) / 2 - 0.6e6;
   // latency (PLAN P1; python HERELINK_RF): Herelink is 2.4 GHz only, so only carrier hypotheses inside
   // 2370-2520 MHz are searched (none at all elsewhere)
@@ -915,10 +932,13 @@ std::vector<Emission> herelink_detect(size_t n_samples, double fs, double fc, co
     for (const auto& [a, z] : accepted)
       if (std::fabs(c.f_off + a) < 0.3e6 && c.z < 0.8 * z) skip = true;
     if (skip) continue;
-    auto [em, f_off] = herelink_refine(n_samples, fs, fc, X, c, sr);
+    Json no_sss;
+    auto [em, f_off] = herelink_refine(n_samples, fs, fc, X, c, sr, &no_sss);
     if (f_off) {
       accepted.emplace_back(*f_off, c.z);
       out.insert(out.end(), em.begin(), em.end());
+    } else if (!no_sss.is_null() && pss_no_sss) {
+      pss_no_sss->push_back(no_sss);
     }
   }
   return out;

@@ -1,0 +1,30 @@
+{
+ "fs": 250000.0,
+ "fc": 446100000.0,
+ "candidates": [
+  {
+   "f_hz": 446120499.1426355,
+   "peak_db": 30.96905517578125,
+   "width_hz": 1014.0316850816191,
+   "noise_density": 8.019190625e-07,
+   "noise_local": 8.02244065686691e-07
+  }
+ ],
+ "measure": [
+  {
+   "f_hz": 446120000.39983696,
+   "keyed_s": 0.8,
+   "duration_s": 0.8,
+   "envelope_cv": 0.08970381319522858,
+   "deviation_hz": 327.6620696374519,
+   "voice_rms_hz": 93.22751687278283,
+   "voice_kurtosis": 2.9796130384271438,
+   "voice_activity": 0.0,
+   "subaudible": null,
+   "snr_db": 18.01879119873047,
+   "peak_db": 30.96905517578125
+  }
+ ],
+ "detect_s": 0.0509030818939209,
+ "emissions": []
+}

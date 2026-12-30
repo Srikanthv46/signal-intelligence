@@ -13,6 +13,8 @@
 //   arbitrate(signals, ctx)         after all capture_signals: drop/merge other receivers' signals
 //   frequency_label_check(signals)  {"offset_mhz", "suspect", ...} if the plugin's decodes prove the
 //                                   capture's centre-frequency label wrong (the pipeline re-analyses)
+//   box_signals(ctx)                box mode (analyze_box): signals found in one detection box, or nullopt when the
+//                                   receiver has no box mode; ctx.cache "box" holds a BoxInfo
 //   postprocess(ctx, signals)       report-level extras, e.g. {"emitters": [...]}
 //   finalize_report(rep)            edit the report after signal ids are final
 //   can_decode / decode             per-signal decoding of energy detections
@@ -69,6 +71,13 @@ struct DecodeContext {
   Cache cache;
 };
 
+// Box mode (python ctx.cache["box"]): the box's passband (the band it was filtered to), its zero padding at both ends
+// and its own duration. ctx.cap is the padded box; receivers report every time in the box itself.
+struct BoxInfo {
+  double f_lo_hz = 0, f_hi_hz = 0, pad_s = 0, duration_s = 0;
+  int64_t n_pad = 0;
+};
+
 // What a decoder returns (python decode.base.result()).
 struct DecodeResult {
   std::string status = "not_possible";      // success | partial | not_possible
@@ -102,6 +111,10 @@ class Decoder {
   virtual bool can_decode(const Signal&, DecodeContext&) const { return false; }
   virtual DecodeResult decode(const Signal&, DecodeContext&) const { return {}; }
   virtual std::vector<Signal> capture_signals(DecodeContext&) const { return {}; }
+  // python box_signals(ctx): the receiver on one detection box; nullopt = no box mode (the receiver is skipped)
+  virtual std::optional<std::vector<Signal>> box_signals(DecodeContext&) const { return std::nullopt; }
+  // box mode: true when box_signals reads ctx.ch (the whole-box Channelizer is built only then)
+  virtual bool box_uses_channelizer() const { return false; }
   virtual std::vector<Signal> arbitrate(std::vector<Signal> signals, DecodeContext&) const { return signals; }
   virtual std::optional<Json> frequency_label_check(const std::vector<Signal>&) const { return std::nullopt; }
   virtual Json postprocess(DecodeContext&, std::vector<Signal>&) const { return Json::object(); }

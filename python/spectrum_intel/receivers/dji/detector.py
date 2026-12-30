@@ -99,10 +99,8 @@ class _FastChannelizer:
         self.fs, self.L, self.X = ch.fs, ch.L, ch.X
         self.keep, self.cache = keep, {}
 
-    def slice(self, f_off, half_bw, out_fs):
-        key = (round(f_off, 3), round(half_bw, 3), out_fs)
-        if key in self.cache:
-            return self.cache[key]
+    def spectrum(self, f_off, half_bw, out_fs):
+        """The slice's spectrum (numpy FFT order, before the M/L scale): slice() = ifft(this) * M / L."""
         L, fs = self.L, self.fs
         M = int(round(L * out_fs / fs))
         df = fs / L
@@ -110,7 +108,15 @@ class _FastChannelizer:
         k0 = int(round(f_off / fs * L))
         Y = np.zeros(M, complex)
         Y[(ks - k0) % M] = self.X[ks % L]
-        y = np.fft.ifft(Y) * (M / L)
+        return Y
+
+    def slice(self, f_off, half_bw, out_fs):
+        key = (round(f_off, 3), round(half_bw, 3), out_fs)
+        if key in self.cache:
+            return self.cache[key]
+        L, fs = self.L, self.fs
+        M = int(round(L * out_fs / fs))
+        y = np.fft.ifft(self.spectrum(f_off, half_bw, out_fs)) * (M / L)
         if len(self.cache) >= self.keep:
             self.cache.pop(next(iter(self.cache)))
         self.cache[key] = y
@@ -208,6 +214,10 @@ SLOT_S = 0.5e-3                      # 7 (15 kHz) or 14 (30 kHz) symbols
 ZC_MATCH = 0.25                      # mean best-symbol DJI-ZC correlation needed (noise 0.10-0.13, Herelink <= 0.2)
 
 
+SCAN_COARSE = 3                      # coarse scan: every 3rd centre (1 / 2 MHz grid -> 3 / 6 MHz)
+SCAN_LOW = 0.65                      # coarse centre z (x z_thr) that opens the full grid around it
+
+
 def _scan_video(ch, usable_half, z_thr):
     """Capture-level search: fold the CP metric of each (profile, centre) modulo
     the nominal symbol period over the whole capture. A link whose symbol grid is
@@ -219,14 +229,28 @@ def _scan_video(ch, usable_half, z_thr):
     cands = []
     for (ofs, occ, step), profs in groups.items():
         offs = np.arange(-usable_half + occ / 2, usable_half - occ / 2 + 1, step)
-        zs = {p[0]: [] for p in profs}
-        for off in offs:
-            y = ch.slice(off, occ / 2 * 1.05, ofs)
+        if len(offs) == 0:                                # capture narrower than this profile
+            continue
+        zs = {p[0]: [(-np.inf, 0)] * len(offs) for p in profs}
+
+        def at(i):
+            y = ch.slice(offs[i], occ / 2 * 1.05, ofs)
             for name, scs, _, N, cp, _, _, L in profs:
                 P = SLOT_S * ofs / (7 if scs == 15 else 14)
                 z = _robust_z(_fold(_cp_metric(y, N, cp)[0], P))
                 k = int(np.argmax(z))
-                zs[name].append((float(z[k]), k))
+                zs[name][i] = (float(z[k]), k)
+        # coarse-to-fine (2026-12-23, speed): every SCAN_COARSE-th centre first; the full grid only within
+        # SCAN_COARSE of a coarse centre whose fold z reaches SCAN_LOW * z_thr. A centre one step from a link's best
+        # keeps most of its fold z (a 9 MHz band 1 MHz off: ~80 %), so every local maximum >= z_thr and both of its
+        # neighbours are still computed: the candidates are those of the full grid.
+        coarse = sorted(set(range(0, len(offs), SCAN_COARSE)) | {len(offs) - 1})
+        for i in coarse:
+            at(i)
+        hot = [i for i in coarse if max(zs[p[0]][i][0] for p in profs) >= SCAN_LOW * z_thr]
+        for i in sorted({j for h in hot for j in range(h - SCAN_COARSE, h + SCAN_COARSE + 1)
+                         if 0 <= j < len(offs)} - set(coarse)):
+            at(i)
         for prof in profs:
             zv = np.array([z for z, _ in zs[prof[0]]])
             P = SLOT_S * ofs / (7 if prof[1] == 15 else 14)
@@ -397,6 +421,43 @@ def _frame_complete(runs, t, zraw, P, ofs):
     return out
 
 
+LOW_FRAME_Z = 6.5                    # low-SNR segmentation: frame-template region z over the whole block
+LOW_PRESENT_Z = 2.5                  # ... and the region's z in one frame for the burst to count there
+LOW_MIN_SYMS = 20                    # the template is tried when the per-symbol test finds fewer symbols
+
+
+def _frame_template_runs(zraw, P, ofs):
+    """Low-SNR segmentation (2026-12-23, bench/lowsnr): when no symbol stands out on its own (the per-symbol CP test
+    needs about -3 dB in-band), the TDD frame still does. The per-symbol evidence is summed over the frames of the
+    block (frame periods FRAME_S) and the best contiguous region of the frame is found (region z = its sum over
+    sqrt(frames x symbols): the whole block's evidence in one number, noise maximum ~4); in each frame where the
+    region's own z reaches LOW_PRESENT_Z the region is a burst. Returns runs on the grid, or []."""
+    e = np.where(np.isfinite(zraw), np.clip(zraw, -3.0, 6.0), 0.0)
+    K = len(e)
+    best = None
+    for T in FRAME_S:
+        F = int(round(T / (P / ofs)))
+        if abs(F * P / ofs - T) > 0.02 * T or 3 * F > K:
+            continue
+        nf = K // F
+        zt = e[:nf * F].reshape(nf, F).sum(0)
+        c2 = np.concatenate(([0.0], np.cumsum(np.r_[zt, zt])))
+        for w in range(3, F - 1):
+            v = (c2[w:w + F] - c2[:F]) / np.sqrt(nf * w)
+            i = int(np.argmax(v))
+            if best is None or v[i] > best[0]:
+                best = (float(v[i]), F, i, w)
+    if best is None or best[0] < LOW_FRAME_Z:
+        return []
+    _, F, s0, w = best
+    runs = []
+    for f in range(-1, K // F + 1):
+        lo, hi = max(f * F + s0, 0), min(f * F + s0 + w, K)
+        if hi - lo >= 3 and e[lo:hi].sum() / np.sqrt(hi - lo) >= LOW_PRESENT_Z:
+            runs.append((lo, hi))
+    return runs
+
+
 def _bridge(runs, t, P, subs, max_gap):
     """Join runs separated by a short gap in which the link cannot be observed: every
     sub-band carries at least the power of the neighbouring link symbols (a stronger
@@ -530,8 +591,16 @@ def _video_link(ch, c, fc, hops=()):
     y = ch.slice(c["f_off"], occ / 2 * 1.05, ofs)
     m, _ = _cp_metric(y, N, cp)
     runs, t, _, _ = _segment(m, c["phase"], c["P"])
-    if not runs:
-        return None
+    low = False
+    if sum(b - a for a, b in runs) < LOW_MIN_SYMS:
+        # (almost) nothing above the per-symbol test: segment from the TDD frame template (whole block) when it
+        # finds more
+        _, t, _, z1 = _segment_multi([m], c["phase"], c["P"], min_len=1)
+        tr = _frame_template_runs(z1, c["P"], ofs)
+        if sum(b - a for a, b in tr) > sum(b - a for a, b in runs):
+            runs, low = tr, True
+        if not runs:
+            return None
     syms = [k for a, b in runs for k in range(a, b)]
     L_used = int(round(occ / (ofs / N))) + 1
     car, S, _ = _carrier(ch, c["f_off"], ofs, N, cp, t[syms], L_used)
@@ -569,6 +638,9 @@ def _video_link(ch, c, fc, hops=()):
     runs = _frame_complete(runs, t, z1, c["P"], ofs)
     runs = _bridge(runs, t, c["P"], subs, int(MAX_BRIDGE_S / (c["P"] / ofs)))
     if not runs:
+        runs = _frame_template_runs(z1, c["P"], ofs)
+        low = low or bool(runs)
+    if not runs:
         return None
     syms = [k for a, b in runs for k in range(a, b)]
     # DJI evidence and the clock fit use only the symbols the full-band test finds on its own:
@@ -577,7 +649,7 @@ def _video_link(ch, c, fc, hops=()):
     ev_runs = _segment(m, c["phase"], c["P"])[0]
     ev_syms = [k for a, b in ev_runs for k in range(a, b)]
     return dict(c=c, f_off=f_off, carrier=car, y=y, m=m, runs=runs, t=t, syms=syms, ev_syms=ev_syms or syms,
-                S=S, S_off=S_off, n_on=len(syms))
+                S=S, S_off=S_off, n_on=len(syms), low=low)
 
 
 def _zc_exact(best, acc, L, N):
@@ -728,6 +800,69 @@ def _dji_evidence(lk):
                 n_pair=pos[2], excess=round(float(np.mean(d4)), 4), n=len(d4))
 
 
+Z_WEAK = 6.0                         # lowest capture-level fold z examined (with the slot-repeat evidence only)
+REP_LAGS = (1, 2, 3, 5, 10)            # slot lags tried by _rep_evidence (1 slot ... one 5 ms frame)
+REP_MIN_PAIRS = 4
+REP_KEEP = 0.6                       # a shorter lag is used for averaging when its z is >= this x the best
+
+
+def _rep_evidence(lk):
+    """Low-SNR DJI evidence (15 kHz; 2026-12-23, bench/lowsnr). The per-symbol DD test is 4th order and needs about
+    -3 dB in-band. A DJI slot symbol is the same ZC in every slot (or every few slots), so the 2048-sample body of the
+    symbol at slot position c correlates with the one `lag` slots later: summed coherently over every such pair of the
+    link (the residual carrier only adds a constant phase per lag), z = |sum <a, b>| / sqrt(sum_pairs sum_i |a_i|^2
+    |b_i|^2) (noise: Rayleigh, max over 7 positions x 5 lags ~3; a clean symbol: sqrt(2048 x pairs)). The symbols of that position and residue are then averaged coherently
+    (phase per lag removed): about n times the SNR, so the DC null gives the integer carrier bin and the exact DJI ZC
+    test (_zc_exact) runs on the averaged symbol."""
+    name, scs, ofs, N, cp, occ, step, L = lk["c"]["profile"]
+    ncls = 7
+    y, t = lk["y"], lk["t"]
+    st = {k: int(round(t[k])) + cp for k in lk["syms"] if 0 <= int(round(t[k])) + cp and int(round(t[k])) + cp + N <= len(y)}
+    if len(st) < 2 * REP_MIN_PAIRS:
+        return dict(kind="zc_slot_repeat", z=0.0, ok=False)
+    keys = sorted(st)
+    pw = {k: np.abs(y[st[k]:st[k] + N]) ** 2 for k in keys}
+    zs = {}
+    for ls in REP_LAGS:
+        lag = ncls * ls
+        for c in range(ncls):
+            pr = [k for k in keys if k % ncls == c and k + lag in st]
+            if len(pr) < REP_MIN_PAIRS:
+                continue
+            R = sum(np.vdot(y[st[k]:st[k] + N], y[st[k + lag]:st[k + lag] + N]) for k in pr)
+            # noise: var <a, b> = sum_i |a_i|^2 |b_i|^2
+            zs[(ls, c)] = (float(abs(R) / np.sqrt(sum(float(np.dot(pw[k], pw[k + lag])) for k in pr) + 1e-30)), R)
+    if not zs:
+        return dict(kind="zc_slot_repeat", z=0.0, ok=False)
+    z, c = max((v[0], key[1]) for key, v in zs.items())
+    # average over the shortest lag that still repeats (more symbols): a link whose slots carry different roots
+    # (Mini 2: 192 / 1 / 137) repeats only every few slots
+    ls = min(l_ for (l_, c_), v in zs.items() if c_ == c and v[0] >= REP_KEEP * z)
+    R = zs[(ls, c)][1]
+    lag = ncls * ls
+    ph = np.angle(R)                                         # b = a exp(j ph) for symbols lag apart
+    # the residue class mod lag with the most symbols carries the repeated symbol (all classes alike when ls = 1)
+    cls = Counter(((k - c) // ncls) % ls for k in keys if k % ncls == c)
+    r0 = max(cls, key=lambda r: (cls[r], -r))
+    sel = [k for k in keys if k % ncls == c and ((k - c) // ncls) % ls == r0]
+    k0 = sel[0]
+    Xa = np.zeros(N, complex)
+    for k in sel:
+        Xa += np.fft.fftshift(np.fft.fft(y[st[k]:st[k] + N])) * np.exp(-1j * ph * (k - k0) / lag)
+    # the exact DJI ZC test on the averaged symbol, integer carrier bin within +-7 (the DC-null estimate of the
+    # link is a few bins off at low SNR; _zc_exact itself searches +-2 around each centre)
+    acc, mag = _zc_dd(Xa, L)                     # DD is shift-invariant: one root estimate for every centre
+    best = None
+    for dc in (-5, 0, 5):                          # with _zc_exact's own +-2: bins -7 ... +7
+        r = _zc_exact([(abs(acc) / (mag + 1e-20), np.roll(Xa, -dc))], acc, L, N)
+        if best is None or r[1] - r[2] > best[1][1] - best[1][2]:
+            best = (dc, r)
+    dc, (zc_root, zc_corr, ref, bshift, top_coh, ok) = best
+    return dict(kind="zc_slot_repeat", z=z, slot_pos=c, lag_slots=ls, n_avg=len(sel), coh=round(top_coh, 3),
+                zc_corr=round(zc_corr, 3), zc_ref=round(ref, 3), zc_root=zc_root if ok else None, ok=ok,
+                bin_shift=dc + bshift if ok else 0)
+
+
 def _local_bursts(m, P):
     """Symbol starts found one by one (CP-metric peaks spaced ~P), grouped into bursts of
     >= 3 symbols. For a link whose symbol grid is NOT continuous across bursts, where the
@@ -851,7 +986,9 @@ def _regrid(ch, lk, fc, hops, z_thr):
 def detect_video(ch, x, fs, fc, snr, usable_half, z_thr=8.0, ev_thr=8.0, log=None, hops=(), tf=None):
     """OcuSync video: capture-level CP fold -> segmentation on the grid ->
     per-link DJI test -> per-burst features."""
-    cands = sorted(_scan_video(ch, usable_half, z_thr), key=lambda c: -c["z"])
+    # candidates down to Z_WEAK: those below z_thr (fold z 6-8, about -10...-13 dB in-band) are kept only when the
+    # slot-repeat evidence confirms a DJI ZC (15 kHz); 30 kHz ones below z_thr are not examined
+    cands = sorted(_scan_video(ch, usable_half, min(z_thr, Z_WEAK)), key=lambda c: -c["z"])
     links = []
 
     def blocks(l, c, f):
@@ -874,12 +1011,31 @@ def detect_video(ch, x, fs, fc, snr, usable_half, z_thr=8.0, ev_thr=8.0, log=Non
         # cheap pre-dedup on the scan centre before the expensive refinement
         if any(blocks(l, c, "f_off") for l in links):
             continue
+        weak = c["z"] < z_thr
+        if weak and not c["profile"][7]:
+            continue
         lk = _video_link(ch, c, fc, hops)
         if lk is None:
             continue
         if any(blocks(l, dict(c, f_off=lk["carrier"]), "carrier") for l in links):
             continue
+        if weak:
+            rep = _rep_evidence(lk)
+            if log:
+                log(f"  weak candidate {c['profile'][0]} {(fc + lk['carrier']) / 1e6:.4f} MHz z_cp {c['z']:.1f} "
+                    f"slot-repeat evidence {rep}")
+            if rep["ok"] and rep["z"] > ev_thr:
+                lk["ev"] = rep
+                links.append(lk)
+            continue
         lk["ev"] = _dji_evidence(lk)
+        if c["profile"][7] and not (lk["ev"].get("ok", True) and lk["ev"]["z"] > ev_thr):
+            # below the per-symbol DD test: the slot symbol repeated across slots (coherent, 2nd order)
+            rep = _rep_evidence(lk)
+            if log:
+                log(f"  slot-repeat evidence {(fc + lk['carrier']) / 1e6:.4f} MHz {rep}")
+            if rep["ok"] and rep["z"] > lk["ev"]["z"]:
+                lk["ev"] = rep
         if c["profile"][7] and not lk["ev"].get("ok", True):
             # no ZC on the capture-level grid: the grid may move between bursts
             rt = _retimed_link(ch, lk)
@@ -1048,6 +1204,8 @@ def detect_video(ch, x, fs, fc, snr, usable_half, z_thr=8.0, ev_thr=8.0, log=Non
                      burst_us=round(t1 - t0, 1), n_symbols=int(round((t1s - t0s) / (P / ofs))), link_id=f"video{li}",
                      cp_fold_z=round(lk["c"]["z"], 1), evidence=ev["kind"], evidence_z=round(ev["z"], 1),
                      evidence_tier=tier[id(lk)], band_from=band_note)
+            if grp[0].get("low"):
+                f["segmentation"] = "frame_template (no symbol above the per-symbol test: low SNR)"
             f.update(_cfo_feats(fc + lk["carrier"]))
             if idx:
                 f["cfo_burst_hz"] = round(f["cfo_hz"] - float(np.angle(np.sum(csum[idx]))) / (2 * np.pi) * (ofs / N), 1)
@@ -1211,6 +1369,131 @@ def _droneid_zc(y, start):
     return sc[0], sc[1], dc - DID_N // 2
 
 
+# ---- low-SNR trigger: matched filter on the root-600 ZC symbol (2026-12-23, bench/lowsnr)
+# The 9-symbol CP schedule score (mean of 8 normalised 72-sample CP correlations) has a noise maximum of ~0.2 over a
+# 34 ms slice, the old threshold: bursts below about -5 dB in-band were never candidates. A normalised matched
+# filter on the 1024-sample ZC symbol (root 600) has ~30 dB processing gain. A ZC is ambiguous in time and
+# frequency: a burst k subcarriers off the slice centre peaks k * N / 601 samples late with (601 - |k|) / 601 of the
+# amplitude, so the 3 MHz slice grid (|k| <= 100) loses at most 1.6 dB. Each peak is then verified on both ZC symbols
+# (roots 600 and 147, 2192 samples apart) over every integer bin k and two half-bin hypotheses; root 147's
+# ambiguity slope (147) differs from root 600's (-1), so the pair fixes time and carrier together.
+DID_ZC1 = int(np.sum(DID_N + DID_CP[:3]) + DID_CP[3])     # body of the root-600 symbol from the 9-symbol frame start
+DID_ZC_GAP = 2 * (DID_N + int(DID_CP[4]))                 # root-600 body -> root-147 body
+DID_MF_THR = 13.0                    # normalised MF peak (noise mean 1); noise max over a 512 k slice ~ 13-15
+DID_MF_MAX = 12                      # MF peaks verified per slice (strongest first)
+DID_VER_K = 110                      # integer bins searched by the verifier (slices every 3 MHz: |k| <= 100)
+DID_VER_THR = (0.15, 0.34, 0.6)      # verifier: each root, their sum, the weaker / the stronger
+# White noise (2800 MF triggers): each root's best <= 0.17, sum <= 0.30. A burst carries both ZC symbols at the same
+# power, so their correlations agree (-14 dB synthetic: 0.23 / 0.20, 0.17 / 0.17); a structured interferer that
+# matches one root does not (LIVE_DJI_O2_MINI2SE_X4_DRONEID_2440MHz: 0.24 / 0.12 next to O2 video).
+_DID_MF = {}
+
+
+def _did_spec(root):
+    """DJI-mapped ZC spectrum, fftshifted on N bins (DC at N/2), unit energy."""
+    Z = np.zeros(DID_N, complex)
+    Z[DID_N // 2 - 300:DID_N // 2 + 301] = zc_freq(root, 601)
+    return Z / np.linalg.norm(Z)
+
+
+DID_CFAR = 8192                      # samples per MF noise-level block (a burst's own peak lifts it <= 4 %)
+
+
+def _droneid_mf(Y, thr):
+    """Root-600 ZC symbol-body matched filter of a slice from its spectrum Y (numpy FFT order): |c[n]|^2 for the body
+    starting at n, over the local level (greatest-of CFAR: the largest mean of its DID_CFAR-sample block and the two
+    neighbours; noise mean ~1, whatever the slice's level). Returns [(start n, normalised peak)] above thr, strongest first, at least
+    half a frame apart."""
+    M = len(Y)
+    if ("T", M) not in _DID_MF:
+        t = np.fft.ifft(np.fft.ifftshift(_did_spec(600)))
+        _DID_MF[("T", M)] = np.conj(np.fft.fft(t, M))
+    c = np.fft.ifft(Y * _DID_MF[("T", M)])[:M - DID_N + 1]
+    p = c.real ** 2 + c.imag ** 2
+    nb = len(p) // DID_CFAR
+    if nb < 3:
+        return []
+    pb = p[:nb * DID_CFAR].reshape(nb, DID_CFAR)
+    mb = pb.mean(1)
+    # greatest-of CFAR: the level is the largest of the block and its two neighbours, so the edge of a strong burst
+    # (a block half filled with a 20 dB video burst) does not trigger (mean-of-3 CFAR: 187 verifications per block on
+    # LIVE_DJI_O2_MINI2SE_X4_DRONEID_2440MHz)
+    mp = np.r_[mb[0], mb, mb[-1]]
+    lv = np.maximum(np.maximum(mp[:-2], mp[1:-1]), mp[2:])
+    lv_i = lambda i: lv[np.minimum(i // DID_CFAR, nb - 1)]
+    hot = np.flatnonzero(pb.max(1) > thr * lv)
+    if not hot.size:
+        return []
+    idx = np.concatenate([np.flatnonzero(pb[h] > thr * lv[h]) + h * DID_CFAR for h in hot])
+    tail = np.flatnonzero(p[nb * DID_CFAR:] > thr * lv[-1]) + nb * DID_CFAR       # the last partial block
+    idx = np.r_[idx, tail].astype(np.int64)
+    r = p[idx] / lv_i(idx)
+    out = []
+    for j in np.argsort(-r):
+        if all(abs(int(idx[j]) - q) >= DID_LEN // 2 for q, _ in out):
+            out.append((int(idx[j]), float(r[j])))
+    return out
+
+
+_DID_LAGS = np.r_[0:7, DID_N - 6:DID_N]  # timing lags searched by the verifier (+-6 samples)
+DID_GRP = 19                         # k per shared verifier window (window <= 16 samples off the body: <= 1.6 % loss)
+
+
+def _did_tables():
+    """Verifier tables: the columns any shifted template touches, per root the conjugate template of every k times the
+    phase that moves a body starting c[g] - d[k] samples into its group's window back to 0."""
+    if "E" not in _DID_MF:
+        K = DID_VER_K
+        cols = np.arange(DID_N // 2 - 300 - K, DID_N // 2 + 301 + K)
+        m = cols - DID_N // 2
+        _DID_MF["E"] = True
+        ks = np.arange(-K, K + 1)
+        d = np.round(ks * DID_N / 601).astype(np.int64)
+        g = (ks + K) // DID_GRP
+        c = np.array([int(np.round(np.mean(d[g == i]))) for i in range(g.max() + 1)])
+        ph = np.exp(2j * np.pi * np.outer(c[g] - d, m) / DID_N)
+        for r in (600, 147):
+            Z = np.array([np.roll(_did_spec(r), k)[cols] for k in ks])
+            _DID_MF[r] = np.conj(Z) * ph
+        _DID_MF["grp"] = (ks, d, g, c, cols)
+    return _DID_MF["E"]
+
+
+def _droneid_verify(y, b):
+    """Both ZC symbols of a burst whose root-600 matched filter peaks at b, over every integer bin k in
+    +-DID_VER_K (the symbol body then starts at b - k N / 601) and half-bin offsets 0 / 0.5. Normalised correlations
+    (max over timing +-6 samples) of the best (k, half-bin): dict(z600, z147, k, frac, body), or None near the
+    slice edges. Windows are shared by groups of 19 k (one FFT per group, the timing difference applied as a phase)."""
+    _did_tables()
+    ks, d, g, c, cols = _DID_MF["grp"]
+    if b - c.max() < 0 or b - c.min() + DID_ZC_GAP + DID_N > len(y):
+        return None
+    n = np.arange(DID_N)
+    starts = b - c
+    best = None
+    for frac in (0.0, 0.5):
+        rot = np.exp(-2j * np.pi * frac * n / DID_N)
+        qs = []
+        for gap, r in ((0, 600), (DID_ZC_GAP, 147)):
+            W = y[(starts + gap)[:, None] + n] * rot
+            X = np.fft.fftshift(np.fft.fft(W, axis=1), axes=1)[:, cols]     # one row per window group
+            # timing lags +-6: sum_m A[m] exp(j 2 pi m l / N) over the template columns = |N ifft(A on N bins)[l]|
+            # (pocketfft, not a BLAS matmul: threaded BLAS under load was 25x slower)
+            A = np.zeros((len(g), DID_N), complex)
+            A[:, cols] = X[g] * _DID_MF[r]
+            q = np.abs(np.fft.ifft(A, axis=1)[:, _DID_LAGS]).max(1) * DID_N
+            cp_ = np.concatenate((np.zeros((len(X), 1)), np.cumsum(np.abs(X) ** 2, 1)), 1)
+            j = ks + DID_VER_K
+            # template band energy (its 600 used bins + the empty middle one)
+            en = np.sqrt(cp_[g, j + 601] - cp_[g, j])
+            qs.append(q / (en + 1e-30))
+        s = qs[0] + qs[1]
+        i = int(np.argmax(s))
+        if best is None or s[i] > best["z600"] + best["z147"]:
+            best = dict(z600=float(qs[0][i]), z147=float(qs[1][i]), k=int(ks[i]), frac=frac, body=int(b - d[i]))
+    return best
+
+
 class _CodeFallback(dict):
     """The DroneID decoder's product-type table with a numeric fallback: an unmapped code comes back as its number."""
 
@@ -1244,69 +1527,103 @@ def droneid_decode(x, fs, fc, center_hz, t0_s, t1_s, pad_s=50e-6, src=DRONEID_SR
                 zc_correlation=(r.get("signal") or {}).get("zc_correlation"))
 
 
+DID_FRAME_CP = 0.45                  # CP schedule score needed to tell 9 from 8 symbols (symbol-0 CP sd ~0.06)
+DID_DEC_ZC = 0.3                     # undetermined frame: decode only above this mean ZC correlation (X4 capture
+#                                      decodes at mean 0.46 (0 dB in-band); ~0.35-0.4 at -3 dB; the CRC rejects failures)
+
+
+def _did_pass(v):
+    """The verifier's test: both ZC symbols present, at consistent strength."""
+    if v is None:
+        return False
+    lo, hi = sorted((v["z600"], v["z147"]))
+    return lo >= DID_VER_THR[0] and lo + hi >= DID_VER_THR[1] and lo >= DID_VER_THR[2] * hi
+
+
+def _droneid_local_cp(y, p, w=8):
+    """CP schedule score around a frame start p (+-w samples): (best score, its start)."""
+    a = max(p - w, 0)
+    sc = _droneid_cp_score(y[a:p + w + DID_LEN])
+    if not sc.size:
+        return 0.0, p
+    i = int(np.argmax(sc))
+    return float(sc[i]), a + i
+
+
 def detect_droneid(ch, x, fs, fc, snr, usable_half, cp_thr=0.2, step=3e6, decode=True, log=None):
+    """DroneID bursts: root-600 ZC matched filter on 15.36 MSps slices every 3 MHz (trigger), both ZC symbols
+    verified over every integer bin (time + carrier), then the CP schedule refines the frame start where the CP is
+    visible. Bursts the classic test also confirms (ZC roots in the energy window, z600 > 0.25, z147 > 0.2) report its
+    correlations and `sync = zc_pair`; weaker ones (to about -14 dB in-band) the verifier's and
+    `sync = zc_matched_filter`. Carrier: the verifier's bin + the CP phase."""
     ofs = 15.36e6
     offs = np.arange(-usable_half + 4.5e6, usable_half - 4.5e6 + 1, step)
     cands = []
     for off in offs:
-        y = ch.slice(off, 5.0e6, ofs)
-        sc = _droneid_cp_score(y)
-        if not sc.size:
+        Y = ch.spectrum(off, 5.0e6, ofs)
+        if len(Y) < DID_LEN + DID_N:
             continue
-        pk, _ = find_peaks(sc, height=cp_thr, distance=DID_LEN // 2)
-        for p in pk:
-            # the CP schedule alone also fits OcuSync video (same numerology); the two
-            # DroneID ZC symbols are what make it DroneID. The CP score is ambiguous by one symbol (a frame scores
-            # almost as well one symbol early), so the ZC pair is tested at p and one symbol either side
-            best = None
-            for q in (int(p), int(p) + DID_N + int(DID_CP[0]), int(p) - DID_N - int(DID_CP[1])):
-                z600, z147, kb = _droneid_zc(y, q)
-                if best is None or z600 + z147 > best[0]:
-                    best = (z600 + z147, q, z600, z147, kb)
-            _, q, z600, z147, kb = best
-            # fixed-root correlation noise over 601 bins ~ 3/sqrt(601) = 0.12
-            if z600 > 0.25 and z147 > 0.2:
-                cands.append((z600 + z147, float(sc[p]), float(off), q, z600, z147, kb))
-    cands.sort(reverse=True)
+        pk = _droneid_mf(Y, DID_MF_THR)[:DID_MF_MAX]
+        y = ch.slice(off, 5.0e6, ofs) if pk else None          # the slice itself only where something triggered
+        for b, mfv in pk:
+            v = _droneid_verify(y, b)
+            if not _did_pass(v):
+                continue
+            p = v["body"] - DID_ZC1                            # 9-symbol frame start
+            if 0 <= p <= len(y) - DID_LEN:                      # the whole frame in the block (as the CP score)
+                cands.append((v["z600"] + v["z147"], float(off), p, v, mfv))
+    cands.sort(key=lambda c: -c[0])
     out, seen = [], []
-    for _, score, off, p, z600, z147, kb in cands:
-        t0 = p / ofs
-        if any(abs(t0 - s) < 0.5e-3 for s in seen):
+    for _, off, p, v, mf in cands:
+        if any(abs(p / ofs - s) < 0.5e-3 for s in seen):
             continue
+        seen.append(p / ofs)
         y = ch.slice(off, 5.0e6, ofs)
+        score, pc = _droneid_local_cp(y, p)
+        if score >= cp_thr:
+            p = pc                                   # the CP schedule's own start where the CP is visible
+        z600, z147, kb = _droneid_zc(y, p)
+        classic = bool(z600 > 0.25 and z147 > 0.2)
         if log:
-            log(f"droneid cand t {t0 * 1e3:.3f} ms off {off / 1e6:.1f} MHz cp {score:.2f} zc {z600:.2f},{z147:.2f}")
-        seen.append(t0)
-        # carrier: integer bin from the ZC band, fraction from the CP phase
+            log(f"droneid cand t {p / ofs * 1e3:.3f} ms off {off / 1e6:.1f} MHz mf {mf:.1f} cp {score:.2f} "
+                f"zc {z600:.2f},{z147:.2f} verifier {v['z600']:.2f},{v['z147']:.2f} k {v['k'] + v['frac']}")
+        t0 = p / ofs
+        if not classic:
+            z600, z147 = v["z600"], v["z147"]
+        # carrier: the verifier's bin (integer + half-bin hypothesis, +-0.25 SCS), the fraction from the CP phase over
+        # the frame's 8 CPs (ambiguous by one SCS: the value nearest the verifier's). The DC-null estimate used before
+        # 2026-12-23 was 1-25 bins off below ~0 dB (synthetic sweep, bench/lowsnr).
+        scs = ofs / DID_N
+        coarse = (v["k"] + v["frac"]) * scs
         pp = y[DID_N:] * np.conj(y[:-DID_N])
         offs_s = np.concatenate(([0], np.cumsum(DID_N + DID_CP[:-1])))
         cs = sum(np.sum(pp[p + int(o):p + int(o) + int(c_)]) for o, c_ in zip(offs_s[1:], DID_CP[1:]))
-        frac = np.angle(cs) / (2 * np.pi) * (ofs / DID_N)
-        car = fc + off + kb * ofs / DID_N + frac
-        # the search slice can cut the 9 MHz band (slices every 3 MHz): the ZC energy window then shifts and the DC bin
-        # search (+-4 bins) misses (35 bins on a burst 1 MHz from a slice centre). Re-slice on the coarse carrier and
-        # take the integer bin again (synthetic DroneID, PLAN D4)
-        for _ in range(3):                               # until the band sits in the slice centre (|bin| <= 1)
-            off2 = float(np.round((car - fc) / 1e3) * 1e3)
-            kb2 = _droneid_zc(ch.slice(off2, 5.0e6, ofs), p)[2]
-            car = fc + off2 + kb2 * ofs / DID_N + frac
-            if abs(kb2) <= 1:
-                break
+        fine = np.angle(cs) / (2 * np.pi) * scs
+        fine += np.round((coarse - fine) / scs) * scs
+        car = fc + off + (fine if abs(fine - coarse) <= 0.35 * scs else coarse)
         # 9 symbols (OcuSync 2/3) or 8 (legacy: Mavic 2 and older; the first symbol dropped, ZC in symbols 3 / 5):
         # is there an OFDM symbol in the 9-symbol layout's first slot? (research, PLAN D4)
         c0 = _droneid_sym_cp(y, p, int(DID_CP[0]))
-        nsym = 9 if c0 >= max(DID_SYM0_MIN, DID_SYM0_FRAC * score) else 8
+        # the symbol-0 test needs a visible CP: below DID_FRAME_CP a 9-symbol frame's c0 often falls under 0.3 too
+        # (low SNR, not legacy), so the frame stays undetermined and the 9-symbol extent is reported
+        known = score >= DID_FRAME_CP
+        nsym = 9 if (c0 >= max(DID_SYM0_MIN, DID_SYM0_FRAC * score) or not known) else 8
         if nsym == 8:
             t0 = (p + DID_N + int(DID_CP[0])) / ofs
         t1 = t0 + (DID_LEN if nsym == 9 else DID8_LEN) / ofs
-        dec = droneid_decode(x, fs, fc, car, t0, t1) if decode and nsym == 9 else None
+        try_dec = decode and nsym == 9 and (known or (z600 + z147) / 2 >= DID_DEC_ZC)
+        dec = droneid_decode(x, fs, fc, car, t0, t1) if try_dec else None
         cen = car / 1e6
         f = dict(scs_khz=15, symbol_us=round((DID_N + 72) / ofs * 1e6, 2), cp_us=round(72 / ofs * 1e6, 2),
                  tu_us=66.67, bw_mhz=9.0, burst_us=round((t1 - t0) * 1e6, 1), n_symbols=nsym,
                  zc_root=[600, 147], zc_corr=[round(z600, 2), round(z147, 2)], cp_score=round(score, 2),
-                 droneid_frame=("9-symbol (OcuSync 2/3 generation: Mini 2, Air 2 and later)" if nsym == 9 else
+                 droneid_frame=("undetermined (CP too weak to tell 9 from 8 symbols; 9-symbol extent reported)"
+                                if not known else
+                                "9-symbol (OcuSync 2/3 generation: Mini 2, Air 2 and later)" if nsym == 9 else
                                 "8-symbol (first symbol absent: Mavic Pro / Mavic 2 family, and measured on the DJI Mini 4 Pro (O4); payload not decoded)"),
-                 symbol0_cp=round(c0, 2))
+                 symbol0_cp=round(c0, 2),
+                 sync="zc_pair" if classic else "zc_matched_filter",
+                 zc_mf=[round(v["z600"], 2), round(v["z147"], 2)])
         f.update(_cfo_feats(car))
         payload = None
         if dec:
@@ -1326,7 +1643,8 @@ def detect_droneid(ch, x, fs, fc, snr, usable_half, cp_thr=0.2, step=3e6, decode
         out.append(Emission("dji_droneid", "droneid", round(t0 * 1e6, 1), round(t1 * 1e6, 1),
                             round(cen - 4.5, 3), round(cen + 4.5, 3), round(cen, 4),
                             snr(t0 * 1e6, t1 * 1e6, cen - 4, cen + 4),
-                            confidence=0.99 if payload else 0.85, decoded=payload, features=f))
+                            confidence=0.99 if payload else (0.85 if classic else 0.75), decoded=payload,
+                            features=f))
     return out
 
 

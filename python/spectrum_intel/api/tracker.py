@@ -9,7 +9,8 @@ A track is one transmitter followed over time. Each emission signal of a block i
 track by, in order of strength:
 1. **decoded identity**: a shared identity token of the same technology (ICAO address, MAC / BSSID, drone
    serial / UAS ID, LTE EARFCN + PCI, NR ARFCN + PCI, GSM ARFCN + BSIC, TETRA MCC + MNC + colour code + carrier,
-   DMR colour code + carrier, CTCSS / DCS + carrier);
+   DMR colour code + carrier, CTCSS / DCS + carrier, the unit / link identities of `identity.derive`: RC transmitter
+   IDs, ExpressLRS UID, BLE access address, ...);
 2. **oscillator fingerprint** of its emitter (`emitters` stage): same technology and label, the same channel
    (or an overlapping hop set) and a carrier offset in ppm (or, for CP-OFDM, the carrier offset modulo the
    subcarrier spacing) within `z_max` sigma of the track's, the sigma including the slow drift of a crystal
@@ -35,6 +36,7 @@ _ID_RULES = [
     (("earfcn", "pci"), False), (("nr_arfcn", "pci"), False), (("arfcn", "bsic"), False),
     (("mcc", "mnc", "colour_code"), True), (("colour_code",), True),
     (("ctcss_hz",), True), (("dcs_code",), True),
+    (("unit_ids",), False), (("link_ids",), False),
 ]
 ATTR_KEYS = ("mcc", "mnc", "tac", "cell_identity", "bsic", "colour_code")
 CHANNEL_TOL_HZ = 25e3          # carriers this close (or within half a bandwidth) are one channel
@@ -65,6 +67,60 @@ def _tokens(sig: dict) -> set[str]:
         tok = ",".join(f"{k}={str(v).lower()}" for k, v in zip(keys, vals))
         out.add(tok + (f",khz={cen}" if with_carrier else ""))
     return out
+
+
+_SCOPE_RANK = {"unit": 0, "link": 1, "partial": 2, "configured": 3}
+_ID_SCOPE_KEYS = (("unit_ids", "unit"), ("link_ids", "link"), ("partial_ids", "partial"),
+                  ("configured_ids", "configured"))
+# identifiers -> configured tokens "<technology>.<name>:<value>": operator / user set, reused between transmitters
+_CONFIGURED = ((("earfcn", "pci"), "cell"), (("nr_arfcn", "pci"), "cell"), (("arfcn", "bsic"), "cell"),
+               (("mcc", "mnc", "colour_code"), "network"), (("colour_code",), "colour_code"),
+               (("ctcss_hz",), "ctcss_hz"), (("dcs_code",), "dcs_code"))
+
+
+def _mac_scope(mac: str) -> str | None:
+    """Unicast MAC -> unit (globally administered) or link (locally administered: random / per session)."""
+    h = mac[:2].lower()
+    if len(h) != 2 or any(c not in "0123456789abcdef" for c in h):
+        return None
+    b0 = int(h, 16)
+    return None if b0 & 1 else ("link" if b0 & 2 else "unit")
+
+
+def identity_tokens(sig: dict) -> list[dict]:
+    """A response signal's identity tokens with their scope, strongest scope first, then by token:
+    [{"token": "elrs.uid:3a44", "scope": "link"}, ...]. Tokens carry a protocol prefix, so two technologies never
+    share one. Only "unit" and "link" tokens identify a transmitter or link; "partial" (too few bits) and
+    "configured" (user / operator set) must not merge tracks on their own. DJI DroneID serials and Remote ID UAS
+    IDs are excluded by design: nothing from a signal or address in `identifiers.identity_excluded` (a Remote ID /
+    DroneID broadcaster; "*" = the whole signal). Same as C++ si::identity_tokens."""
+    ids = sig.get("identifiers") or {}
+    excl = {str(v).lower() for v in (ids.get("identity_excluded") or []) if isinstance(v, str)}
+    if "*" in excl:
+        return []
+    out: dict[str, str] = {}
+
+    def put(tok: str, scope: str):
+        if tok not in out or _SCOPE_RANK[scope] < _SCOPE_RANK[out[tok]]:
+            out[tok] = scope
+
+    for key, prefix in (("bssids", "wifi.bssid"), ("device_macs", "wifi.mac")):
+        for m in ids.get(key) or []:
+            sc = _mac_scope(str(m))
+            if sc and str(m).lower() not in excl:
+                put(f"{prefix}:{str(m).lower()}", sc)
+    icao = ids.get("icao")
+    for a in (icao if isinstance(icao, list) else [icao] if icao else []):
+        put(f"icao:{str(a).lower()}", "unit")
+    for key, scope in _ID_SCOPE_KEYS:
+        for t in ids.get(key) or []:
+            put(str(t), scope)
+    tech = sig.get("technology") or "unknown"
+    for keys, name in _CONFIGURED:
+        if all(ids.get(k) not in (None, [], "") for k in keys) and not any(isinstance(ids[k], (list, dict))
+                                                                         for k in keys):
+            put(f"{tech}.{name}:" + "/".join(str(ids[k]).lower() for k in keys), "configured")
+    return [{"token": t, "scope": s} for t, s in sorted(out.items(), key=lambda kv: (_SCOPE_RANK[kv[1]], kv[0]))]
 
 
 def _wrap(d: float, w: float) -> float:

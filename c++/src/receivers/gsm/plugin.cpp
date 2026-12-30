@@ -22,6 +22,8 @@ constexpr double kFcchPpmKnown = 5.0;     // python FCCH_PPM_KNOWN
 constexpr double kFcchPpmUnknown = 30.0;  // python FCCH_PPM_UNKNOWN
 constexpr double kFcchPpmAgree = 1.5;     // python FCCH_PPM_AGREE
 constexpr double kFcchClean = 0.8;        // python FCCH_CLEAN
+constexpr double kCandSnrDb = 8.0;        // python CAND_SNR_DB
+constexpr double kCandSnrWeakDb = 2.0;    // python CAND_SNR_WEAK_DB (bench 2026-12-23)
 // uplink normal bursts (bench 2026-12-08; python GSM_UL_BANDS, UL_*)
 const std::vector<std::string> kUlBands = {"b8_ul", "b3_ul"};
 constexpr double kUlBurstMinS = 0.3e-3, kUlBurstMaxS = 2.5e-3;
@@ -52,29 +54,66 @@ class GsmDecoder : public Decoder {
     // GSM-band region up to 6 MHz wide is tried (LTE carriers are wider and excluded)
     std::vector<const Signal*> cand;
     for (const Signal& s : ctx.det->signals)
-      if (searchable(s, ctx.cap) && 100e3 <= s.bw() && s.bw() <= 6e6 && s.snr_db >= 8 && in_bands(s, gsm_bands()))
+      if (searchable(s, ctx.cap) && 100e3 <= s.bw() && s.bw() <= 6e6 && s.snr_db >= kCandSnrWeakDb &&
+          in_bands(s, gsm_bands()))
         cand.push_back(&s);
     const Json* p = ctx.cache.get<Json>("ppm");
     const Json* sw = ctx.cache.get<Json>("sweep_ppm");
     const Json* cal = truthy(p) ? p : (truthy(sw) ? sw : nullptr);
     const double ppm = cal ? (*cal)["ppm"].get<double>() : 0.0;
+    // weak carriers below the energy detector (python weak_carriers): pseudo signals padded by 60 kHz, searched after
+    // the energy signals, at most kWeakMaxArfcns new ARFCNs, reported only with a confirmed FCCH
+    std::vector<Signal> weak;
+    for (const WeakCarrier& r : weak_carriers(*ctx.det, ctx.det->usable_hz.first, ctx.det->usable_hz.second)) {
+      const auto keys = bands::band_keys(r.f0, r.f1);
+      bool gb = false;
+      for (const auto& k : gsm_bands()) gb = gb || std::find(keys.begin(), keys.end(), k) != keys.end();
+      if (!gb) continue;
+      Signal w;
+      w.f0 = r.f0 - 60e3;
+      w.f1 = r.f1 + 60e3;
+      w.snr_db = 10 * std::log10(std::max(std::pow(10.0, r.excess_db / 10) - 1, 1e-3));
+      Box bx;
+      bx.t0 = 0.0;
+      bx.t1 = ctx.cap.duration();
+      bx.f0 = w.f0;
+      bx.f1 = w.f1;
+      bx.kind = "continuous";
+      w.bursts.push_back(bx);
+      weak.push_back(std::move(w));
+    }
     struct Item {
       const Signal* sig;
       int a;
       double fr;
+      bool weak;
     };
     std::vector<Item> items;  // python _arfcns, deduplicated in order
     std::set<int> seen;
-    for (const Signal* sig : cand) {
-      double lo = sig->f0 + 60e3, hi = sig->f1 - 60e3;
-      if (hi < lo) lo = hi = sig->fc();
+    auto arfcns = [](const Signal& sig, auto&& fn) {
+      double lo = sig.f0 + 60e3, hi = sig.f1 - 60e3;
+      if (hi < lo) lo = hi = sig.fc();
       for (double f : np::arange<double>(std::ceil(lo / 200e3) * 200e3, hi + 1, 200e3)) {
         const auto af = arfcn_freq(f);
-        if (!af || seen.count(af->first)) continue;
-        seen.insert(af->first);
-        items.push_back({sig, af->first, af->second});
+        if (af) fn(af->first, af->second);
       }
-    }
+    };
+    for (const Signal* sig : cand)
+      arfcns(*sig, [&](int a, double fr) {
+        if (seen.insert(a).second) items.push_back({sig, a, fr, false});
+      });
+    // python: weak ARFCNs ranked by their 200 kHz mean power, the first kWeakMaxArfcns searched
+    struct Wk {
+      double snr;
+      Item it;
+    };
+    std::vector<Wk> wk;
+    for (const Signal& sig : weak)
+      arfcns(sig, [&](int a, double fr) {
+        if (seen.insert(a).second) wk.push_back({carrier_snr_db(*ctx.det, fr), {&sig, a, fr, true}});
+      });
+    std::stable_sort(wk.begin(), wk.end(), [](const Wk& x, const Wk& y) { return -x.snr < -y.snr; });
+    for (size_t i = 0; i < wk.size() && i < static_cast<size_t>(kWeakMaxArfcns); ++i) items.push_back(wk[i].it);
     // python: FCCH per ARFCN (tone searched within +-5 ppm of a known receiver ppm, else +-30 ppm), in parallel
     const double span_ppm = cal ? kFcchPpmKnown : kFcchPpmUnknown;
     struct Hit {
@@ -82,13 +121,37 @@ class GsmDecoder : public Decoder {
       double ofs = 0;
       std::optional<Fcch> fc;
       double fppm = 0;
+      cdvec y2;                     // CFO-corrected slice
+      std::optional<SchMlse> d;     // coherent SCH one TDMA frame after the FCCH
+      bool ok = false;
+      std::vector<int> bits;
     };
     std::vector<Hit> hits = pmap(items, [&](const Item& it) {
       Hit h;
       auto sl = ctx.ch.slice(it.fr * (1 + ppm * 1e-6), 110e3, kOfs);
       h.y = std::move(sl.y);
       h.ofs = sl.fs;
-      h.fc = find_fcch_cfo(h.y, span_ppm * 1e-6 * it.fr + 2e3);
+      h.fc = find_fcch_cfo(h.y, span_ppm * 1e-6 * it.fr + 2e3, kFcchPurWeak);
+      if (h.fc) {
+        // python _sch; a weak tone counts as FCCH only when the SCH training sequence or its CRC confirms it
+        const double ar = -(2.0 * kPi) * h.fc->cfo, inv = 1.0 / h.ofs;
+        h.y2.resize(h.y.size());
+        for (size_t n = 0; n < h.y.size(); ++n) {
+          const double ph = (ar * static_cast<double>(n)) * inv;
+          h.y2[n] = np::cmul(cd(h.y[n].real(), h.y[n].imag()), cd(std::cos(ph), std::sin(ph)));
+        }
+        h.d = demod_sch_mlse(h.y2, h.fc->start + py_round_int(1250 * kSps));
+        if (h.d) {
+          h.bits = viterbi(h.d->soft);
+          const std::vector<int> b25(h.bits.begin(), h.bits.begin() + 25), p10(h.bits.begin() + 25, h.bits.begin() + 35);
+          h.ok = crc10_ok(b25, p10);
+        }
+        if (h.fc->purity < kFcchPurStrong && !(h.ok || (h.d && h.d->ts_corr >= kSchCorrMin))) {
+          h.fc.reset();
+          h.d.reset();
+          h.ok = false;
+        }
+      }
       if (h.fc) h.fppm = ppm + h.fc->cfo / it.fr * 1e6;
       return h;
     });
@@ -112,7 +175,8 @@ class GsmDecoder : public Decoder {
     std::vector<size_t> idx(items.size());
     for (size_t i = 0; i < idx.size(); ++i) idx[i] = i;
     auto results = pmap(idx, [&](size_t i) {
-      return carrier(*items[i].sig, items[i].a, items[i].fr, ppm, span_ppm, hits[i], ref);
+      const double snr = items[i].weak ? carrier_snr_db(*ctx.det, items[i].fr) : items[i].sig->snr_db;
+      return carrier(*items[i].sig, items[i].a, items[i].fr, items[i].weak, snr, ppm, span_ppm, hits[i], ref);
     });
     std::vector<Signal> out;
     for (auto& r : results)
@@ -283,14 +347,17 @@ class GsmDecoder : public Decoder {
   }
 
   template <class H>
-  std::optional<Signal> carrier(const Signal& sig, int a, double fr, double ppm, double span_ppm, const H& h,
-                                std::optional<double> ref) const {
-    const cfvec& y = h.y;
+  std::optional<Signal> carrier(const Signal& sig, int a, double fr, bool weak, double snr, double ppm, double span_ppm,
+                                const H& h, std::optional<double> ref) const {
     const double ofs = h.ofs;
     std::vector<std::string> steps = {
         fmt("ARFCN %d (%.1f MHz) channelised at 4 samples/symbol, receiver %+.2f ppm applied", a, fr / 1e6, ppm),
         "FCCH: strongest +67.708 kHz tone within +-" + fmt("%g", span_ppm) +
             " ppm on 0.4 ms STFT frames, then the sliding fraction of power in that tone (142 zero bits, 546 us)"};
+    if (weak)
+      steps.insert(steps.begin(), "trigger: no energy signal; the 34 ms mean power rises >= " + fmt("%g", kWeakExcessDb) +
+                                      fmt(" dB over the floor across %.3f-%.3f MHz (weak carrier)",
+                                          (sig.f0 + 60e3) / 1e6, (sig.f1 - 60e3) / 1e6));
     std::optional<Fcch> fc = h.fc;
     Json fields = Json::object();
     fields["arfcn"] = a;
@@ -301,7 +368,8 @@ class GsmDecoder : public Decoder {
                       fmt("%g", kFcchPpmAgree) + ")");
       fc.reset();
     }
-    if (!fc && sig.bw() > 400e3) return std::nullopt;  // inside a multi-carrier region only FCCH-confirmed ARFCNs
+    if (!fc && (sig.bw() > 400e3 || sig.snr_db < kCandSnrDb || weak))
+      return std::nullopt;  // multi-carrier regions and weak energy: only FCCH-confirmed ARFCNs
     DecodeResult res;
     if (!fc) {
       steps.push_back("no FCCH in this 32.5 ms window (it repeats every 46 ms)");
@@ -313,27 +381,21 @@ class GsmDecoder : public Decoder {
       const int64_t s0 = fc->start;
       const double cfo = fc->cfo, peak = fc->purity;
       // cfo = tone frequency minus 67.708 kHz = carrier offset after the ppm correction
-      const double ar = -(2.0 * kPi) * cfo, inv = 1.0 / ofs;
-      cdvec y2(y.size());
-      for (size_t n = 0; n < y.size(); ++n) {
-        const double ph = (ar * static_cast<double>(n)) * inv;
-        y2[n] = np::cmul(cd(y[n].real(), y[n].imag()), cd(std::cos(ph), std::sin(ph)));
-      }
       steps.push_back(fmt("FCCH at %.3f ms, tone purity %.2f, residual CFO %+.0f Hz (receiver %+.2f ppm)",
                           static_cast<double>(s0) / ofs * 1e3, peak, cfo, h.fppm));
-      const int64_t sch_start = s0 + py_round_int(1250 * kSps);  // 8 timeslots x 156.25 symbols later
-      const auto d = demod_sch(y2, sch_start);
       fields["fcch_time_s"] = py_round(static_cast<double>(s0) / ofs, 6);
       fields["residual_cfo_hz"] = py_round_int(cfo);
       fields["receiver_ppm_fcch"] = py_round(h.fppm, 2);
-      bool ok = false;
-      if (d) {
-        const std::vector<int> bits = viterbi(d->soft);
-        const std::vector<int> b25(bits.begin(), bits.begin() + 25), p10(bits.begin() + 25, bits.begin() + 35);
-        ok = crc10_ok(b25, p10);
-        steps.push_back(fmt("SCH one TDMA frame later: training sequence %d/64, Viterbi, CRC-10 %s", d->ts_match,
-                            ok ? "OK" : "failed"));
+      const bool ok = h.ok;
+      if (h.d) {
+        steps.push_back(fmt("SCH one TDMA frame later: training-sequence sync (correlation %.2f), least-squares "
+                            "channel, 16-state max-log BCJR, Viterbi, CRC-10 %s",
+                            h.d->ts_corr, ok ? "OK" : "failed"));
+        if (peak < kFcchPurStrong)
+          steps.push_back(fmt("weak FCCH (purity %.2f < %g) confirmed by the SCH ", peak, kFcchPurStrong) +
+                          (ok ? std::string("CRC") : fmt("training sequence (>= %g)", kSchCorrMin)));
         if (ok) {
+          const std::vector<int> b25(h.bits.begin(), h.bits.begin() + 25);
           const Json f = sch_fields(b25);
           for (auto it = f.begin(); it != f.end(); ++it) fields[it.key()] = it.value();
         }
@@ -354,7 +416,7 @@ class GsmDecoder : public Decoder {
     }
     std::vector<std::pair<double, double>> bursts;
     for (const Box& b : sig.bursts) bursts.emplace_back(b.t0, b.t1);
-    Signal o = receiver_signal(bursts, span.first, span.second, res, sig.snr_db, name());
+    Signal o = receiver_signal(bursts, span.first, span.second, res, snr, name());
     o.features["owns_band"] = true;
     for (size_t i = 0; i < std::min(o.bursts.size(), sig.bursts.size()); ++i) o.bursts[i].kind = sig.bursts[i].kind;
     return o;

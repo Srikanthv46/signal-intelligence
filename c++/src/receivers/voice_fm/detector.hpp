@@ -24,6 +24,8 @@ Json air_channel(double f_hz, double ppm = 0.0);
 
 struct Candidate {
   double f_hz, peak_db, width_hz, noise_density;
+  double noise_local = 0;   // local floor (1 kHz bins 15-100 kHz either side), same units as noise_density
+  bool weak = false;        // below the 10 dB candidate gate (python c["weak"])
 };
 std::vector<Candidate> candidates(const Channelizer& ch, size_t max_n = 12);
 
@@ -39,7 +41,10 @@ struct Measurement {
   std::optional<double> snr_db;
   double peak_db = 0;
   Json artifacts = Json::array();
+  bool weak = false;               // below the FM threshold (python _measure_weak); segs then in 10 ms frames
+  bool keying_resolved = true;
 };
+double rician_cv(double snr);      // envelope cv of a constant envelope + complex Gaussian noise at S/N snr (linear)
 std::optional<Measurement> measure(const Channelizer& ch, const Candidate& c);
 
 // python detect(x, fs, fc, {"ch": ch, "ppm": ppm, "exclude_hz": exclude_hz})

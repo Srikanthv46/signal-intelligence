@@ -81,3 +81,8 @@ agree to ~1e-15 relative; no decision moved on the vectors or testdata.
 ## 2026-12-08 (ported with Python)
 `decode/plugin.hpp` `searchable()` (edge-flagged carriers that still end inside the sampled band) in the lte, nr
 and gsm plugins.
+
+## 2026-12-23 low SNR (ported with Python)
+`weak_regions` (mean-power trigger, 40 rasters) and weak energy signals (0–3 dB, 24 rasters), SSS-resolved cells only;
+batched PSS roots with the fine search on the detected root. si_tests lte pass. Parity `--receivers gsm,lte,nr`: 9/9
+inputs identical (lte 12 signals, 0 diffs). C++ 0.9–1.0 s (`LIVE_760MHz`), 4.9–5.3 s (`LIVE_LTE_B40_2344MHz`).

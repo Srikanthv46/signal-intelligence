@@ -36,6 +36,13 @@
     `vht_airtime_ms_by_direction` and the exact reason each payload is not decoded
     (`payload_not_decodable`). An uplink is tied to its AP through the Partial AID only when the
     value is non-zero and matches exactly one decoded BSSID (`bssid_from_partial_aid`) — see Limitations.
+  - **VHT (802.11ac) payloads, 20 MHz, one spatial stream, LDPC, MCS 0-7** (`payload.decode_vht_payload`,
+    2026-12-20): the HT single-stream chain with the four VHT differences — data after VHT-SIG-B, pilot
+    polarity p_{n+4}, the LDPC tone mapper (D_TM 4) and the length from L-SIG (N_SYM, short-GI disambiguation,
+    LDPC extra symbol from VHT-SIG-A2; N_pld = N_SYM_init x N_DBPS). Real proof: the CageDroneRF Holy Stone
+    HS720E downlink (`bench/cdrf/vht`, `testdata/live/CDRF_HS720E_5240MHz`), 160/160 codewords, 19/19 MPDUs
+    FCS-valid at MCS 0-2. Phones and drones fall back to one stream at range, so these are the VHT frames a
+    single antenna can read.
 - **DSSS/CCK** (`dsss.py`): 802.11b at 1/2/5.5/11 Mb/s, long and short preamble; PLCP header CRC-16; PSDU; FCS;
   full MAC dissection.
 - **Remote ID** (`droneid.py`), read out of any vendor element:
@@ -208,6 +215,15 @@ Applied to the PPDUs of every OFDM signal (standard and scaled):
   Espressif Long Range, which is not 802.11 and is not decoded.
 - **MAVLink over open Wi-Fi:** any CRC_EXTRA-verified MAVLink frame in a UDP / TCP payload (ports 14550 / 14555 /
   14540 / 5760 named) → `ipv4.mavlink` (the SiK summary); a vehicle sysid flags the frame as a drone.
+- **Vison "macrochip" Wi-Fi FPV drones (`_vison`; real capture, Holy Stone HS110G, `bench/cdrf`):** drone AP
+  172.16.10.1, phone on 172.16.0.0/16, H.264 video on TCP 8888. UDP 8080 frames `5A 55 | n | type | n-1 bytes | XOR`
+  (n = length − 4, XOR of bytes 2..end−1) → `ipv4.vison`; type 01 (n = 15) is the phone's GPS for follow-me: lat / lon
+  big-endian ×1e7, accuracy (m), heading (0.1°), follow flag → `phone_gps`, and `drone.pilot_position` /
+  `drone_links[].pilot_position`. The 12-byte keepalive `00 01 … 09 k k` (k = 0x25 or 0x28, one per TCP connection) to
+  TCP 8888 identifies the link without a position. Identity 0.9 / 0.8. Layout from github.com/zturner1/h120d-protocol
+  (Holy Stone H120D); the HS110G showed GPS every 0.2 s and the two keepalives, no stick frames (it flies from its own
+  RC transmitter). Its 802.11b video downlink was hard-clipped in the cage (75 % of samples on the rail): 11 Mb/s CCK
+  frames mostly fail their FCS, 5.5 Mb/s pass.
 
 ## HE-SIG-A (802.11ax; PLAN W2, `ofdm_rx.parse_he_sig_a`)
 An HE PPDU repeats L-SIG (RL-SIG) and sets L-SIG LENGTH mod 3 (2 = MU, 1 = SU / ER SU / TB). HE-SIG-A follows: two
@@ -227,7 +243,9 @@ included), GI + LTF, TXOP (7 bits: 127 none, B0 the 8 / 128 us granularity). The
 ## Drone Wi-Fi links by behaviour (`field.py`; research, PLAN W1, research file 18)
 Per signal, from every PPDU (decoded or not, with its transmitter from `links.attribute`): one profile per BSS
 (`wifi_links`): AP, clients (the transmitter of to-DS frames, the receiver of from-DS frames, either end of
-association / authentication; never SA / DA, which can be wired hosts), downlink / uplink PPDUs, airtime, data
+association / authentication, and the station in an RTS / Block Ack / Block Ack request / PS-Poll exchanged with
+the AP (2026-12-20, CDRF Ruko F11 GIM: the phone's data frames are 2-stream, it shows only in control frames;
+CTS / ACK name only the receiver); never SA / DA, which can be wired hosts), downlink / uplink PPDUs, airtime, data
 airtime, bytes (non-HT L-SIG length, HT-SIG length, 802.11b PSDU), frames >= 600 B, median size, downlink gaps,
 video payloads. A `drone_link` verdict comes from identity (any frame of the BSS flagged `drone`: Remote ID, Tello
 SDK, MAVLink, wfb-ng, ESP-NOW, SSID / OUI signature) or else from behaviour: one client, downlink data airtime >= 3x
@@ -237,11 +255,49 @@ in one block. The signal gets `drone_links` and the label suffix ", drone link-l
 behaviour-only links into a `drone_link_behaviour` finding. Tests: `tests/receivers/test_wifi_field.py` (encrypted
 drone-style link vs a 3-client home AP, Tello identity, the OFDM plugin end to end on a synthetic capture).
 
+**Drone vs regular Wi-Fi clues (`clues.py`, PLAN W9, 2026-12-21).** Each BSS row also gets `ap_vendor` (registry
+name of the BSSID), `ap_uptime_s` (beacon / probe-response TSF: an AP counts from power-on), `beacon_vendor_elements`,
+`wps`, and `assessment` = {role, confidence, basis, clues}. Clues by kind: identity (as above), radio (802.11 at a
+non-standard clock, from `wifi_ofdm_scaled`), behaviour (as above), context (AP powered on < 1 h, weak support) and
+counter (infrastructure maker in the BSSID or a beacon vendor element, AP up >= 6 h, several SSIDs from one radio =
+BSSIDs equal but for the first octet, strong; WPS, weak). Ladder: identity -> "drone link" (never overruled);
+else a strong counter -> "regular Wi-Fi" (0.6 + 0.1 each, max 0.9) and no `drone_link`; else radio -> "drone
+link-like" 0.6 (`drone_link.basis` "radio", label "(by its Wi-Fi clock)"); else behaviour 0.55 / 0.65 +- 0.05 per weak
+clue (none below 0.5). The thresholds come from the 36 networks in the testdata (module docstring): the MikroTik
+point-to-point link in `LIVE_DJI_O4PLUS_MINI5PRO_5770MHz`, once a behaviour drone link, is now regular Wi-Fi.
+Across blocks, `spectrum_intel.api.WifiJudge` keeps the clues per BSSID (`resp["wifi_networks"]`, README "Wi-Fi drone or
+regular Wi-Fi"). Tests: `test_wifi_field.py` (maker, uptime, WPS, several SSIDs, identity vs counter, radio),
+`tests/test_wifi_judge.py`.
+
 **Open links (PLAN W3 / W4, `mac80211`):** Tello SDK command / state datagrams (UDP 8889 / 8890; the `wifi` / `ap`
 commands' credentials are not reported), video datagrams (H.264 / H.265 Annex B, RTP dynamic payload with H.264 NAL
 units), and vendor-documented default hotspot names as platform signatures (model level for Wi-Fi drones: Spark / Spark-RC, MavicAir-, Mavic-Mini-, PHANTOM3_, ANAFI-, CGO3_ / CGO3P_ (Yuneec), RUKO-F11; research file 18): RMTT- (RoboMaster TT), HolyStoneFPV-,
 WiFi-720P- (Eachine E58 class), ExpressLRS TX / RX (Wi-Fi setup mode), ArduPilot / PixRacer (MAVESP8266), CUAVWLINK,
 DroneBridge.
+
+## Box mode (`box.py`, 2026-12-24)
+
+`Engine.analyze_box(iq, fs, fc, span_low_hz, span_high_hz)` runs the receivers on one detection box (a detector +
+extractor cut: mixed to the box centre, low-passed to the box, from the burst start, often < 1 ms) instead of a
+block. The pipeline pads the box with 40 µs of zeros at both ends (`analyze.analyze_box`) and calls each plugin's
+`box_signals(ctx)`; `ctx.cache["box"]` has the passband, the padding and the box duration. What changes against the
+block flow, and why:
+
+| Step | Block | Box | Why |
+|---|---|---|---|
+| channels | `channel_plan` of the capture | the channels the box covers (≥ 50 % of 16.6 MHz), `usable_half_hz` = box half-width + 0.4 MHz | a box narrower than the channel has no energy past its cutoff: those subcarriers are erased, not equalised |
+| off grid | `offgrid_plan` (5 MHz slices, PPDUs blanked) | the same 3.2 µs CP test on the box, then the blind 1 MHz centres it covers, nearest first, stop at the first that decodes | the box is one burst; no slices needed |
+| power gate | `pwr > 10th percentile × 1.5 dB` | only the zero padding excluded (`gate_power=False`) | the box has no noise-only stretch: its 10th percentile is the burst itself |
+| energy end | noise from the block's floor | noise = preamble power / (1 + SNR from the L-LTF) | same check, a floor the box can give |
+| truncation | PPDU past the block's end | PPDU past the box's end (`valid_end`) | the padding is not signal |
+| 5 / 10 MHz clock | numerology over many bursts | the box's own numerology, width = the box span; an unresolved symbol period gives the clock from T_u (`clock_from: "T_u"`), the decode confirms it | ~11 symbols in a 176 µs PPDU are too few for the T_s line, enough for the T_u peak |
+| 802.11b | every 2.4 GHz channel in the capture | the channels whose centre lies in the box | |
+| a frame longer than the box | n/a | decoded up to the cut; a beacon / probe-response start kept by `mac80211.header_only` (no FCS) | a 1 Mb/s beacon lasts ~2.5 ms, the box 1.6 ms; its BSSID / SSID / TSF come first |
+
+Measured packet by packet on the testdata (boxes cut like the extractor, the full-block decode of the same PPDUs as
+reference; numbers in the top README): 802.11b 100 % (FCS, addresses 100 %),
+beacon addresses from cut frames 80 % (none wrong); OFDM 95 %; 5 MHz 96 %. The block flow is unchanged (every switch
+defaults to the block behaviour; the Wi-Fi signals of four testdata captures are identical before and after).
 
 ## API (depends on `spectrum_intel.core` only)
 ```python
@@ -431,8 +487,10 @@ DSSS decodes below 0 dB in-band SNR because of its 10.4 dB spreading gain.
   DSSS-like). Neither can collided PPDUs whose interferer covers the whole band.
 - A few weak Barker-11 1 Msym/s bursts per capture have no 802.11b SFD even with 3 bit errors (non-802.11
   framing). They are reported as "Barker-11 DSSS (no 802.11b PLCP header)-like".
-- OFDM: VHT and HE payloads are not decoded, nor HT with 2+ spatial streams or 40 MHz — they need more than
-  one antenna or more bandwidth (VHT LDPC at 20 MHz would only need the VHT framing around `ldpc.py`). Each is
+- OFDM preambles under a narrowband signal (2026-12-23): when a signal covers one half of the 20 MHz channel, the full-band L-STF metric drops below 0.75; `WifiDetector._half_band_at` re-tests each 10 MHz half (±5 MHz shift, 63-tap ±5 MHz low-pass) on near-miss plateaus only (metric > 0.55, power step ≥ 1.5 dB, halves ≥ 0.2 apart), so it costs nothing measurable. The L-SIG must still decode: with the signal 3 dB under the Wi-Fi, 8/8 preambles are found and 6/8 decode with FCS (synthetic, `tests/receivers/test_det_wifi_halfband.py`); in the review capture the payload of the rescued PPDU did not pass FCS (the covering signal hops). A weak but clean preamble (both halves alike) is left to the full-band test. Channels at the capture edge are kept while ≤ 6.5 MHz lies outside (`MAX_MISSING_HZ`).
+- OFDM: HE payloads are not decoded, nor VHT / HT with 2+ spatial streams or 40 MHz+ — they need more than
+  one antenna or more bandwidth. 20 MHz single-stream VHT with LDPC is decoded (`payload.decode_vht_payload`,
+  2026-12-20, real CageDroneRF HS720E capture); VHT BCC and 256-QAM (MCS 8) are declined until a real capture holds them. Each is
   reported with the reason (`payload_not_decodable` in the signal's fields) rather than silently skipped.
 - LDPC at the edge: MCS7 needs ~18 dB after equalisation; the Microhard HT PPDUs arrive at ~16.5 dB SINR, so
   most of them decode only partly (codewords that pass are kept, the MPDU needs all of its own).
@@ -463,3 +521,52 @@ DSSS decodes below 0 dB in-band SNR because of its 10.4 dB spreading gain.
   and decoded (21 PPDUs, 14 FCS-ok). Cost: ~25 ms per gated slice in Python, nothing on noise.
 - The F3411 beacon element (FA:0B:BC / 0x0D) may carry a China GB 46750-2025 packet (first byte 0xFF);
   `core.remote_id.parse_gb46750` decodes it (research; checked against a published DJI Mini 5 Pro frame).
+
+## Low SNR (2026-12-23, `research/lowsnr/notes_wifi.md`)
+SNR is in-band (signal power over its on-windows / noise floor in its band, `bench/lowsnr/sweep.py`); a threshold is the lowest level passing in ≥ 2 of 3 noise seeds.
+
+**802.11 OFDM** (`ofdm_rx.py`, `payload.py`, `plugin_ofdm.py`, `ofdm_scaled.py`):
+1. **Fine CFO sign fixed.** The fine CFO from the two LTF symbols was subtracted with the wrong sign, which doubled
+   the coarse STF error. It was the main loss at low SNR.
+2. **Lower trigger:** L-STF plateau `STF_THRESH` 0.4 (was 0.75), power margin `POWER_MARGIN_DB` 1.5 dB (was 4).
+   Every plateau still passes the L-SIG checks (Viterbi, parity, rate, tail, bit agreement). A weak plateau (mean
+   metric < `HALF_FULL_M` 0.75) tries the half-band rescue first; one that decodes nothing is not counted as a reject.
+3. **CFO gate on weak plateaus** (`WEAK_MAX_CFO_PPM` 60): on a standard channel a plateau with mean metric < 0.75
+   needs |CFO| ≤ 60 ppm of the channel frequency (802.11b bursts raise weak lag-16 plateaus at ±300 kHz). Off-grid
+   and time-scaled channels are not gated.
+4. **Adaptive channel smoothing** (`smooth_h`, `SMOOTH_WIDTHS` / `SMOOTH_TOL`): H averaged over 1–8 neighbouring
+   subcarriers with the linear phase removed; the widest width whose residual stays within 1.3 × the LTF-pair noise.
+5. **L-SIG CPE from BPSK-squared pilots and data** (`LSIG_BPSK_CPE`) and **pilot CPE smoothed across non-HT payload
+   symbols** (`CPE_SMOOTH_MAX` / `CPE_SMOOTH_SNR`: ±K symbols, K from the SNR, phase ramp kept).
+6. **FCS vouch:** a NON_HT L-SIG that fails bit agreement is kept when its payload passes the FCS (length ≥ 14);
+   evidence `lsig+fcs`.
+7. **Channels from the block FFT** (`_fast_plan`): each channel is cut out of `ctx.ch.X`, inverse-FFT'd at
+   20 MSps·d/u (2^21 at 61.44 MSps → 768000 points, 8/9) and `resample_poly(u, d)`; the residual bin-offset rotation
+   is removed (correlation with the direct path 0.99999). The STF metric uses cumsum. 11 channels: 0.53 s vs 1.21 s.
+8. `ofdm_scaled`: default trigger (min_plateau 40); links whose clocks are within 1.5 % are merged.
+
+**802.11b weak preambles** (`dsss.py`, `plugin_dsss.py`): Barker energy over 64 symbols per sample phase (peak /
+mean > `PRE_RATIO` 1.8, `PRE_K` 64) marks Barker runs (gaps ≤ 64 symbols merged). At the start of each run only, the
+differential Barker symbols are correlated with all 127 shifts of the scrambler m-sequence (x^7+x^4+1): a scrambled
+long (all-ones) or short (all-zeros) SYNC is a ±m-sequence. Metric |corr|² / (W · mean|D|²): long `PRE_SYNC_W` 120,
+`PRE_SYNC_METRIC` 22 (noise max 21.8 in 2000 trials); short `PRE_SYNC_W_SHORT` 52, `PRE_SYNC_METRIC_SHORT` 30.
+Preambles no PPDU explains go to `ctx.cache["wifi_dsss_preambles"]` and are reported as "Wi-Fi 802.11b DSSS-like
+(preamble only, below the header decode threshold)", partial, 0.7.
+
+**Results.** Synthetic 6 Mb/s mix (48 PPDUs): L-SIG 48/48 at 3 dB (before 2/16), 44/48 at 1 dB, 35/48 at 0 dB,
+21/48 at −1 dB, 10/48 at −2 dB; 6 Mb/s FCS 24/24 at 3 dB, 20/24 at 1 dB, 16/24 at 0 dB, 10/24 at −1 dB. DSSS 1 Mb/s
+long preamble: FCS to −3 dB and header to −6 dB (unchanged); preamble only 6/6 at −12, 4/6 at −13 dB; short about
+−8 to −10 dB. `real_ht_mcs1_5240`: PPDUs 102 → 155, FCS-ok 31 → 33, HT FCS 8 → 9 (`test_det_wifi_ht` allows 12 HT
+PPDUs). Sweep detect / decode before → after: Skydio 2 OFDM −3 → −6 / −3 → −6 dB; Mimosa weak link 3 → 0 / 6 → 0 dB;
+Mavic Air 5 MHz clock 0 / 0 dB unchanged; 802.11b 3 → −6 dB (preamble only) / 6 dB unchanged. No PPDU or signal on
+noise blocks.
+
+**Limits:** OFDM PPDUs below about −2 dB in-band are not reported (no STF + LTF cross-correlation for preambles
+alone); `wifi_ofdm_scaled` band finding still needs about 10 dB per frame; 11 Mb/s CCK at low SNR not measured.
+
+## Remote ID transmitters in the summary (2026-12-28, Py + C++)
+
+When a signal's frames carry Remote ID or DJI DroneID (`mac.remote_id`), the OFDM and 802.11b summaries add
+`remote_id_macs`: the addresses (`ta`, `sa`, `addr2`, `bssid`, `addr3`, lower case, sorted) of those frames, taken from
+every frame of the signal, not only the 200 kept in `ppdus` (`droneid.remote_id_macs`). `api.identity` gives these
+addresses no identity token (`identifiers.identity_excluded`), by design.

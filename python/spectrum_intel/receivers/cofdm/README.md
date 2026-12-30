@@ -67,3 +67,16 @@ is not decoded.
 from spectrum_intel.receivers.cofdm import detect
 ems = detect(x, fs, fc)          # Emission family "cofdm", label dvbt | dvbt_like
 ```
+
+## Low SNR (2026-12-23, `research/lowsnr/notes_misc.md`; synthetic only)
+- **Weak-link candidates:** the Welch spectrum smoothed over 240 kHz, runs ≥ floor + 0.3 dB whose width fits a DVB-T
+  channel (at most 4, strongest first), besides the floor + 2 dB runs.
+- **CP fold:** a peak also passes on its z-score (≥ 12 over the other phases, median / MAD) instead of the absolute 0.2.
+- **Continual pilots:** when the power test fails, pilots summed coherently over groups of 8 symbols per integer shift
+  s, with the symbol turn 2π s L / N removed (z ≥ 10, margin ≥ 1.5).
+- **TPS fix:** the same turn removed in the TPS differential (an integer offset not a multiple of N / Ng rotated the
+  DBPSK decisions).
+- **Speed:** CP sums shared by the 4 guard intervals of one FFT size; one slice per candidate for P1 and DVB-T.
+- **Results** (2^21 at 61.44 MSps, 2 seeds): detection 0 → −10 dB in-band (8 MHz 2K 1/8, 8 MHz 8K 1/32, 4 MHz 2K
+  1/4); −12 dB fails at the candidate stage. TPS BCH to 0 dB. No detection on 10 noise blocks (half with ±15 %
+  spectral ripple). Python 0.3–1.3 s per block. No COFDM testdata, so no sweep or parity on captures.

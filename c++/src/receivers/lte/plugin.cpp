@@ -26,6 +26,8 @@ bool in_lte_band(const std::vector<std::string>& keys) {
 // energy SNR of a candidate: the PSS correlates over many symbols, so a carrier only a few dB over the floor in
 // energy still gives a decisive PSS/SSS (python CAND_SNR_DB)
 constexpr double kCandSnrDb = 3.0;
+constexpr double kWeakEnergyMinDb = 0.0;   // python WEAK_ENERGY_MIN_DB (bench 2026-12-23)
+constexpr int kWeakEnergyMaxRasters = 24;  // python WEAK_ENERGY_MAX_RASTERS
 
 // a Python dict is truthy when not None and not empty
 bool truthy(const Json* j) { return j && j->is_object() && !j->empty(); }
@@ -124,7 +126,31 @@ class LteDecoder : public Decoder {
       for (const Box& b : s.bursts) cont = cont || b.kind == "continuous";
       (s.snr_db >= 6 && cont ? base : extra).push_back(&s);
     }
-    if (inb.empty()) return {};
+    // weak regions (python _weak): pseudo energy signals inside LTE bands, below the energy detector
+    std::vector<Signal> weak;
+    for (const WeakRegion& r : weak_regions(*ctx.det, ctx.det->usable_hz.first, ctx.det->usable_hz.second)) {
+      if (!in_lte_band(bands::band_keys(r.f0, r.f1))) continue;
+      Signal w;
+      w.f0 = r.f0;
+      w.f1 = r.f1;
+      w.snr_db = 10 * std::log10(std::max(std::pow(10.0, r.excess_db / 10) - 1, 1e-3));
+      Box bx;
+      bx.t0 = 0.0;
+      bx.t1 = ctx.cap.duration();
+      bx.f0 = r.f0;
+      bx.f1 = r.f1;
+      bx.kind = "continuous";
+      w.bursts.push_back(bx);
+      weak.push_back(std::move(w));
+    }
+    // python: weak energy (0 dB <= SNR < kCandSnrDb, strongest first), searched before the mean-power regions
+    std::vector<const Signal*> wen;
+    for (const Signal& s : ctx.det->signals)
+      if (searchable(s, ctx.cap) && s.bw() >= 1.0e6 && s.snr_db >= kWeakEnergyMinDb && s.snr_db < kCandSnrDb &&
+          in_lte_band(bands::band_keys(s.f0, s.f1)))
+        wen.push_back(&s);
+    std::stable_sort(wen.begin(), wen.end(), [](const Signal* a, const Signal* b) { return -a->snr_db < -b->snr_db; });
+    if (inb.empty() && weak.empty() && wen.empty()) return {};
     std::stable_sort(extra.begin(), extra.end(), [](const Signal* a, const Signal* b) { return -a->bw() < -b->bw(); });
     const Json cal = ppm_cal(ctx, base.empty() ? inb : base);
     const bool have = truthy(&cal);
@@ -132,10 +158,47 @@ class LteDecoder : public Decoder {
     std::vector<Signal> out;
     std::set<std::pair<int64_t, int>> seen;
     std::set<int64_t> done;
-    std::vector<std::pair<const Signal*, bool>> order;
-    for (const Signal* s : base) order.emplace_back(s, false);
-    for (const Signal* s : extra) order.emplace_back(s, true);
-    for (const auto& [sig, strict] : order) {
+    std::vector<std::pair<const Signal*, int>> order;  // 0 base, 1 strict, 2 weak region, 3 weak energy
+    for (const Signal* s : base) order.emplace_back(s, 0);
+    for (const Signal* s : extra) order.emplace_back(s, 1);
+    for (const Signal& s : weak) order.emplace_back(&s, 2);
+    for (const Signal* s : wen) order.emplace_back(s, 3);
+    int budgets[2] = {kWeakMaxRasters, kWeakEnergyMaxRasters};  // weak regions, weak energy
+    std::vector<Signal> narrowed;
+    narrowed.reserve(weak.size() + wen.size());
+    for (auto [sig, kind] : order) {
+      const bool strict = kind != 0;
+      std::string trigger;
+      if (kind == 2)
+        trigger = "trigger: no energy signal; the 34 ms mean power rises >= " + fmt("%g", kWeakExcessDb) +
+                  fmt(" dB over the floor across %.2f-%.2f MHz (weak carrier)", (sig->f0 + 0.55e6) / 1e6,
+                      (sig->f1 - 0.55e6) / 1e6);
+      else if (kind == 3)
+        trigger = fmt("trigger: weak energy signal %.2f-%.2f MHz (%.1f dB, below the ", sig->f0 / 1e6, sig->f1 / 1e6,
+                      sig->snr_db) +
+                  fmt("%g", kCandSnrDb) + " dB candidate gate)";
+      if (kind == 2 || kind == 3) {
+        // a carrier's PSS sits at the centre of its raised band: a wide region is narrowed around its centre to the
+        // rasters left in the budget (python capture_signals)
+        int& budget = budgets[kind == 2 ? 0 : 1];
+        if (budget <= 0) continue;
+        auto n_new = [&](const Signal& s) {
+          int n = 0;
+          for (double r : raster_grid(s)) n += !done.count(py_round_int(r / 100e3));
+          return n;
+        };
+        int nn = n_new(*sig);
+        if (nn > budget) {
+          const double h = (budget - 1) / 2.0 * 100e3 + 50e3, fc = sig->fc();
+          Signal s2 = *sig;
+          s2.f0 = fc - h - 0.55e6;
+          s2.f1 = fc + h + 0.55e6;
+          narrowed.push_back(std::move(s2));
+          sig = &narrowed.back();
+          nn = n_new(*sig);
+        }
+        budget -= nn;
+      }
       const std::vector<Cell> cells = search_cells(ctx.ch, *sig, ppm, strict ? &done : nullptr, have, strict);
       if (!strict)
         for (double r : raster_grid(*sig)) done.insert(py_round_int(r / 100e3));
@@ -144,7 +207,7 @@ class LteDecoder : public Decoder {
         const auto key = std::make_pair(py_round_int(c.raster_hz / 100e3), c.nid2);
         if (seen.count(key)) continue;
         seen.insert(key);
-        out.push_back(make_signal(ctx, *sig, c, have ? &cal : nullptr));
+        out.push_back(make_signal(ctx, *sig, c, have ? &cal : nullptr, trigger));
       }
     }
     return out;
@@ -160,8 +223,10 @@ class LteDecoder : public Decoder {
     return "?";
   }
 
-  Signal make_signal(DecodeContext& ctx, const Signal& sig, const Cell& c, const Json* cal) const {
+  Signal make_signal(DecodeContext& ctx, const Signal& sig, const Cell& c, const Json* cal,
+                     const std::string& trigger = "") const {
     std::vector<std::string> steps;
+    if (!trigger.empty()) steps.push_back(trigger);
     if (cal) {
       steps.push_back(fmt("carrier hypotheses: 100 kHz EARFCN raster inside %.2f-%.2f MHz, receiver error %+.2f ppm "
                           "applied (",

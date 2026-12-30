@@ -36,6 +36,13 @@ std::optional<std::string> vendor(const std::optional<std::string>& mac);
 // Name of a 3-byte organisation identifier ("00:50:f2") of a vendor-specific element.
 std::string oui_name(const std::string& oui);
 
+// python header_only(mpdu): a beacon / probe response cut before its FCS, kept when its start is self-consistent
+// (version 0, address 2 = address 3 unicast BSSID, broadcast receiver for a beacon, interval 16-2048 TU, SSID
+// element first then Supported Rates with valid rates); its dissection with "header_only" and "header_checks", and
+// without the security / PHY inferred from elements past the cut. nullopt otherwise.
+inline constexpr size_t kHeaderOnlyMinBytes = 40;
+std::optional<Json> header_only(const uint8_t* mpdu, size_t n);
+
 std::optional<std::string> security(const Json& info);
 std::optional<std::string> phy_generation(const Json& info);
 std::string summary(const Json& info);

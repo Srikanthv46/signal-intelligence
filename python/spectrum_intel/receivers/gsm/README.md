@@ -15,9 +15,13 @@ FCCH-confirmed carrier, ARFCN, CFO and the receiver error measured from the FCCH
    clean ones (purity >= 0.8, else all) is the reference and a tone more than 1.5 ppm off it is not an FCCH
    (`receiver_ppm_fcch` per carrier). Live (LIVE_940MHz): 13–14 BCCH carriers within 9.56–9.72 ppm, with or without
    the caller's ppm; noise-only channels peak at purity 0.32–0.39.
-3. One TDMA frame later: the SCH is demodulated as differential GMSK; the training sequence must match at least
-   56/64 within ±20 symbols. Then Viterbi (K=5), CRC-10, and the fields (LSB-first octets: BSIC, T1, T2, T3').
-4. Most SCHs still fail the CRC, because of multipath without an MLSE equaliser. That is the next improvement.
+3. One TDMA frame later the SCH is demodulated **coherently** (`demod_sch_mlse`, 2026-12-23; the old differential
+   demodulator failed even at 40 dB on band-limited GMSK): GMSK derotated by j^-n and treated as linear modulation
+   through a short channel; timing by normalised correlation with the 64-bit extended training sequence over ±20
+   symbols and all 4 sample phases (`sch_sync`, burst counts at `SCH_CORR_MIN` 0.40); a least-squares 5-tap channel
+   from the training sequence; a 16-state max-log BCJR gives 78 coded-bit LLRs; then Viterbi (K=5), CRC-10, and the
+   fields (LSB-first octets: BSIC, T1, T2, T3'). From TS 45.002 / 45.003, no external code.
+4. Weak SCHs below about 0 dB still fail the CRC (see "Low SNR" below).
 
 ## Uplink normal bursts (bench 2026-12-08, `uplink.py`)
 Handsets send one 577 µs normal burst per 4.615 ms TDMA frame; its middle holds one of the 8 training sequences
@@ -50,3 +54,23 @@ from spectrum_intel.receivers.gsm import TSC, tsc_match, ul_arfcn
 +9.15 kHz (+9.7 ppm) that `find_fcch` misses and `find_fcch_cfo` finds within 30 Hz, and nothing on noise.
 Live: `testdata/live/LIVE_940MHz` (GSM-900, 13–14 carriers, BSIC 47 on ARFCN 102 when the SCH passes) and
 `testdata/cellular/SWEEP_..._928.08MHz`.
+
+## Low SNR (2026-12-23, `research/lowsnr/notes_cellular.md`)
+SNR is in-band (signal power over its on-windows / noise floor in its band, `bench/lowsnr/sweep.py`); a threshold is the lowest level passing in ≥ 2 of 3 noise seeds.
+- **Weak FCCH with confirmation:** `find_fcch` / `find_fcch_cfo` take `min_pur`. Purity ≥ 0.5 is accepted alone; a
+  tone of purity 0.2–0.5 counts only when the SCH one frame later passes its CRC or its training sequence reaches
+  0.40 (noise and FCCH-less GMSK never reached purity 0.15 in 600 blocks). The steps say which test confirmed it.
+- **FCCH timing and CFO:** the burst start is the 148-symbol window with the largest coherent tone sum; the CFO is
+  refined on 560 samples with a 16384-point spectrum (±600 Hz).
+- **Weak-carrier trigger** (`weak_carriers`): energy candidates from 2 dB (was 8); when no energy signal covers a C0,
+  a 34 ms mean-power trigger (≥ 1 dB over the floor across ≥ 180 kHz in a GSM band) supplies pseudo signals. New
+  ARFCNs are ranked by their own 200 kHz power (`carrier_snr_db`) and the 40 strongest searched; such ARFCNs are
+  reported only with a confirmed FCCH. Step 0 states the trigger.
+- **Speed:** `sch_sync` uses an element-wise sum (6 → 0.26 ms); C++ ~3.5 ms per ARFCN.
+- **Results.** Synthetic: FCCH found 24/30 at −5 dB, 16/30 at −6; SCH training sequence 56/60 at −3 dB; BSIC
+  30/30 at +3 dB, 19/30 at 0 dB, 2/30 at −3 dB. Live + noise, detect / decode before → after: `LIVE_940MHz` ARFCN 44
+  10 → −3 dB / none → 3 dB; `LIVE_GSM_958MHz_fsk` ARFCN 97 none at 10 → 6 dB / none → 6 dB; uplink 6 dB unchanged.
+- **Limits:** a weak FCCH confirmed only by the training sequence (CRC failed) can in principle be a mis-located tone
+  (the block-wide ppm agreement is the second guard); the 40-ARFCN budget can leave a real weak cell out (ARFCN 1,
+  BSIC 55 on `LIVE_GSM_958MHz_fsk`); uplink bursts still need ≥ 6 dB (energy-burst gate).
+- **Tests:** `tests/receivers/test_cellular_lowsnr.py`.

@@ -28,6 +28,7 @@
 #include "receivers/marine/detector.hpp"
 #include "receivers/navaids/detector.hpp"
 #include "receivers/radalt/detector.hpp"
+#include "receivers/rc_link/ble_conn.hpp"
 #include "receivers/rc_link/bredr.hpp"
 #include "receivers/rc_link/detector.hpp"
 #include "receivers/voice_fm/afsk.hpp"
@@ -453,6 +454,28 @@ TEST_CASE("S7 Bluetooth BR/EDR: sync words, access-code search, decode == python
 
 TEST_CASE("S7 Bluetooth BR/EDR: rc_link on a capture == python") {
   check_scene(ref("bredr")["scene"], "bredr_scene.cf32", {"rc_link"});
+}
+
+TEST_CASE("Bluetooth LE connection: CRCInit recovery, try_decode, verify_links == python") {
+  const Json r = ref("ble_conn");
+  auto bits = [](const std::string& t) {
+    std::vector<uint8_t> b;
+    for (char c : t) b.push_back(static_cast<uint8_t>(c - '0'));
+    return b;
+  };
+  for (const auto& c : r["inits"]) {
+    const auto pdu = bits(c["pdu"].get<std::string>());
+    CHECK(rx::rc_link::ble_conn::crc_init(pdu, pdu.size(), bits(c["crc"].get<std::string>()), 0) ==
+          c["init"].get<uint32_t>());
+  }
+  CHECK(rx::rc_link::ble_conn::try_decode(load<cf>("ble_conn_seg.cf32"), r["seg_ofs"].get<double>(),
+                                          r["ch"].get<int>()).dump() == r["try_decode"].dump());
+  std::vector<Json> in(r["links_in"].begin(), r["links_in"].end());
+  CHECK(Json(rx::rc_link::ble_conn::verify_links(in)).dump() == r["links_out"].dump());
+}
+
+TEST_CASE("Bluetooth LE connection: rc_link on a capture == python") {
+  check_scene(ref("ble_conn")["scene"], "ble_conn_scene.cf32", {"rc_link"});
 }
 
 TEST_CASE("S3 BeiDou / GLONASS / NavIC: codes and acquire_system == python") {

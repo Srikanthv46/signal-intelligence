@@ -101,6 +101,9 @@ def pulse_train(sig: Signal, ch: Channelizer) -> dict:
     return out
 
 
+X_LINE_LO_OFF = 0.02     # an x^p line at the LO is the receiver's when the signal centre is > 2 % of its band away
+
+
 def _peaks(spec, freqs, fmin, fmax, k=3):
     s = (freqs >= fmin) & (freqs <= fmax)
     if s.sum() < 8:
@@ -139,14 +142,25 @@ def iq_features(sig: Signal, ch: Channelizer, n: int) -> tuple[dict, list[str]]:
     if pk and pk[0][1] > 25:
         out["cyclic_line_hz"] = round(pk[0][0], 1)
         out["cyclic_line_ratio"] = round(pk[0][1], 1)
-    # carrier lines of y^2 / y^4 (BPSK / QPSK signature)
+    # carrier lines of y^2 / y^4 (BPSK / QPSK signature). A line whose carrier (line / p) is the receiver's LO while
+    # the signal is centred elsewhere is the receiver's: its DC offset, or I and Q clipped each at full scale (the
+    # samples pile into the four corners, a QPSK-like square). CDRF X-Star 918 MHz, 25 % clipped: x^4 line at the
+    # LO, 371 kHz from the signal's centre -> "QPSK-like" was wrong
+    df = ch.fs / ch.L
+    lo_rel = -round((sig.fc - ch.fc) / df) * df              # the LO in the slice's frame (centre bin k0)
     for p in (2, 4):
         Z = np.abs(np.fft.fft(y ** p))
         k = int(np.argmax(Z))
         r = float(Z[k] / (np.median(Z) + 1e-30))
         if r > 60:
+            fl = float(np.fft.fftfreq(len(y), 1 / ofs)[k])
+            if abs(fl / p - lo_rel) <= 2 * ofs / len(y) and abs(lo_rel) > X_LINE_LO_OFF * bw:
+                out[f"x{p}_line_at_lo"] = True
+                notes.append(f"x^{p} line at the receiver LO ({sig.fc - ch.fc:+.0f} Hz from the signal centre): DC "
+                             "offset / per-rail clipping, not the signal's carrier")
+                continue
             out[f"x{p}_line_ratio"] = round(r, 1)
-            out[f"x{p}_line_hz"] = round(float(np.fft.fftfreq(len(y), 1 / ofs)[k]), 1)
+            out[f"x{p}_line_hz"] = round(fl, 1)
     notes.append("cyclic lines: FFT of |x|^2 (symbol clock), x^2 and x^4 (BPSK/QPSK carrier lines); "
                  "peak/median > 25 (|x|^2) or > 60 (x^p) reported")
 
@@ -221,7 +235,9 @@ def infer_modulation(sig: Signal, f: dict, df_fine: float) -> tuple[str, list[st
         why.append(f"|x|^2 cyclic line at {cl / 1e3:.3f} kHz -> single-carrier linear modulation, "
                    f"symbol rate ~{cl / 1e3:.1f} ksym/s (or a multiple)")
         return "single-carrier linear (PSK/QAM)", why
-    return "unknown", ["no decisive envelope, cyclostationary or OFDM signature"]
+    return "unknown", ["no decisive envelope, cyclostationary or OFDM signature"] + \
+        [f"x^{p} line at the receiver LO ignored (DC offset / per-rail clipping)" for p in (2, 4)
+         if f.get(f"x{p}_line_at_lo")]
 
 
 def extract(sig: Signal, ch: Channelizer, n: int, capture_s: float, df_fine: float):

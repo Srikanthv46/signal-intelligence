@@ -43,7 +43,7 @@ from scipy import ndimage, fft as sfft
 
 from spectrum_intel.core import common as C
 from spectrum_intel.core.emission import Emission
-from spectrum_intel.core.parallel import pmap
+from spectrum_intel.core.parallel import pmap, threads
 from spectrum_intel.core.spectral import find_spurs
 from spectrum_intel.core import bursts as BU
 from spectrum_intel.core import bands_india as BI
@@ -53,9 +53,16 @@ from . import streams as ST
 from . import catalog as CAT
 from . import hdzero as HZ
 from . import sync as SY
+from . import walksnail as WS
+from . import lightbridge as LB
 SYNC_SNR_MIN = 0.0                   # links at or above this SNR keep their slice for sync.fingerprint / tx_streams
 SYNC_FRAME_SPREAD_US = 50.0          # a sync sequence this close to its frame grid gives the catalog its frame
 LOWSNR_SNR_MAX = 20.0                # unsegmented and this strong: not weak (weak drone 13.1 dB, artifacts 23-35)
+# An analog FM video repeats every TV line (63.56 / 64 us) and each line is much like the last: its lag-Tu
+# autocorrelation looks like CP-OFDM at Tu ~ 61-67 us and at quarter-line symbols, in its band and its FM
+# sidebands. Candidates centred inside a line-locked analog VTX's band widened by this fraction of its width
+# on each side are that video, not a link (CageDroneRF Hubsan X4 Air: 5 fake links, 30 s of a 33 s block).
+ANALOG_VIDEO_MARGIN = 0.5
 # ============================================================== numerology table
 # tu_us = useful symbol, cp_us = (normal) cyclic prefix. "verified" means measured on a capture
 # in testdata/ (or tmpdata/) by this library; everything else is public info only. role: what a
@@ -80,12 +87,16 @@ KNOWN_NUMEROLOGIES = [
          status="verified: DJI O4 video 10 MHz (Mini 4 Pro) and 20 MHz (D_20260609-151042), 2.5 ms TDD",
          source="this library's measurement (NR-like 30 kHz, CP 72/1024, comb-4 repeated reference)"),
     dict(name="lightbridge_like", tu_us=91.43, cp_us=11.43, scs_khz=10.94, bw_mhz=(9.2,), role="drone",
-         status="seen once: DJI_Phantom_4 testdata, 9.6 MHz at 2426.6 MHz (true), CP 1/8, bursty; identity "
-                "not verified (Lightbridge 2 PHY is not public)",
-         source="802.16e (WiMAX) OFDMA 10 MHz profile: 1024 FFT at 11.2 MSps; Phantom 4 uses Lightbridge 2"),
-    dict(name="walksnail_like", tu_us=91.43, cp_us=11.43, scs_khz=10.94, bw_mhz=(18.9,), role="drone",
-         status="unverified (no sample)",
-         source="waveshark issue #226: 802.16e OFDMA 20 MHz profile, 22.4 MSps, 2048 FFT, CP 1/8, 1729 used sc"),
+         status="confirmed live: LIVE_DJI_LIGHTBRIDGE_PHANTOM_2425MHz (user ground truth: a DJI Phantom, Lightbridge, "
+                "generation unknown): 864 sc + DC null (9.46 MHz), CP 1/8, bursty, comb-2 preamble every 14 ms "
+                "(lightbridge.py names it); also DJI_Phantom_4 testdata (same preamble)",
+         source="802.16e (WiMAX) OFDMA 10 MHz profile: 1024 FFT at 11.2 MSps; DJI Lightbridge (Phantom 3 / 4, "
+                "Inspire, M600)"),
+    dict(name="walksnail_like", tu_us=91.43, cp_us=11.43, scs_khz=10.94, bw_mhz=(18.9, 4.73), role="drone",
+         status="seen: LIVE_OFDM_VTX_5805MHz (18.9 MHz video + 4.8 MHz uplink), LIVE_WALKSNAIL_UPLINK_5770MHz (4.73 MHz "
+                "goggle uplink alone: 433 BPSK subcarriers, 0.95 ms every 7.163 ms); device not confirmed",
+         source="waveshark issue #226: 802.16e OFDMA 20 MHz profile, 22.4 MSps, 2048 FFT, CP 1/8, 1729 used sc; "
+                "goggle uplink 938 us per frame, carriers +6..+438 (research file 02)"),
     dict(name="pmp450_like", tu_us=22.86, cp_us=1.43, scs_khz=43.75, bw_mhz=(18.5,), role="infrastructure",
          status="seen: tmpdata D_20260515-192148 / -192835, 5765.0 MHz, 2.5 ms TDD, Tu/3 preamble",
          source="Cambium PMP/PTP 450 (512 FFT at 22.4 MSps, CP 1/16): fixed-wireless ISP link, not a drone"),
@@ -148,7 +159,19 @@ def _slice(X, fs, f_off, half_bw, out_fs):
     m = np.arange(-kk, kk + 1)
     Y = np.zeros(M, complex)
     Y[m % M] = X[(k0 + m) % L]
-    return np.fft.ifft(Y) * (M / L), M * fs / L
+    return sfft.ifft(Y, workers=threads(), overwrite_x=True) * (M / L), M * fs / L
+
+
+def _slice32(X, fs, f_off, half_bw, out_fs):
+    """_slice in complex64 on the threaded FFT (the Walksnail preamble search: 13 slices per block)."""
+    L = len(X)
+    M = int(round(L * out_fs / fs))
+    k0 = int(round(f_off / fs * L))
+    kk = int(half_bw / fs * L)
+    m = np.arange(-kk, kk + 1)
+    Y = np.zeros(M, np.complex64)
+    Y[m % M] = X[(k0 + m) % L]
+    return sfft.ifft(Y, workers=-1) * np.float32(M / L), M * fs / L
 
 
 class _SliceCache:
@@ -405,7 +428,7 @@ def _cfo_cp(y, ofs, sym_starts):
         s = int(round(s))
         if s < 0 or s + N + cp > len(y):
             continue
-        v = np.vdot(y[s + N:s + N + cp], y[s:s + cp])             # sum y[n] y*[n+N]
+        v = np.sum(np.conj(y[s + N:s + N + cp]) * y[s:s + cp])    # sum y[n] y*[n+N] (no BLAS vdot: slow per call)
         acc += v; per.append(v)
     if not per:
         return None, []
@@ -451,6 +474,11 @@ def herelink_detect(x, fs, fc, X, ctx, info):
         if sub["accepted"]:
             accepted.append((sub["f_off"], c["z"]))
             out += em
+        elif sub.get("pss_no_sss"):                          # evidence for the blind link there (generic_detect)
+            info.setdefault("pss_no_sss", []).append(dict(
+                f_off=sub["f_off"], carrier_mhz=sub["carrier_mhz"], root=sub["root"], nid2=sub["nid2"],
+                window_snr_db=sub["window_snr_db"], purity=sub["purity"],
+                pss_instances=sub["pss_instances"], pss_total=sub["pss_total"]))
     return out
 
 
@@ -487,6 +515,11 @@ def hdzero_detect(x, fs, fc, X, ctx, info):
 PSS_FOLD_THRESHOLD = 7.0         # set from the null captures (see test_det_digital_vtx.py)
 PSS_PURITY_MIN = 0.5              # median q / pure-PSS q (see _herelink_refine)
 PSS_INSTANCE_Q = 6.0             # per-instance q at the fitted 5 ms grid (Exp(1) in noise)
+# Herelink is an LTE cell: its SSS (cell id) decodes down to PSS window SNR -2.8 dB, and every PSS instance lies on
+# the 5 ms grid at every SNR (AWGN sweep of the Herelink capture, test_det_digital_vtx). Without an SSS:
+PSS_NO_SSS_SNR = 1.0             # window SNR >= 0 dB and no SSS: not an LTE cell (Autel SkyLink: PSS every 5 ms,
+                                 # no SSS at +10.8 dB, CDRF EVO II 2457 MHz)
+PSS_ON_GRID_MIN = 0.5            # fewer than half the PSS instances on the 5 ms grid: chance hits (Autel 3 / 20)
 
 
 def _herelink_refine(x, fs, fc, X, cand, sr):
@@ -539,6 +572,15 @@ def _herelink_refine(x, fs, fc, X, cand, sr):
     if s_med > 0.15 and pur < PSS_PURITY_MIN:
         sub["reject_reason"] = f"PSS purity {pur:.3f} at window SNR {10 * np.log10(s_med):.1f} dB: partial ZC match " \
                                "(another 15 kHz system's sync), not an LTE PSS"
+        return [], sub
+    if not sss_ok and s_med >= PSS_NO_SSS_SNR:
+        sub["reject_reason"] = (f"LTE PSS at window SNR {10 * np.log10(s_med):.1f} dB but no SSS (cell id): Herelink's "
+                                "SSS decodes down to -2.8 dB, so this is another system's LTE-like sync")
+        sub.update(pss_no_sss=True, f_off=f_c, window_snr_db=round(float(10 * np.log10(s_med)), 1))
+        return [], sub
+    if not sss_ok and len(good) < PSS_ON_GRID_MIN * len(ok):
+        sub["reject_reason"] = (f"no SSS and only {len(good)} of {len(ok)} PSS instances on the 5 ms grid: "
+                                "chance correlations, not a Herelink frame")
         return [], sub
     # ---- acceptance: SSS decoded in the FDD position, or >= 3 on-grid PSS instances
     if not (sss_ok or len(good) >= 3):
@@ -732,12 +774,139 @@ def _occupied(yb, ofs, t_a, t_b, f_c, fc, n0, lo, hi):
 
 
 # ============================================================== generic: blind CP-OFDM links
-def generic_detect(x, fs, fc, X, ctx, info, exclude=()):
+WS_SYSTEM = "Walksnail Avatar"
+WS_MODEL = "Walksnail Avatar HD goggles / VRX (uplink to the air unit)"
+
+
+def walksnail_uplink(X, fs, fc, n, noise, out, info, log):
+    """Walksnail goggle / VRX uplink bursts found by their fixed preamble (walksnail.py), as ofdm_hop emissions
+    identified by that sync (system_id). They replace the blind CP hops / weak links of the same numerology they
+    cover (same carrier, same burst): the preamble search is the more sensitive and the better measured."""
+    links = WS.search(lambda f, h, r: _slice32(X, fs, f, h, r), fs, fc, n, noise, log=log)
+    info["walksnail_uplink"] = [dict(center_mhz=round((fc + lk["center_off"]) / 1e6, 3), n_bursts=len(lk["bursts"]),
+                                     z=round(lk["z"], 1), snr_db=round(lk["snr_db"], 1)) for lk in links]
+    if not links:
+        return out
+    tu_us, cp_us = WS.TU_S * 1e6, WS.CP_S * 1e6
+    name, matches = classify_numerology(tu_us, cp_us, WS.BW_HZ / 1e6)
+    chans = []
+    for lk in links:
+        if all(abs(lk["center_off"] - c) > 1e6 for c in chans):
+            chans.append(lk["center_off"])
+    ws = []
+    for lk in links:
+        lo, hi = (fc + lk["center_off"] - WS.BW_HZ / 2) / 1e6, (fc + lk["center_off"] + WS.BW_HZ / 2) / 1e6
+        per = WS.frame_period([t for t, _ in lk["bursts"]])
+        ev = [f"preamble: the fixed first 308.6 us of the uplink burst, coherent |ncc| sqrt(L) {lk['z']:.1f} "
+              f"(noise ~1, threshold {WS.Z_COH}), on {len(lk['bursts'])} burst(s) every {WS.FRAME_S * 1e3} ms",
+              "template from the bench captures of a Walksnail Avatar goggle uplink (2 sessions, correlation 0.98); "
+              "other Artosyn AR8030 links (BETAFPV ArtLynk, HGLRC Draco, ...) may share it: not measured"]
+        from spectrum_intel.core.drone_models import model_block
+        sid = dict(system=WS_SYSTEM, sequence="Walksnail goggle / VRX uplink preamble (3 fixed symbols, 308.6 us)",
+                   model=model_block(WS_SYSTEM, [WS_MODEL], ev, "inferred"))
+        feats = dict(numerology=name, matches=matches, role="drone", tu_us=round(tu_us, 3),
+                     symbol_us=round(tu_us + cp_us, 3), cp_us=round(cp_us, 3), cp_fraction=0.125,
+                     scs_khz=round(1e3 / tu_us, 3), hop_bw_mhz=round(WS.BW_HZ / 1e6, 2),
+                     hop_us=round(WS.BURST_S * 1e6, 1), n_hops=len(lk["bursts"]), n_channels=len(chans),
+                     hop_period_ms=None if per is None else round(per * 1e3, 3), paired_link_mhz=[],
+                     band_context=BI.uav_link_band(fc + lk["center_off"]), system_id=sid,
+                     preamble_z=round(lk["z"], 1), found_by="walksnail_preamble")
+        for t0, z in lk["bursts"]:
+            t1 = min(t0 + WS.BURST_S, n / fs)
+            snr = lk["snr_db"]
+            f = dict(feats, channel_mhz=round((lo + hi) / 2, 2), bw_mhz=round(hi - lo, 2),
+                     burst_us=round((t1 - t0) * 1e6, 1), n_symbols=int(round((t1 - t0) / (WS.TU_S + WS.CP_S))),
+                     fold_z=round(z, 1), tracked=False)
+            ws.append(Emission("digital_vtx", "ofdm_hop_10.94kHz", round(t0 * 1e6, 1), round(t1 * 1e6, 1),
+                               round(lo, 3), round(hi, 3), round((lo + hi) / 2, 3), round(snr, 1), 0.75, features=f))
+
+    def covered(e):
+        """a blind hop / weak link of this numerology that a preamble burst explains (same band, same time)"""
+        if abs(e.features.get("tu_us", 0) - tu_us) > 0.015 * tu_us:
+            return False
+        for w in ws:
+            ov = min(e.f_hi_mhz, w.f_hi_mhz) - max(e.f_lo_mhz, w.f_lo_mhz)
+            if ov < 0.5 * min(e.f_hi_mhz - e.f_lo_mhz, w.f_hi_mhz - w.f_lo_mhz):
+                continue
+            if e.label.endswith("_lowsnr") or (e.start_us < w.end_us and w.start_us < e.end_us):
+                return True
+        return False
+    return [e for e in out if not covered(e)] + ws
+
+
+LB_CONF = 0.8                        # a link identified by the Lightbridge preamble ("-like": generation unknown)
+
+
+def lightbridge_links(X, fs, fc, n, noise, out, info, log):
+    """DJI Lightbridge video downlinks found by their fixed comb-2 preamble (lightbridge.py). A blind link of this
+    numerology whose band the preamble's band covers by more than half is that link: its emissions get the system_id
+    (and lose the transmit-stream claim, which the bench does not support for Lightbridge). With no such blind link
+    (below the CP floor), one emission per preamble is reported, replacing any weak (low_snr) link of this numerology
+    it covers."""
+    links = LB.search(lambda f, h, r: _slice32(X, fs, f, h, r), fs, fc, n, noise, log=log)
+    info["lightbridge"] = [dict(center_mhz=round((fc + lk["center_off"]) / 1e6, 3), n_preambles=len(lk["bursts"]),
+                                z=round(lk["z"], 1), snr_db=round(lk["snr_db"], 1)) for lk in links]
+    if not links:
+        return out
+    tu_us, cp_us = LB.TU_S * 1e6, LB.CP_S * 1e6
+    for lk in links:
+        car = (fc + lk["center_off"]) / 1e6
+        lo, hi = car - LB.BW_HZ / 2e6, car + LB.BW_HZ / 2e6
+        times = [t for t, _ in lk["bursts"]]
+        per = LB.frame_period(times)
+        ev = [f"preamble: one fixed comb-2 symbol (even subcarriers, no CP), coherent |ncc| sqrt(L) {lk['z']:.1f} "
+              f"(noise ~1, threshold {LB.Z_COH}) at {car:.3f} MHz, {len(times)} preamble(s)"
+              + (f" every {per * 1e3:.3f} ms" if per else ""),
+              "template from the user's Phantom capture (ground truth Lightbridge, generation unknown); the same "
+              "preamble in another Phantom 4 session (14 ms apart again)"]
+        sid = CAT.preamble_sid("lightbridge", ev)
+        pre = dict(preamble_z=round(lk["z"], 1), preamble_times_ms=[round(t * 1e3, 3) for t in times],
+                   preamble_period_ms=None if per is None else round(per * 1e3, 3), n_preambles=len(times),
+                   preamble_carrier_mhz=round(car, 4))
+
+        def same(e):
+            if not e.label.startswith("ofdm_link") or abs(e.features.get("tu_us", 0) - tu_us) > 0.015 * tu_us:
+                return False
+            ov = min(e.f_hi_mhz, hi) - max(e.f_lo_mhz, lo)
+            return ov > 0.5 * min(e.f_hi_mhz - e.f_lo_mhz, hi - lo)
+        mine = [e for e in out if same(e) and not e.label.endswith("_lowsnr")]
+        if mine:
+            for e in mine:
+                F = dict(e.features, system_id=sid, found_by="blind_cp+lightbridge_preamble", **pre)
+                tx = F.get("tx_antennas") or {}
+                if tx.get("tx_antennas") is not None:
+                    F["tx_antennas"] = dict(tx, tx_antennas=None, verdict="not_claimed", measured_verdict=tx.get("verdict"),
+                                            note=f"measured {tx.get('verdict')} ({tx.get('note')}); not claimed for "
+                                                 "Lightbridge: the other Phantom 4 capture of the same preamble "
+                                                 "measures 'unknown', and no Alamouti pairing was verified")
+                    F["system_candidates"] = CAT.candidates(F["tu_us"], F["cp_fraction"], F["bw_mhz"],
+                                                            F["carrier_mhz"], None, F.get("frame_period_ms"))
+                e.features = F
+                e.confidence = max(e.confidence, LB_CONF)
+            continue
+        out = [e for e in out if not (same(e) and e.label.endswith("_lowsnr"))]
+        name, matches = classify_numerology(tu_us, cp_us, LB.BW_HZ / 1e6)
+        feats = dict(numerology=name, matches=matches, role="drone", tu_us=round(tu_us, 3),
+                     symbol_us=round(tu_us + cp_us, 3), cp_us=round(cp_us, 3), cp_fraction=0.125,
+                     scs_khz=round(1e3 / tu_us, 3), bw_mhz=round(hi - lo, 2), carrier_mhz=round(car, 3),
+                     used_subcarriers=LB.USED_SC, link_snr_db=round(lk["snr_db"], 1),
+                     band_context=BI.uav_link_band(fc + lk["center_off"]), system_id=sid,
+                     found_by="lightbridge_preamble", **pre)
+        for t0, z in lk["bursts"]:
+            t1 = min(t0 + LB.PRE_S, n / fs)
+            out.append(Emission("digital_vtx", "ofdm_link_10.94kHz", round(t0 * 1e6, 1), round(t1 * 1e6, 1),
+                                round(lo, 3), round(hi, 3), round(car, 3), round(lk["snr_db"], 1), LB_CONF,
+                                features=dict(feats, burst_us=round((t1 - t0) * 1e6, 1), fold_z=round(z, 1))))
+    return out
+
+
+def generic_detect(x, fs, fc, X, ctx, info, exclude=(), analog=()):
     """Every CP-OFDM link with Tu >= 10 us, whatever its make (blind.py): one Emission per burst,
     family digital_vtx, label ofdm_link_<SCS>kHz; the numerology table names what it resembles. Then
     the hopping narrowband CP-OFDM links (RC uplinks, blind_hops): label ofdm_hop_<SCS>kHz.
     A link over more than half of whose band an `exclude` emission of the same Tu lies (Herelink, found by its
-    PSS: 66.67 us; HDZero, found by its pilots: 37.93 us) is left to it."""
+    PSS: 66.67 us; HDZero, found by its pilots: 37.93 us) is left to it. analog: (lo, hi) offsets from fc (Hz)
+    of line-locked analog FM videos (the analog_vtx receiver's emitters); candidates there are not searched."""
     usable = min(fs, 56e6) / 2
     noise = C.noise_floor_psd(x)["floor_power_per_sample"]
     log = info.setdefault("generic_log", []).append
@@ -749,9 +918,20 @@ def generic_detect(x, fs, fc, X, ctx, info, exclude=()):
     def cellular(off):
         return BI.cellular_at(fc + off) and BI.cellular_at(fc - off)
 
+    video = [(lo - ANALOG_VIDEO_MARGIN * (hi - lo), hi + ANALOG_VIDEO_MARGIN * (hi - lo)) for lo, hi in analog]
+
+    def skip(off):
+        return cellular(off) or any(lo <= off <= hi for lo, hi in video)
+
     sl = _SliceCache(X, fs)
     links = BL.blind_links(sl, fs, fc, usable, noise, log=log, tf=tf,
-                           keep_slice_snr=SYNC_SNR_MIN, skip=cellular)
+                           keep_slice_snr=SYNC_SNR_MIN, skip=skip)
+    # a slice centred beside the video still holds it (61.44 MSps: 10 / 20 MHz slices), so a confirmed "link" whose
+    # centre lies in the video's band is the video's line repetition (PAL 5740: Ts 63.978 us = one 64 us line);
+    # dropped before it seeds the hop search at its numerology
+    for lk in [lk for lk in links if any(lo <= lk["cen"] <= hi for lo, hi in video)]:
+        log(f"  Tu {lk['tu'] * 1e6:.2f} us at {(fc + lk['cen']) / 1e6:.3f} MHz: inside an analog video, dropped")
+        links.remove(lk)
     out = []
     info["generic_links"] = []
     for lk in links:
@@ -799,8 +979,21 @@ def generic_detect(x, fs, fc, X, ctx, info, exclude=()):
                    and q["frame_phase_spread_us"] < SYNC_FRAME_SPREAD_US]
         if on_grid:
             fr_ms = on_grid[0]["frame_us"] / 1e3
+        # an LTE PSS without SSS inside the band (herelink_detect rejected it as a cell): the system's sync evidence
+        pss = [p for p in info.get("pss_no_sss", ()) if lk["lo"] <= p["f_off"] <= lk["hi"]]
+        if pss and abs(scs - 15.0) < 0.5:
+            feats["lte_pss"] = dict({k: v for k, v in max(pss, key=lambda p: p["window_snr_db"]).items()
+                                     if k != "f_off"}, sss="absent")
         feats["system_candidates"] = CAT.candidates(tu_us, cp_us / tu_us, lk["bw"] / 1e6, (fc + lk["cen"]) / 1e6,
-                                                    feats["tx_antennas"].get("tx_antennas"), fr_ms)
+                                                    feats["tx_antennas"].get("tx_antennas"), fr_ms,
+                                                    lte_sync="pss_no_sss" if "lte_pss" in feats else None)
+        sc_ = feats["system_candidates"]
+        if (not feats.get("system_id") and sc_ and CAT.LTE_PSS_NO_SSS in sc_[0]["matched"]
+                and all(c.startswith("BW") for c in sc_[0]["conflicts"])
+                and (len(sc_) < 2 or sc_[0]["score"] - sc_[1]["score"] >= 2)):
+            # inferred from the sync + numerology: "-like". The width alone may conflict (Autel adapts it: 3.5-18 MHz
+            # measured on one EVO II)
+            feats["system_like"] = sc_[0]["system"]
         info["generic_links"].append({k: v for k, v in feats.items() if k != "cfo_note"})
         if low:
             # a far / minimal-hardware drone: CP-OFDM confirmed over the whole capture but each burst is below the
@@ -823,7 +1016,7 @@ def generic_detect(x, fs, fc, X, ctx, info, exclude=()):
     # hopping narrowband CP-OFDM links (RC uplinks), searched at the numerologies above and the drone
     # families': one Emission per hop, family digital_vtx, label ofdm_hop_<SCS>kHz
     info["generic_hops"] = []
-    for hk in BL.blind_hops(sl, fs, fc, usable, links, log=log, skip=cellular):
+    for hk in BL.blind_hops(sl, fs, fc, usable, links, log=log, skip=skip):
         tu_us, ts_us = hk["tu"] * 1e6, hk["ts"] * 1e6
         cp_us = ts_us - tu_us
         scs = 1e3 / tu_us
@@ -847,6 +1040,13 @@ def generic_detect(x, fs, fc, X, ctx, info, exclude=()):
                      fold_z=round(h["z"], 1), contrast_db=round(h["contrast"], 1), tracked=bool(h["tracked"]))
             out.append(Emission("digital_vtx", lab, round(h["t0"] * 1e6, 1), round(h["t1"] * 1e6, 1), round(lo, 3),
                                 round(hi, 3), round((lo + hi) / 2, 3), round(snr, 1), conf, features=f))
+    out = walksnail_uplink(X, fs, fc, len(x), noise, out, info, log)
+    out = lightbridge_links(X, fs, fc, len(x), noise, out, info, log)
+    # a weak unsegmented link whose band is at least half covered by verified hops of its numerology is those hops
+    hops = [e for e in out if e.label.startswith("ofdm_hop")]
+    out = [e for e in out if not (e.label.endswith("_lowsnr") and any(
+        abs(e.features.get("tu_us", 0) - h.features["tu_us"]) < 0.015 * h.features["tu_us"]
+        and min(e.f_hi_mhz, h.f_hi_mhz) - max(e.f_lo_mhz, h.f_lo_mhz) >= 0.5 * (e.f_hi_mhz - e.f_lo_mhz) for h in hops))]
     return out
 
 
@@ -866,7 +1066,7 @@ def detect(x, fs, fc, ctx=None):
         out += hdzero_detect(x, fs, fc, X, ctx, info)
     if ctx.get("generic", True):
         excl = [e for e in out if e.family in ("herelink", "hdzero")]
-        out += generic_detect(x, fs, fc, X, ctx, info, exclude=excl)
+        out += generic_detect(x, fs, fc, X, ctx, info, exclude=excl, analog=ctx.get("analog_video", ()))
     out.sort(key=lambda e: (e.start_us, e.center_mhz))
     return out
 

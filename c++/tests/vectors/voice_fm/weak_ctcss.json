@@ -1,0 +1,106 @@
+{
+ "fs": 250000.0,
+ "fc": 446100000.0,
+ "candidates": [
+  {
+   "f_hz": 446093662.7753399,
+   "peak_db": 6.9411940574646,
+   "width_hz": 1945.35284019625,
+   "noise_density": 0.00015942771899053206,
+   "noise_local": 0.00015942771899053206,
+   "weak": true
+  }
+ ],
+ "measure": [
+  {
+   "f_hz": 446093769.4729478,
+   "keyed_s": 0.66,
+   "duration_s": 0.8,
+   "envelope_cv": 0.5111915469169617,
+   "subaudible": {
+    "type": "CTCSS",
+    "ctcss_hz": 88.5,
+    "ctcss_measured_hz": 88.5,
+    "ctcss_snr_db": 29.6,
+    "ctcss_standard": true,
+    "ctcss_deviation_hz": 517.0
+   },
+   "snr_db": -4.883017746625417,
+   "peak_db": 6.9411940574646,
+   "weak": true,
+   "keying_resolved": true
+  }
+ ],
+ "detect_s": 0.0148162841796875,
+ "emissions": [
+  {
+   "family": "voice_fm",
+   "label": "nbfm_voice_pmr446_ch8",
+   "start_us": 0.0,
+   "end_us": 800000.0,
+   "f_lo_mhz": 446.0875194729478,
+   "f_hi_mhz": 446.1000194729478,
+   "center_mhz": 446.09376947294777,
+   "snr_db": -4.9,
+   "confidence": 0.85,
+   "decoded": {
+    "type": "CTCSS",
+    "ctcss_hz": 88.5,
+    "ctcss_measured_hz": 88.5,
+    "ctcss_snr_db": 29.6,
+    "ctcss_standard": true,
+    "ctcss_deviation_hz": 517.0
+   },
+   "features": {
+    "center_mhz": 446.093769,
+    "channel_bw_khz": 12.5,
+    "keyed_s": 0.66,
+    "keyed_fraction": 0.825,
+    "envelope_cv": 0.511,
+    "snr_db": -4.9,
+    "weak_signal": true,
+    "keying_resolved": true,
+    "evidence": [
+     "narrowband carrier below the FM threshold: narrow spectral peak over the local floor, keyed 10 ms frames over the floor (statistical margin), constant envelope for its SNR",
+     "keyed 0.66 s, S/N -4.9 dB in +-10 kHz",
+     "CTCSS 88.5 Hz (+29.6 dB)",
+     "PMR446 channel 8 (+19 Hz)"
+    ],
+    "service": "PMR446",
+    "channel": 8,
+    "nominal_mhz": 446.09375,
+    "offset_hz": 19,
+    "offset_ppm": 0.04,
+    "receiver_ppm_applied": 0.0,
+    "type": "CTCSS",
+    "ctcss_hz": 88.5,
+    "ctcss_measured_hz": 88.5,
+    "ctcss_snr_db": 29.6,
+    "ctcss_standard": true,
+    "ctcss_deviation_hz": 517.0,
+    "segments_s": [
+     [
+      0.0,
+      0.03
+     ],
+     [
+      0.07,
+      0.36
+     ],
+     [
+      0.39,
+      0.49
+     ],
+     [
+      0.53,
+      0.57
+     ],
+     [
+      0.6,
+      0.8
+     ]
+    ]
+   }
+  }
+ ]
+}

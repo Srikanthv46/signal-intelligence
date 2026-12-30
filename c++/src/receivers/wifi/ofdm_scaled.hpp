@@ -31,9 +31,11 @@ struct Numerology {
          symbol_line_over_median = 0;
   std::optional<double> clock_hz, clock_measured_hz, occupied_over_clock;
   std::optional<std::string> reject;
+  std::optional<std::string> clock_from;  // python "clock_from": "T_u" (box mode, symbol period unresolved)
   Json json() const;
 };
-std::optional<Numerology> numerology(const cfvec& x, double fs, double fc, const Band& band);
+// box (python box): the occupied width is the box's span, and an unresolved symbol period gives the clock from T_u
+std::optional<Numerology> numerology(const cfvec& x, double fs, double fc, const Band& band, bool box = false);
 
 // python Link
 struct Link {
@@ -45,5 +47,20 @@ struct Link {
 };
 // python scan(x, fs, fc)
 std::vector<Link> scan(const cfvec& x, double fs, double fc, size_t max_bands = 12, size_t max_unions = 4);
+
+// python scan_bands(x, fs, fc, bands, gate_power, valid_end, half_hz, box): numerology, then the time-scaled decode
+// of each band. Box mode: gate_power false, valid_end = where the box's samples end, half_hz = the box's passband
+// half-width about fc (subcarriers beyond it erased), box true.
+struct ScanOpts {
+  bool gate_power = true;
+  int64_t valid_end = -1;
+  std::optional<double> half_hz;
+  bool box = false;
+};
+std::vector<Link> scan_bands(const cfvec& x, double fs, double fc, const std::vector<Band>& bands,
+                             const ScanOpts& opts = {});
+// python _spectrogram_len(fs) / box_band(n, fs, f_lo, f_hi): a band for one box, every frame active
+size_t spectrogram_len(double fs);
+Band box_band(size_t n, double fs, double f_lo, double f_hi);
 
 }  // namespace si::rx::wifi::scaled

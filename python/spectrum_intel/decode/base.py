@@ -21,6 +21,8 @@ Every hook is optional (the defaults do nothing):
                                       plugin explains (e.g. analog VTX sidebands); returns the new list
     frequency_label_check(signals)    {"offset_mhz", "suspect", ...} if the plugin's decodes prove the
                                       capture's centre-frequency label wrong (the pipeline re-analyses)
+    box_signals(ctx)                  box mode (analyze.analyze_box): signals found in one detection box, or None when
+                                      the receiver has no box mode; ctx.cache["box"] holds the box (span, padding)
     postprocess(ctx, signals)         report-level extras, e.g. {"emitters": [...]}
     finalize_report(rep)              edit the report dict after signal ids are final
 
@@ -77,6 +79,13 @@ class Decoder:
         channel / carrier), built from a capture-wide run. Energy signals they
         explain are absorbed by the pipeline."""
         return []
+
+    def box_signals(self, ctx: DecodeContext) -> list[Signal] | None:
+        """Optional: the receiver on one detection box (analyze.analyze_box). ctx.cap is the box with
+        ctx.cache["box"]["pad_s"] of zeros at both ends; ctx.cache["box"] has f_lo_hz / f_hi_hz (the passband the
+        box was filtered to), duration_s (the box itself) and n_pad. Report every time (bursts and decoded
+        fields) in the box itself: padded sample k is box time (k - n_pad) / fs. None: no box mode (skipped)."""
+        return None
 
     def arbitrate(self, signals: list[Signal], ctx: DecodeContext) -> list[Signal]:
         return signals

@@ -16,9 +16,17 @@
     symbol: mean coherence ≥ 0.2 and ≥ 4× that of the data carriers ±2 beside them (real link 0.95 vs 0.09 at 14 dB;
     Wi-Fi 0.30 vs 0.25; Walksnail-like / DJI / noise ≤ 0.14). Preamble = symbols that repeat one of the next four
     (|ρ| > 0.3; data ~0.035); two preambles give the frame period.
+    **Low-SNR path (2026-12-23):** a link is also accepted when the pilots, summed coherently over carriers ×
+    symbols, give z = |Σq|² / Σ|q|² ≥ 40 (q: symbol-to-symbol pilot products normalised per carrier, floor
+    0.25 × median; z ~ Exp(1) for noise) and the pilot coherence is still ≥ 1.6× the data carriers. The carrier
+    offset is the one with the largest z (`pilot_z` in the link and the search log). Measured on the real capture
+    with added noise (2 M samples, 4 seeds): z 113–124 at −12 dB, 73–82 at −13 dB, 47–53 at −14 dB (4/4 found),
+    29–35 at −15 dB (0/4). Noise: 30 blocks on 6 centre frequencies, max z 19.8, no link; 18 non-HDZero captures
+    (Wi-Fi, Walksnail, DJI O2 / O4 / O4+, analog video, CDRF drones): max z 23.4 (DJI O4), no link.
   - **Result:** label `HDZero digital FPV video link` (0.9, partial): channel, carrier, CFO / ppm, frame period and
     fps, SNR, `model` (every HDZero VTX, unresolved: identical on air apart from power). Sensitivity on the real
-    capture with added noise: found to about −6 dB link SNR (32 ms), frame rate to −3 dB; 65 k-sample blocks (1 ms)
+    capture with added noise: found to −14 dB in-band SNR (32 ms; −6 dB before the low-SNR path), frame rate to
+    −3 dB; 65 k-sample blocks (1 ms)
     are found in 3 ms. Cost ~0.1 s per in-band channel on a 2 M-sample block. Blind links of the same Tu over the
     HDZero band are left to it. The 17 MHz narrow mode (Nano 90) and Shark Byte are not measured and not searched.
 - **CubePilot Herelink:** an LTE Rel-8 downlink PHY used in the 2.4 GHz ISM band (and searched at 5 GHz), with a 5 ms TDD rhythm.
@@ -40,6 +48,16 @@ link is measured, not decoded (`partial`, label `-like` or `unknown`).
     and a link is rejected below 0.5. DJI OcuSync's sync symbol also repeats every 5 ms and partly matches the PSS.
   - Measured purity: real Herelink stays at 0.62 or more down to its sensitivity limit; DJI scores 0.10–0.35.
     At the old limit of 0.35, a far 10 MHz Mini 2 (D_20260916-171218, purity 0.351) was labelled Herelink.
+  - **Cell id required when strong (2026-12-20):** Herelink is an LTE cell, and its SSS (cell id) decodes down to a
+    PSS window SNR of −2.8 dB; every one of its PSS instances lies on the 5 ms grid at every SNR (AWGN sweep). So a
+    PSS at ≥ 0 dB window SNR with no SSS, or with fewer than half its instances on the grid, is not Herelink. The
+    Autel EVO II (CDRF, 2457 MHz) sends an LTE PSS every 5 ms with no SSS at +10.8 dB (purity 0.50–0.56) and was
+    labelled Herelink 0.99 before; weak Autel blocks had 3 of 20 instances on the grid.
+  - **The rejected PSS is evidence:** it is recorded (`info["pss_no_sss"]`) and attached to the blind link whose
+    band holds it (`lte_pss`, `sss: absent`). The catalog counts "LTE PSS without SSS" as a match for Autel SkyLink
+    and a conflict for Herelink; when Autel then leads by ≥ 2 and only the width conflicts (Autel changes its width:
+    3.5–18 MHz on one EVO II), the link is "Autel SkyLink-like drone video link" (`system_like`, 0.6, model
+    candidates EVO II / Lite+ / Nano / Max).
 - **Blind CP-OFDM links** (`blind.py`). Every OFDM symbol ends with a copy of its first Tu seconds; that is found
   without knowing the vendor, and below the noise floor:
   1. **scan:** each 10 / 20 MHz slice (half-overlapping; one slice for a narrow capture) is time-AGC'd (20 µs
@@ -81,7 +99,58 @@ link is measured, not decoded (`partial`, label `-like` or `unknown`).
     `OFDM drone video link-like (… numerology)`, confidence 0.6), `infrastructure` (`OFDM fixed-wireless
     link-like`, 0.6) or unknown (`unknown OFDM (TDD) link`, 0.45).
 
-- **Hopping links** (`blind_hops`). An RC uplink hop (O4: a one-symbol preamble, an 8 µs gap, 10 symbols) is too
+- **Walksnail goggle / VRX uplink, by its preamble** (`walksnail.py`, bench 2026-12-22). Every uplink burst
+  (0.95 ms every 7.163 ms, 433 BPSK subcarriers = 4.74 MHz) starts with the same 308.6 µs in both captures
+  (correlation 0.98): a fixed preamble. The template (`walksnail_tpl.py`, int8 I/Q at 11.2 MS/s, generated with the
+  C++ table by `c++/src/receivers/digital_vtx/gen_walksnail_tpl.py` from `LIVE_WALKSNAIL_UPLINK_5770MHz`) is
+  resampled to the slice rate (the fast FFT length nearest 11.2 MS/s for the block). Per 9 MHz slice every 4 MHz across
+  5.1–6.0 GHz ∩ the capture:
+  1. delay-multiply y[n]·y*[n+64] correlated with the template's own product (no carrier search needed), robust z;
+  2. candidates: up to 8 from the z folded over the 7.163 ms frame (+ the frames' local peaks), up to 4 raw (z ≥ 6);
+  3. coherent |ncc|·√L over every carrier (FFT of the matched product, 2× padded, then ±1 kHz) at ±4 samples ≥ 8
+     (noise maximum over 9,589 checks: 5.2);
+  4. purity: when the band holds ≥ 2× its noise, the preamble must explain ≥ half the above-noise band power (real
+     bursts 0.90–0.99; a chance match inside the Walksnail video 0.10, one-symbol echoes of real bursts ≤ 0.12);
+  5. the other frames at the found carrier (±40 µs by FFT correlation, ±1 kHz) ≥ 6 and pure.
+  Emissions `ofdm_hop_10.94kHz` with `system_id` (Walksnail Avatar, sync-identified, "-like"), `preamble_z`,
+  `found_by: walksnail_preamble`, SNR from the bursts' band energy over the noise floor; they replace the blind CP
+  hops / weak links of that numerology they cover. AWGN on the bench capture (`test_walksnail.py`, sweep): every
+  burst in 16/16 blocks at 0 / −6 / −8 dB in-band SNR (carrier anywhere in the slice), 10/16 at −10 dB, 4/16 at
+  −12 dB; no false link in noise-only blocks (10 + 5 test blocks on the final code, 38 on earlier versions). ~0.8 s per block in Python, ~0.25 s in C++.
+- **DJI Lightbridge video downlink, by its preamble** (`lightbridge.py`, bench 2026-12-30,
+  `bench/ofdm_2427_20260130/`). User ground truth: one DJI Phantom flying, Lightbridge, generation unknown
+  (`testdata/live/LIVE_DJI_LIGHTBRIDGE_PHANTOM_2425MHz`). PHY: 1024-FFT at 11.2 MS/s (10.9375 kHz, Tu 91.43 µs),
+  CP 128 (1/8), 864 used subcarriers (−432..+432, DC null, 9.46 MHz), bursts of irregular length (0.5–10 ms). Some
+  bursts start with **one fixed 1024-sample symbol on the even subcarriers only** (two identical 512-sample halves),
+  **without a cyclic prefix** (its CP slot is the burst's power ramp), **every 14.000 ms**. The two instances in the
+  capture correlate 0.91; the same symbol is in `testdata/DJI_Phantom_4_20251119-182450` (another session; same
+  sequence on every sub-band, 14.0 ms apart again), so it belongs to the protocol. It is not a Zadoff-Chu sequence.
+  The template (`lightbridge_tpl.py`, the phase-aligned mean of the two instances, generated with the C++ table by
+  `c++/src/receivers/digital_vtx/gen_lightbridge_tpl.py`) runs on the common engine `preamble.py`, which is also
+  Walksnail's: slices of ~16.8 MS/s (±7 MHz, every 3 MHz across 2.400–2.4835 and 5.725–5.850 GHz in the
+  capture), delay-multiply candidates folded over 14 ms, a coherent check over every carrier ≥ 8, then purity **or**
+  carrier-by-carrier **sequence coherence** ≥ 0.75. Sequence coherence is the coherence of the adjacent products of
+  X_k·T_k* over the template's occupied carriers. Multipath lowers purity but not the coherence: the Phantom 4
+  preamble has purity 0.39 and coherence 0.89. Walksnail video's comb-2 training symbol scores z ≈ 15 with
+  coherence 0.47 and is dropped. The search then tracks the other preambles 14 ms apart.
+  - A blind link of this numerology that the preamble band covers by more than half gets `system_id`. The label
+    is "DJI Lightbridge-like video downlink (Phantom; generation not identified)", confidence 0.8. The model block
+    lists Phantom 3 Professional / Advanced, Phantom 4, Phantom 4 Pro / Advanced, Inspire 1 / 2, Matrice 600 and
+    Lightbridge / Lightbridge 2 (standalone), unresolved.
+  - The link's `tx_antennas` claim is dropped (`verdict: not_claimed`, `measured_verdict` kept). This capture
+    measured `2tx_stbc_like` on one run, the Phantom 4 capture of the same preamble measured `unknown`, and no
+    Alamouti pairing was verified.
+  - Below the CP floor, one `ofdm_link_10.94kHz` emission per preamble is reported (`found_by:
+    lightbridge_preamble`). It replaces any weak link of this numerology that it covers.
+  - AWGN on the capture (`bench/ofdm_2427_20260130/lb_sweep.py`): found in 3/3 seeds at −6 and −9 dB in-band
+    SNR, 2/3 at −11 dB and 1/3 at −12 / −13 dB. The candidate stage is the limit: when found, the coherent z at
+    −12 dB is still ~10.
+  - With the full receiver (`bench/lowsnr/sweep.py`, case `dji_lightbridge`, 3 seeds), the detect threshold
+    went from −6 dB (blind CP path only) to −9 dB.
+  - No false link in 16 noise-only blocks (2.4 / 5.8 GHz) or in 19 other 2.4 / 5.8 GHz testdata captures: Wi-Fi,
+    DJI O2 / O4 / O4+, Walksnail video and uplink, Autel, Skydio, Anafi, ELRS, jammer, oven.
+  - Cost: ~0.4 s per block in C++ (16 slices) and ~0.9 s in Python, only when the block overlaps those bands.
+ (O4: a one-symbol preamble, an 8 µs gap, 10 symbols) is too
   short and too spread in frequency for the capture-level scan:
   1. numerologies: every blind link's, then the drone families' (15 kHz and 30 kHz, normal CP) — a drone's uplink
      shares its video numerology;
@@ -113,15 +182,15 @@ Measured here on real captures (blind, no protocol receiver), plus public inform
 | DJI OcuSync 2 (Mini 2) video | 15 kHz / 66.67 µs (LTE-like) | 4.7 µs (1/14, LTE normal) | 9 / 18 MHz | TDD, bursts of 1–5 ms, ZC sync | DJI_Mini_2, D_20260515-*, test_signal 2484 MHz |
 | DJI O4 (Mini 4 Pro) video | 30 kHz / 33.33 µs | 2.34 µs (1/14) | 9 / 18 MHz (40 MHz mode exists) | 2.5 ms frame, ~1.7 ms bursts; comb-4 repeated reference; can re-time mid-capture | DJI_Mini_Pro_4, D_20260609-151042, test_signal ch0 |
 | HDZero (Freestyle V2) video, 27 MHz mode | 26.367 kHz / 37.926 µs (1024 at 27 MSps) | 1.185 µs (1/32): too short for the blind scan, found by the `hdzero` pilot path | 23.44 MHz (889 sc) | continuous; per-frame preamble every 16.66 ms (60 fps) | LIVE_HDZERO_5658MHz |
-| DJI Lightbridge 2 (Phantom 4) video — inferred | 10.94 kHz / 91.43 µs (802.16e: 1024 FFT at 11.2 MSps) | 11.4 µs (1/8) | 10.3 MHz | long bursts (4–10 ms), 61 % duty | DJI_Phantom_4 (2426.1 MHz true) |
+| DJI Lightbridge video (Phantom; user ground truth, generation unknown) | 10.94 kHz / 91.43 µs (802.16e: 1024 FFT at 11.2 MSps) | 11.4 µs (1/8) | 9.46 MHz (864 sc + DC null) | irregular bursts 0.5–10 ms; comb-2 preamble (no CP) every 14.000 ms | `LIVE_DJI_LIGHTBRIDGE_PHANTOM_2425MHz` (2425.515 MHz), DJI_Phantom_4 (2426.5 MHz true): same preamble |
 | DJI OcuSync 2 RC uplink | 15 kHz, 72 subcarriers | LTE | 1.1 MHz, hopping | 0.51 ms hops | `dji` receiver; blind: `blind_hops` (D_20260916, 4 of 5) |
 | DJI O4 RC uplink | 30 kHz / 33.33 µs | 2.34 µs (72/1024) | 4.4 MHz, hopping (5747.5 / 5762.4 / 5792.5 MHz seen) | 0.41 ms hops (1 preamble symbol, 8 µs gap, 10 symbols), 2.5 ms cadence, TDD with the video | `blind_hops` (D_20260609-151042 ch0–3, test_signal 2484 MHz at ~2510 MHz) |
 | DJI O4+ RC uplink (Mini 5 Pro, user-annotated) | 15 kHz / 66.67 µs | 4.69 µs (normal) | 4.39 MHz (~293 sc), hopping (5752.5 / 5792.5 MHz seen) | ~0.8 ms hops on the video's 5 ms frame (3.03–3.06 ms into it); `hop_model` → Mini 5 Pro-like | `blind_hops` (`LIVE_DJI_O4PLUS_MINI5PRO_5770MHz`, 3 of 4; the 4th collides with Wi-Fi PPDUs in its band) |
 | DJI Wi-Fi link (Spark / Mavic Air class) | 802.11a at a 5 MHz clock: 78.125 kHz / 12.8 µs | 1/4 | 4.4 MHz | CSMA | `wifi_ofdm_scaled` (D_20251119-183758) |
 | Herelink | 15 kHz (LTE Rel-8 DL) | LTE normal | 18 MHz | 5 ms TDD | Herelink_20251125 |
 | Microhard pDDL / data links | 802.11n at an 11 MHz clock: 171.9 kHz / 5.82 µs | 1/4 | 9.8 MHz | CSMA | `wifi_ofdm_scaled` (D_20260211-*) |
-| Walksnail Avatar (public; matched live, device unconfirmed; data 2-TX STBC-like) | 10.94 kHz (802.16e 20 MHz, 2048 FFT) | 1/8 | 18.9 MHz (1729 subcarriers, DC used) | TDD 6.67 ms frame, 5.8–6.4 ms bursts; 4.8 MHz BPSK-like uplink bursts (0.94 ms) in the gaps | `testdata/live/LIVE_OFDM_VTX_5805MHz` (5805.07 MHz) |
-| Autel SkyLink (public) | 15 kHz | LTE | 9 MHz video, 1.1 MHz uplink | – | no sample |
+| Walksnail Avatar (public; matched live, device unconfirmed; data 2-TX STBC-like) | 10.94 kHz (802.16e 20 MHz, 2048 FFT) | 1/8 | 18.9 MHz (1729 subcarriers, DC used) | TDD 6.67 ms frame, 5.8–6.4 ms bursts; 4.8 MHz BPSK-like uplink bursts (0.94 ms) in the gaps | `testdata/live/LIVE_OFDM_VTX_5805MHz` (5805.07 MHz); the **goggle uplink alone** (no video, 2026-12-22): 433 BPSK subcarriers (4.73 MHz) 2.5 MHz above the channel centre, 0.95 ms every 7.163 ms, found by the hop search (10.94 kHz CP 1/8 is now a hop family) and named by its timing (`catalog.HOP_MODELS`), and **identified by its preamble** (`walksnail.py`, below; also far below the noise) → `LIVE_WALKSNAIL_UPLINK_5770MHz` |
+| Autel SkyLink (public; EVO II measured on CDRF) | 15 kHz | LTE | 9 MHz video (EVO II: 3.5–18 MHz, changes in flight), 1.1 MHz uplink | 5.004 ms frame, one ~3.9 ms burst; LTE PSS (N_ID2 2) every 5 ms, **no SSS** | `testdata/live/CDRF_AUTEL_EVO2_2457MHz_{a,b}` (local only) |
 | Cambium PMP 450 (fixed wireless, not a drone) | 43.75 kHz / 22.86 µs | 1/16 | 18.5 MHz | 2.5 ms TDD, Tu/3 preamble | D_20260515-192148 / -192835 (5765 MHz) |
 
 Common to every drone video link here: CP-OFDM, 1–40 MHz, a TDD frame (2.5–10 ms) with long bursts, in the 2.4 /
@@ -182,13 +251,18 @@ Common to every drone video link here: CP-OFDM, 1–40 MHz, a TDD frame (2.5–1
      - `arbitrate` (`_drop_explained_unknown_hops`) drops a whole train when another receiver's signal (Bluetooth, RC
        link, DJI, Wi-Fi, blind OFDM) covers ≥ 30 % of its channels (> half the hop width, overlapping in time), and
        records it in that signal's `explained_receiver_detections`.
+     - The same rule drops a train named only from its hop timing ("…-like hopping link (hop timing)") when the other
+       receiver DECODED those hops (status `success`, e.g. CRC-verified). Example (2026-12-16,
+       `testdata/live/LIVE_FLRC_1M3_IDLE_2440MHz`): Semtech FLRC packets (1.35 MHz × 0.91 ms every 1.06 ms) also fit
+       the Autel SkyLink uplink timing (1.2 MHz × 0.8 ms ± 15 / 20 %), and the report carried both labels.
      - Synthetic: a 2 MHz × 0.9 ms / 3.7 ms train on 7 channels is reported (270.3 hops/s); a Bluetooth-like 1 MHz ×
        0.366 ms / 1.25 ms train is not, and the three catalogued trains are not reported as unknown.
   - Synthetic (`tests/receivers/test_hoptrain.py`): Skydroid H12, SIYI MK15E and Autel-like trains named in a 34 ms
     block with random 4 MHz bursts (not named); edges within 10-15 us / 0.15 MHz. Cost ~5 ms per refined box
     (Python). Limitation: bursts touching in both time and frequency are measured as one.
   - **Systems:** DJI O4 (2T) / O4 Air Unit Lite (1T), O3, OcuSync 2, OcuSync 1, Herelink, Autel SkyLink, Walksnail
-    dual- / single-antenna air units, the AR8030 family, Lightbridge 2, HDZero / Shark Byte (numerology not public:
+    dual- / single-antenna air units, the AR8030 family, DJI Lightbridge (confirmed live 2026-12-30; generation not
+    identified), HDZero / Shark Byte (numerology not public:
     needs BW + raster), DJI O1, Cambium PMP 450.
   - **Example:** the 5805 MHz bench link ranks "Walksnail Avatar HD (dual-antenna air unit)" first (6 matches, 0
     conflicts).
@@ -206,11 +280,22 @@ ems = detect(x, fs, fc, {"report_wifi": False})   # Emission families: herelink 
 - **Arbitration:** a blind link covered over more than half its band by a DJI video link or Herelink of the same
   subcarrier spacing is that receiver's signal: it is dropped and recorded on the host
   (`detection.explained_receiver_detections`), corroborating it.
+- **Analog video is not searched (2026-12-20):** the plugin runs after `analog_vtx` (`after`) and passes the bands of
+  the analog FM videos it found (`ctx["analog_video"]`). An FM video's line period (64 / 63.556 µs) looks like a
+  CP-OFDM symbol to the lag-Tu search and gave up to 10 false "OFDM links" (Tu 51–66 µs) inside each video, at a
+  high cost. `generic_detect(..., analog=...)` skips blind-link and blind-hop candidates inside each band widened by
+  `ANALOG_VIDEO_MARGIN` (half its width each side) and drops a confirmed link centred there. Real OFDM outside the
+  video is still searched. Run time per block: Hubsan X4 Air NTSC 59.6 -> 5.3 s (Python), PAL 5740 63.7 -> 15.8 s;
+  C++ receivers on the 13 analog testdata captures 8-24 s -> 1-12 s, results identical except the false links
+  (`Analog_20260804-161815`: two "unknown OFDM link, Tu 63.3 µs" beside the NTSC video). Check:
+  `test_det_digital_vtx.py` `analog_video_check`.
 
 ## Validation
 `tests/receivers/test_det_digital_vtx.py`:
 - the Herelink carrier and PCI 411 are found; no Herelink false alarm on the DJI Mini 2, Mini 4 Pro, Phantom 4,
-  D_20260916 Wi-Fi captures or pure noise;
+  D_20260916 Wi-Fi captures or pure noise; detection limit unchanged by the cell-id rule (−20.9 dB in-band, d = 66);
+- **Autel EVO II** (`autel_check`, local CDRF sample `CDRF_AUTEL_EVO2_2457MHz_a`, skipped when absent): no Herelink,
+  the blind link is Autel SkyLink-like;
 - **blind links** (no protocol receiver): Herelink (lte_like, Tu 66.65 µs, 17.9 MHz at 2400.70 MHz), DJI Mini 2
   (lte_like, 18.1 MHz at 5770.61 MHz), Mini 4 Pro (dji_o4_like, 9.1 MHz at 5770.58 MHz, frame 2.486 ms), Phantom 4
   (lightbridge_like, CP 1/8, 10.3 MHz); none in noise or in the D_20260916 Wi-Fi + RC-uplink capture.
@@ -266,6 +351,12 @@ Otherwise it lists the candidates with `unresolved_reason`. Synthetic and table 
   mirror are both inside an LTE / NR band is not processed (the plugin dropped such links anyway); the hop scan is
   skipped only when the whole usable band is cellular, because its threshold is a whole-grid statistic. On
   LIVE_1840MHz digital_vtx fell from 3.8 s to 0.2 s (Python) and ~2.6 s to ~0.65 s (C++).
+- Own-band hop gate (`blind_hops`, `HOP_OWN_BAND_W` 0.6, 2026-12-21): a hop scan hit centred in a link of the same
+  numerology, with the scan width at least 0.6 of that link's band, is the link's own burst whatever its time, and is
+  not refined. Real hops are narrower than the link they share a numerology with (O2 1.1 of 18 MHz, O4 2.25 of
+  >= 9 MHz, O4+ 1.12 of 9 MHz scan width). DJI 5 MHz Wi-Fi (CDRF Mavic Air): only 16 of ~69 bursts were link runs,
+  the rest were refined as hops (306 refines of 0.36 s); digital_vtx 110 -> 16 s (C++), 139 -> 30 s (Python) per
+  block, same output. Hop tests (O2 / O4 / O4+ uplinks) unchanged.
 
 ## Low-SNR drone path (`blind.emit_weak`; research, 2026-10-26)
 
@@ -292,6 +383,21 @@ were dropped at the burst gate (`sum(nsym) >= 40, longest >= 10`); now, when the
 OcuSync (30 kHz SCS) video, which the energy-gated receivers miss, is now reported
 `OFDM drone video link-like (DJI O4-like numerology, 29.98 kHz SCS), low SNR`. No false alarm on 10 noise blocks; a
 clean synthetic link (even at −1 dB) still takes the normal strong path with resolved bursts.
+
+**Strong bursts of other signals (2026-12-17, HOLI 2440 MHz):** the weak-link SNR is measured only on samples
+≤ 100 × the median power, so a 60 dB BLE advert in the band no longer gives a weak link 44 dB SNR. When those strong
+samples hold ≥ 50 % of the energy, they are blanked (± 0.1 ms) and the CP correlation at lag Tu must still reach
+z ≥ 5 (`_cp_z_blanked`), else the link is dropped: it was the bursts' own structure, not a weak OFDM link (a false
+link at an FLRC hop channel). A weak 15 kHz link at 2426 MHz passed (z ≥ 5) and stays reported, unconfirmed.
+
+**CP evidence must be specific to lag Tu (2026-12-30, `off_lag_evidence`):** a cyclic prefix repeats only at lag
+Tu. So a weak link's symbol-rate line must be ≥ 3× the strongest line at the same symbol period at lags 0.8 / 0.9 /
+1.1 / 1.2 × Tu. Otherwise its strong 1 ms windows must exceed the most at those lags by ≥ `LOWSNR_WIN`. If neither
+holds, the link is dropped. In the 2427 MHz Lightbridge capture, three weak "unknown OFDM" links (Tu 74.0 / 77.0 /
+83.0 µs, from one 20 MHz slice at 2409 MHz) all had an 88.8 µs line of z 24–33 and no windows. Their line was as
+strong at every lag (z 39–40), so it came from another emitter's envelope, not a CP. The band's lag ACF peaks only at
+91.43 µs. Real weak links keep their evidence: off-lag lines ≤ 2 and no off-lag windows (synthetic weak 30 kHz links,
+`test_lowsnr_drone.py::test_weak_link_still_reported`). The check costs 4 lags of CP metric per weak candidate.
 
 ## Sync fingerprint (`sync.py` + `catalog.sync_match`; research, 2026-10-31)
 

@@ -35,6 +35,19 @@ Training find_training(const std::vector<int8_t>& bits);
 // python slot_consistent(pos): largest number of hits sharing one phase modulo the 510-bit slot
 int64_t slot_consistent(const std::vector<int64_t>& pos);
 
+// python soft_corr(soft, seq): soft bits (scaled to unit rms) correlated with a training sequence, per position
+dvec soft_corr(const dvec& soft, const int8_t* seq, int n);
+// soft_corr with the sync training sequence y (38 bits), and max(soft_corr n, soft_corr p) (22 bits)
+dvec sync_corr(const dvec& soft);
+dvec normal_corr(const dvec& soft);
+struct Fold {
+  int64_t phase;   // best phase on the 510-bit slot
+  double z;        // its z-score against the other phases (median / MAD)
+  int64_t slots;   // whole slots folded
+};
+// python slot_fold(c)
+Fold slot_fold(const dvec& c);
+
 // python decode_bsch(soft120): the SYNC PDU fields (ordered as python) when the CRC passes
 std::optional<Json> decode_bsch(const double* soft120);
 

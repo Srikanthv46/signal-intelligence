@@ -42,7 +42,12 @@
         "start_time_utc": {"type": ["string", "null"]},
         "gain_db": {"type": ["number", "null"]},
         "receiver_ppm": {"type": ["number", "null"], "description": "the SDR's frequency error given by the caller (null: estimated per block where possible)"},
-        "analysed_band_hz": {"$ref": "#/$defs/band"}
+        "analysed_band_hz": {"$ref": "#/$defs/band"},
+        "box": {"type": "object", "description": "since 1.7.0, optional: present when the input was one detection box (Engine.analyze_box / si::Engine::analyze_box), not a block: the box's passband (RF, Hz; clamped to the sampled band), the span the caller asked for, and the receivers skipped because they have no box mode. Times are in the box (0 = its first sample).",
+                "required": ["span_low_hz", "span_high_hz", "receivers_skipped"],
+                "properties": {"span_low_hz": {"type": "number"}, "span_high_hz": {"type": "number"},
+                               "span_requested_hz": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                               "receivers_skipped": {"type": "array", "items": {"type": "string"}}}}
       }
     },
     "quality": {
@@ -108,6 +113,13 @@
       }
     },
     "emitters": {"type": "array", "description": "physical radios associated across signals (drone links)"},
+    "wifi_networks": {"type": "array", "description": "since 1.6.0, optional: added by WifiJudge.update() (not by the engine): the Wi-Fi networks (BSSIDs) of this block with a running drone vs regular Wi-Fi verdict over every block seen so far; role = drone link | drone link-like | regular Wi-Fi | no drone evidence",
+      "items": {"type": "object", "required": ["bssid", "role", "confidence", "basis", "clues", "blocks"],
+        "properties": {"bssid": {"type": "string"}, "ssid": {"type": ["string", "null"]}, "role": {"enum": ["drone link", "drone link-like", "regular Wi-Fi", "no drone evidence"]},
+          "confidence": {"type": ["number", "null"]}, "basis": {"type": ["string", "null"]}, "platform": {"type": ["string", "null"]}, "evidence": {"type": ["string", "null"]},
+          "clues": {"type": "array", "items": {"type": "object", "required": ["kind", "clue", "effect", "strength"]}},
+          "blocks": {"type": "integer"}, "data_blocks": {"type": "integer"}, "behaviour_blocks": {"type": "integer"},
+          "first_s": {"type": "number"}, "last_s": {"type": "number"}, "ap_uptime_s": {"type": ["number", "null"]}}}},
     "tracks": {"type": "array", "description": "since 1.5.0, optional: added by EmitterTracker.update() (not by the engine): the transmitters of this block followed across blocks; match = identity | fingerprint | channel | new",
       "items": {"type": "object", "required": ["track_id", "technology", "label", "identity", "frequencies_hz", "n_blocks", "signal_ids", "match", "new"],
         "properties": {"track_id": {"type": "string"}, "technology": {"type": "string"}, "label": {"type": "string"},
@@ -203,7 +215,13 @@
             "steps": {"type": "array", "items": {"type": "string"}}
           }
         },
-        "identifiers": {"type": "object", "description": "the decoded identity of the transmitter, when known (pci, bsic, icao, mac, ssid, serial, ...)"},
+        "identifiers": {"type": "object", "description": "the decoded identity of the transmitter, when known (pci, bsic, icao, mac, ssid, serial, ...). Since 1.8.0: unit_ids / link_ids / partial_ids / configured_ids, lists of prefixed identity tokens ('<protocol>.<kind>:<value>') proven by an integrity check in this block, by scope: unit = one transmitter, link = chosen at binding / pairing (>= 16 bits), partial = a pairing value too short or unstable to be unique, configured = user / operator set. Only unit and link identify a transmitter or link. Remote ID / DJI DroneID broadcasters give no token (identity_excluded).",
+                        "properties": {"unit_ids": {"type": "array", "items": {"type": "string"}},
+                                       "link_ids": {"type": "array", "items": {"type": "string"}},
+                                       "partial_ids": {"type": "array", "items": {"type": "string"}},
+                                       "configured_ids": {"type": "array", "items": {"type": "string"}},
+                                       "identity_excluded": {"type": "array", "items": {"type": "string"}, "description": "addresses of Remote ID / DJI DroneID broadcasters in this signal that give no identity token; [\"*\"] = the whole signal (also any ADS-L / FANET signal)"},
+                                       "implied_ids": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}, "description": "link token -> the partial tokens it implies with the OTA version decoded in this signal (elrs.uid -> elrs.seed8 / elrs.seed6)"}}},
         "validation": {
           "type": "object",
           "description": "since 1.3.0: how the capability behind this signal was validated (schema/capabilities.json). 'proven' = tested against a real transmitter / capture; 'research' = built from published specifications, synthetic validation only",

@@ -790,6 +790,30 @@ std::optional<Json> Ppdu::run() {
   const int nbytes = psdu_bytes(*rate, length, service);
   rec["psdu_bytes"] = nbytes;
   if (nbytes < 10 || nbytes > 2400) return rec;
+  {
+    // python box mode: the frame runs past the end of the box -> decode what is inside, keep its start only when it
+    // is a self-consistent beacon / probe response (mac80211::header_only); no FCS
+    const double t_psdu = rec["start_s"].get<double>() + (lng ? 192e-6 : 96e-6);
+    if (ch_.valid_end_s && t_psdu + static_cast<double>(length) * 1e-6 > *ch_.valid_end_s + 1e-6) {
+      rec["truncated"] = true;
+      rec["truncated_by"] = "box";
+      const int nb = static_cast<int>(std::max(0.0, *ch_.valid_end_s - t_psdu) * *rate * 1e6 / 8);
+      if (nb >= static_cast<int>(mac80211::kHeaderOnlyMinBytes)) {
+        PsduOut hp = psdu(*rate, nb, e + 1 + nh);
+        std::optional<Json> info;
+        if (hp.mpdu) info = mac80211::header_only(hp.mpdu->data(), hp.mpdu->size());
+        if (info) {
+          rec["mac"] = *info;
+          rec["fcs_ok"] = nullptr;
+          rec["psdu_demod"] = hp.how + ", first " + std::to_string(nb) + " of " + std::to_string(nbytes) +
+                              " bytes (header only, no FCS)";
+          rec["mpdu_hex"] =
+              wifi::detail::hex(wifi::detail::Bytes(hp.mpdu->data(), std::min<size_t>(hp.mpdu->size(), 512)));
+        }
+      }
+      return rec;
+    }
+  }
   PsduOut p = psdu(*rate, nbytes, e + 1 + nh);
   if (!p.mpdu) {
     rec["truncated"] = true;
@@ -1184,7 +1208,124 @@ std::vector<Json> decode_region(const Chan& ch, int64_t n0, int64_t n1, int chan
   return out;
 }
 
-ScanResult scan(const Channelizer& chz, double cap_fc, double cap_fs) {
+// ------------------------------------------------------------------------------- weak preambles
+namespace {
+const std::vector<double>& mseq127() {
+  static const std::vector<double> m = [] {
+    std::vector<int> st(7, 1);
+    std::vector<double> out;
+    for (int i = 0; i < 127; ++i) {
+      const int b = st[3] ^ st[6];
+      out.push_back(1.0 - 2.0 * b);
+      st.insert(st.begin(), b);
+      st.pop_back();
+    }
+    return out;
+  }();
+  return m;
+}
+}  // namespace
+
+SyncHit sync_metric(const cdvec& s) {
+  SyncHit best;
+  if (static_cast<int64_t>(s.size()) < kPreSyncWShort + 2) return best;
+  const int64_t n = static_cast<int64_t>(s.size()) - 1;
+  cdvec D(n);
+  dvec d2(n);
+  for (int64_t k = 0; k < n; ++k) {
+    D[k] = cmul(s[k + 1], cd(s[k].real(), -s[k].imag()));
+    const double a = cabs(D[k]);
+    d2[k] = a * a;
+  }
+  const double pw = np::mean(d2) + 1e-30;
+  const auto& m = mseq127();
+  // cs[tau][k] = cumsum_k D_k t_((k + tau) mod 127)
+  std::vector<cdvec> cs(127, cdvec(n + 1, cd(0, 0)));
+  for (int tau = 0; tau < 127; ++tau) {
+    cdvec& c = cs[tau];
+    for (int64_t k = 0; k < n; ++k) {
+      const double t = m[(k + tau) % 127];
+      c[k + 1] = c[k] + cd(t * D[k].real(), t * D[k].imag());
+    }
+  }
+  for (int W : {kPreSyncW, kPreSyncWShort}) {
+    if (n < W) continue;
+    double bv = -1;
+    int64_t bk = 0;
+    for (int tau = 0; tau < 127; ++tau)  // numpy argmax over (127, n - W + 1), row-major: first maximum
+      for (int64_t k = 0; k + W <= n; ++k) {
+        const double a = cabs(cs[tau][k + W] - cs[tau][k]);
+        const double v = a * a / (W * pw);
+        if (v > bv) {
+          bv = v;
+          bk = k;
+        }
+      }
+    if (bv > best.metric) best = SyncHit{bv, W, bk};
+  }
+  return best;
+}
+
+std::vector<WeakPreamble> weak_preambles(const cfvec& y2) {
+  const dvec k = repeat_barker_rev(kSps);
+  const cdvec c = mf(y2, k);
+  const int64_t nsym = static_cast<int64_t>(c.size()) / kSym;
+  if (nsym < kPreK + 8) return {};
+  Mat<double> Pk(nsym, kSym);
+  for (int64_t m = 0; m < nsym; ++m)
+    for (int p = 0; p < kSym; ++p) {
+      const double a = cabs(c[m * kSym + p]);
+      Pk(m, p) = a * a;
+    }
+  for (int64_t m = 1; m < nsym; ++m)
+    for (int p = 0; p < kSym; ++p) Pk(m, p) += Pk(m - 1, p);
+  for (int64_t m = nsym - 1; m >= kPreK; --m)
+    for (int p = 0; p < kSym; ++p) Pk(m, p) -= Pk(m - kPreK, p);
+  for (int64_t m = 0; m < kPreK; ++m)
+    for (int p = 0; p < kSym; ++p) Pk(m, p) = 0;
+  dvec ratio(nsym);
+  for (int64_t m = 0; m < nsym; ++m) {
+    const double* r = Pk.row(m);
+    ratio[m] = r[np::argmax(r, kSym)] / (np::mean(r, kSym) + 1e-30);
+  }
+  std::vector<WeakPreamble> out;
+  const int64_t nc = static_cast<int64_t>(c.size());
+  std::vector<std::pair<int64_t, int64_t>> runs;  // python: runs of ratio > kPreRatio, gaps <= kPreK merged
+  for (int64_t m0 = 0; m0 < nsym;) {
+    if (!(ratio[m0] > kPreRatio)) {
+      ++m0;
+      continue;
+    }
+    int64_t b = m0;
+    while (b < nsym && ratio[b] > kPreRatio) ++b;
+    if (!runs.empty() && m0 - runs.back().second <= kPreK) runs.back().second = b;
+    else runs.push_back({m0, b});
+    m0 = b;
+  }
+  for (const auto& [a, b] : runs) {
+    if (b - a < 8) continue;
+    const int64_t m = a + static_cast<int64_t>(np::argmax(&ratio[a], static_cast<size_t>(b - a)));
+    const int ph = static_cast<int>(np::argmax(Pk.row(m), kSym));
+    const int64_t lo = std::max<int64_t>(0, a - kPreK - 16), hi = std::min<int64_t>(nsym, a + 200);
+    SyncHit best;
+    for (int q : {ph - 1, ph, ph + 1}) {
+      cdvec s(static_cast<size_t>(hi - lo));
+      for (int64_t i = 0; i < hi - lo; ++i)
+        s[i] = c[std::clamp<int64_t>(lo * kSym + q + i * kSym, 0, nc - 1)];
+      const SyncHit r = sync_metric(s);
+      if (r.metric > best.metric) best = r;
+    }
+    if (best.metric >= (best.w == kPreSyncW ? kPreSyncMetric : kPreSyncMetricShort)) {
+      double rmax = ratio[a];
+      for (int64_t i = a + 1; i < b; ++i) rmax = std::max(rmax, ratio[i]);
+      out.push_back({(lo + best.k) * kSym, b * kSym, rmax, py_round(best.metric, 1), best.w});
+    }
+  }
+  return out;
+}
+
+ScanResult scan(const Channelizer& chz, double cap_fc, double cap_fs, const std::vector<std::pair<int, double>>* table,
+                std::optional<double> valid_end_s) {
   const double lo = cap_fc - 0.47 * cap_fs, hi = cap_fc + 0.47 * cap_fs;
   struct Cand {
     double rho;
@@ -1192,19 +1333,31 @@ ScanResult scan(const Channelizer& chz, double cap_fc, double cap_fs) {
     double f, t0, t1;
   };
   std::vector<std::pair<int, double>> chs;
-  for (const auto& [chan, f] : bands::wifi_24())
+  for (const auto& [chan, f] : table ? *table : bands::wifi_24())  // box mode: only the channels the box covers
     // centre in the band: at least half the Barker main lobe is captured (edge channels decode from a
     // partial band; 2026-12-06 review, ch1 / ch11 beacons at the edges of a 2440 MHz block)
     if (lo <= f && f <= hi) chs.push_back({chan, f});
+  struct Weak {
+    int chan;
+    double f, t0, t1, ratio, metric;
+    int w;
+  };
   auto per = pmap(chs, [&](const std::pair<int, double>& cf_) {
     auto sl = chz.slice(cf_.second, 11e6, kFs);
-    std::vector<Cand> out;
+    std::pair<std::vector<Cand>, std::vector<Weak>> out;
     for (const auto& c : candidates(sl.y))
-      out.push_back({c.rho, cf_.first, cf_.second, c.a / sl.fs, c.b / sl.fs});
+      out.first.push_back({c.rho, cf_.first, cf_.second, c.a / sl.fs, c.b / sl.fs});
+    for (const auto& w : weak_preambles(sl.y))
+      out.second.push_back({cf_.first, cf_.second, static_cast<double>(w.a) / sl.fs, static_cast<double>(w.b) / sl.fs,
+                            w.ratio, w.metric, w.w});
     return out;
   });
   std::vector<Cand> cands;
-  for (auto& v : per) cands.insert(cands.end(), v.begin(), v.end());
+  std::vector<Weak> weak;
+  for (auto& v : per) {
+    cands.insert(cands.end(), v.first.begin(), v.first.end());
+    weak.insert(weak.end(), v.second.begin(), v.second.end());
+  }
   std::stable_sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return -a.rho < -b.rho; });
 
   // every channel with a candidate, built up front in parallel (python builds them lazily: same data)
@@ -1214,7 +1367,9 @@ ScanResult scan(const Channelizer& chz, double cap_fc, double cap_fs) {
       need.push_back({c.chan, c.f});
   auto built = pmap(need, [&](const std::pair<int, double>& cf_) {
     auto sl = chz.slice(cf_.second, 11e6, kFsDec);
-    return std::make_shared<const Chan>(std::move(sl.y), sl.fs, cf_.second);
+    auto c = std::make_shared<Chan>(std::move(sl.y), sl.fs, cf_.second);
+    c->valid_end_s = valid_end_s;  // box mode: samples end here (padding after)
+    return std::shared_ptr<const Chan>(std::move(c));
   });
   std::map<int, std::shared_ptr<const Chan>> chans;
   for (size_t i = 0; i < need.size(); ++i) chans[need[i].first] = built[i];
@@ -1339,6 +1494,27 @@ ScanResult scan(const Channelizer& chz, double cap_fc, double cap_fs) {
     r["ch_freq_mhz"] = py_round(c.f / 1e6, 3);
     r["coherence"] = py_round(c.rho, 3);
     res.unexplained.push_back(std::move(r));
+  }
+  // python: weak preambles no PLCP-header-valid PPDU explains, one per PPDU (best SYNC metric within +-3 channels)
+  std::stable_sort(weak.begin(), weak.end(), [](const Weak& a, const Weak& b) { return -a.metric < -b.metric; });
+  std::vector<const Weak*> pre;
+  for (const auto& w : weak) {
+    bool skip = false;
+    for (const auto& sp : spans) skip = skip || (std::abs(sp.c - w.chan) <= 3 && w.t0 < sp.e + 20e-6 && w.t1 > sp.s0 - 20e-6);
+    for (const Weak* q : pre) skip = skip || (std::abs(q->chan - w.chan) <= 3 && std::fabs(q->t0 - w.t0) < 60e-6);
+    if (!skip) pre.push_back(&w);
+  }
+  std::stable_sort(pre.begin(), pre.end(), [](const Weak* a, const Weak* b) { return a->t0 < b->t0; });
+  for (const Weak* w : pre) {
+    Json r = Json::object();
+    r["channel"] = w->chan;
+    r["ch_freq_mhz"] = py_round(w->f / 1e6, 3);
+    r["t0"] = w->t0;
+    r["t1"] = w->t1;
+    r["barker_ratio"] = py_round(w->ratio, 2);
+    r["sync_metric"] = w->metric;
+    r["preamble"] = w->w == kPreSyncW ? "long" : "short";
+    res.preambles.push_back(std::move(r));
   }
   res.n_candidates = cands.size();
   return res;

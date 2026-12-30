@@ -40,6 +40,13 @@ CHANNELS = {**{f"R{i + 1}": f for i, f in enumerate((5658, 5695, 5732, 5769, 580
 MAX_PPM = 25.0                               # VTX + receiver clock error searched
 PILOT_MIN = 0.2                              # mean continual-pilot coherence (real link 0.95 at 14 dB, 0.28 at -6 dB)
 PILOT_CONTRAST = 4.0                         # ... over the coherence of the data carriers beside them
+PILOT_Z_MIN = 40.0                           # or: pilot z (all pilots coherently; Exp(1) for noise: max over the
+                                             # shifts x channels of 30 noise blocks 19.8; 18 non-HDZero captures
+                                             # <= 23.4 (a DJI O4 video); the real link 47-53 at -14 dB, 29-35 at
+                                             # -15 dB in-band SNR)
+PILOT_RATIO_LOW = 1.6                        # ... with the pilots still above the data carriers (link 1.8-2.0 at
+                                             # -14 dB; DJI O4 / Wi-Fi 1.0-1.3, an analog video 1.47; noise up to
+                                             # 2.1 but then z <= 20: z is the gate, the ratio a second check)
 MIN_SYMBOLS = 24                             # ~1 ms
 PREAMBLE_RHO = 0.3                           # preamble symbols repeat (|rho| 0.96 at 14 dB); data symbols ~0.035
 FRAME_SYMS = (300, 800)                      # 30-90 fps
@@ -84,6 +91,19 @@ def _fold_phase(y, lag, tsf, n_sym):
 def _coherence(S, cols):
     q = S[1:, cols] * np.conj(S[:-1, cols])
     return np.abs(q.mean(0)) / (np.abs(q).mean(0) + 1e-30)
+
+
+def _pilot_z(S, cols):
+    """Pilot coherence summed coherently over all the given carriers and symbols (low-SNR path): a constant pilot
+    gives the same symbol-to-symbol product phase on every carrier (the residual CFO; the clock drift adds < 0.1 rad
+    across the band), so the sum over carriers x symbols grows as n while noise grows as sqrt(n). Each carrier's
+    products are scaled to unit mean magnitude (floored at a quarter of the median carrier, so an empty carrier
+    outside the slice stays empty): one strong carrier (a spur) weighs no more than any other.
+    -> z = |sum q|^2 / sum |q|^2, Exp(1) for noise or random data."""
+    q = S[1:, cols] * np.conj(S[:-1, cols])
+    m = np.abs(q).mean(0)
+    q = q / np.maximum(m, 0.25 * np.median(m) + 1e-30)[None, :]
+    return float(np.abs(q.sum()) ** 2 / (np.sum(q.real ** 2 + q.imag ** 2) + 1e-30))
 
 
 def _preambles(S, cols):
@@ -143,17 +163,18 @@ def hdzero_links(sl, fs, fc, usable, n_samples, log=None):
         # the rounded start is up to half a sample off the fractional grid: 1.3 rad on the edge carriers
         S *= np.exp(2j * np.pi * np.outer(exact - starts, np.fft.fftfreq(nw) * nw) / nw)
         smax = int(np.ceil(MAX_PPM * 1e-6 * f_mhz * 1e6 / SCS)) + 1
-        best = None
-        for s in range(-smax, smax + 1):
-            cp_ = _coherence(S, cols(CONTINUAL, s)).mean()
-            ref = _coherence(S, cols(_REF, s)).mean()
-            if best is None or cp_ > best[1]:
-                best = (s, float(cp_), float(ref))
-        shift, coh, ref = best
-        ok = coh >= PILOT_MIN and coh >= PILOT_CONTRAST * ref
+        # integer carrier offset: the one where the continual pilots add up coherently (strongest pilot z)
+        zs = [_pilot_z(S, cols(CONTINUAL, s)) for s in range(-smax, smax + 1)]
+        shift = int(np.argmax(zs)) - smax
+        zp = zs[shift + smax]
+        coh = float(_coherence(S, cols(CONTINUAL, shift)).mean())
+        ref = float(_coherence(S, cols(_REF, shift)).mean())
+        # strong link: pilots coherent per carrier, well above the data carriers beside them; weak link (down to
+        # about -14 dB in-band): coherent over all pilots (PILOT_Z_MIN) and still above the data carriers
+        ok = coh >= PILOT_CONTRAST * ref and coh >= PILOT_MIN or zp >= PILOT_Z_MIN and coh >= PILOT_RATIO_LOW * ref
         if log is not None:
             log(dict(channel=ch, fold_contrast=round(contrast, 2), pilot_coherence=round(coh, 3),
-                     data_coherence=round(ref, 3), shift=shift, accepted=bool(ok)))
+                     data_coherence=round(ref, 3), shift=shift, accepted=bool(ok), pilot_z=round(zp, 1)))
         if not ok:
             continue
         cfo = shift * rate / nw + cfo_frac
@@ -171,7 +192,7 @@ def hdzero_links(sl, fs, fc, usable, n_samples, log=None):
         frame_ms = None if frame_syms is None else frame_syms * t_sym * 1e3
         out.append(dict(channel=ch, channel_mhz=float(f_mhz), off=off, cfo_hz=cfo, ppm=cfo / (f_mhz * 1e6) * 1e6,
                         lo=off + cfo - span, hi=off + cfo + span, pilot_coherence=coh, data_coherence=ref,
-                        fold_contrast=contrast, p_band=p_band, half_bw=span, n_symbols=len(S), preamble_ms=pre_ms,
+                        fold_contrast=contrast, pilot_z=zp, p_band=p_band, half_bw=span, n_symbols=len(S), preamble_ms=pre_ms,
                         preamble_symbols=[b - a + 1 for a, b in blocks], frame_symbols=frame_syms,
                         frame_ms=frame_ms, t0=0.0, t1=n_samples / fs))
     # one link per band: an adjacent channel's slice overlaps a strong link (not with the 37 MHz raster, but

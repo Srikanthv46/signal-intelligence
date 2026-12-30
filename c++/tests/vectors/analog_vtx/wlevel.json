@@ -10,7 +10,7 @@
   "b0": 60,
   "k0": 28
  },
- "detect_s": 1.7972018718719482,
+ "detect_s": 0.954704999923706,
  "emissions": [
   {
    "family": "analog_vtx",
@@ -25,15 +25,15 @@
    "decoded": null,
    "features": {
     "standard": "pal",
-    "line_rate_hz": 15625.3512,
-    "line_rate_ppm": 22.47,
+    "line_rate_hz": 15625.3708,
+    "line_rate_ppm": 23.73,
     "line_rate_ppm_sigma": 10.0,
-    "line_period_us": 63.998562,
+    "line_period_us": 63.998481,
     "sync_phase_us": 27.906,
-    "sync_tip_mhz": 5736.954,
+    "sync_tip_mhz": 5736.955,
     "sync_offset_mhz": -3.493,
     "polarity": "sync_low",
-    "rms_dev_mhz": 1.863,
+    "rms_dev_mhz": 1.861,
     "deviation_mhz": 3.42,
     "bw_mhz": 9.6,
     "snr_db": 1.8,
@@ -45,7 +45,7 @@
      13723.6
     ],
     "field_rate_source": "standard",
-    "field_rate_hz": 50.00112,
+    "field_rate_hz": 50.00119,
     "deviation_source": "spectrum",
     "audio_subcarrier_mhz": null,
     "spectrum_source": "line_locked",
@@ -71,12 +71,12 @@
     720
    ],
    "meta": {
-    "line_rate_hz": 15625.351,
-    "line_rate_ppm": 22.5,
+    "line_rate_hz": 15625.371,
+    "line_rate_ppm": 23.7,
     "interference_lines": 0,
     "vsync": true,
     "lines": 576,
-    "noise": 0.491,
+    "noise": 0.495,
     "denoise": true,
     "field": 1,
     "progressive": false,
@@ -85,7 +85,7 @@
     ],
     "sync_compressed": true,
     "dropout_lines": 1,
-    "picture_score": 0.882,
+    "picture_score": 0.883,
     "sync_jitter_us": 1.36,
     "standard": "pal",
     "center_mhz": 5740.447,
@@ -106,12 +106,12 @@
     720
    ],
    "meta": {
-    "line_rate_hz": 15625.351,
-    "line_rate_ppm": 22.5,
+    "line_rate_hz": 15625.371,
+    "line_rate_ppm": 23.7,
     "interference_lines": 0,
     "vsync": true,
     "lines": 576,
-    "noise": 0.521,
+    "noise": 0.531,
     "denoise": true,
     "field": 1,
     "progressive": false,
@@ -119,9 +119,9 @@
      409992.8
     ],
     "sync_compressed": true,
-    "dropout_lines": 1,
-    "picture_score": 0.808,
-    "sync_jitter_us": 1.659,
+    "dropout_lines": 0,
+    "picture_score": 0.809,
+    "sync_jitter_us": 1.6,
     "standard": "pal",
     "center_mhz": 5740.447,
     "band_mhz": [

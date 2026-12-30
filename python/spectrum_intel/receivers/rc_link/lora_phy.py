@@ -241,21 +241,29 @@ def n_symbols_li(sf, length, cw_len):
     return skip + red + int(np.ceil((bits - rb) / sf))
 
 
-def decode_li(raw_syms, sf, cw_len, length):
-    """Implicit-header SX1280 long-interleaved payload of known length and codeword length (5..8 bits = CR 4/5..4/8)
-    -> dict(payload bytes, FEC counts) or None when too few symbols."""
-    if not 5 <= sf <= 12 or not 5 <= cw_len <= 8 or len(raw_syms) < n_symbols_li(sf, length, cw_len):
-        return None
+def _li_bits(raw_syms, sf, n_syms):
+    """Coded bits (LSB first, symbol by symbol) of the first n_syms long-interleaved payload symbols."""
     skip, red = li_layout(sf)
-    N, n_cw = 1 << sf, 2 * length
+    N = 1 << sf
     bits = []
-    for i, s in enumerate(raw_syms[skip:n_symbols_li(sf, length, cw_len)]):
+    for i, s in enumerate(raw_syms[skip:skip + n_syms]):
         v = (int(s) - 1) % N
         w = sf - 2 if i < red else sf
         if i < red:
             v >>= 2
         g = v ^ (v >> 1)
         bits += [(g >> j) & 1 for j in range(w)]
+    return bits
+
+
+def decode_li(raw_syms, sf, cw_len, length):
+    """Implicit-header SX1280 long-interleaved payload of known length and codeword length (5..8 bits = CR 4/5..4/8)
+    -> dict(payload bytes, FEC counts) or None when too few symbols."""
+    if not 5 <= sf <= 12 or not 5 <= cw_len <= 8 or len(raw_syms) < n_symbols_li(sf, length, cw_len):
+        return None
+    skip, _ = li_layout(sf)
+    n_cw = 2 * length
+    bits = _li_bits(raw_syms, sf, n_symbols_li(sf, length, cw_len) - skip)
     nib, corr, bad = [], 0, 0
     for c in range(n_cw):
         n, cc, bb = _hamming([bits[k * n_cw + c] for k in range(cw_len)], cw_len)
@@ -263,6 +271,125 @@ def decode_li(raw_syms, sf, cw_len, length):
     raw = np.array([(nib[2 * i + 1] << 4) | nib[2 * i] for i in range(length)], np.uint8)
     return dict(implicit_header=True, long_interleaving=True, length=length, cr=f"4/{cw_len} LI",
                 payload=bytes(raw ^ whitening_sequence(length)), fec_corrected=int(corr), fec_detected_errors=int(bad))
+
+
+def _li_code(cw_len):
+    """The 16 codewords (cw_len bits, bit order as decode_li reads them: data bits 0-3, then parity bits 4.. ) of the
+    LoRa Hamming code: bit 4 = d0^d1^d2, 5 = d1^d2^d3, 6 = d0^d1^d3, 7 = overall parity (4/8); 4/5: bit 4 = parity of
+    d0..d3 (the checks _hamming applies)."""
+    out = np.zeros((16, cw_len), np.int8)
+    for n in range(16):
+        d = [(n >> i) & 1 for i in range(4)]
+        if cw_len == 5:
+            bits = d + [d[0] ^ d[1] ^ d[2] ^ d[3]]
+        else:
+            p = [d[0] ^ d[1] ^ d[2], d[1] ^ d[2] ^ d[3], d[0] ^ d[1] ^ d[3]]
+            bits = d + p[:cw_len - 4]
+            if cw_len == 8:
+                bits.append(sum(bits) % 2)
+        out[n] = bits
+    return out
+
+
+def li_bit_llrs(metrics, sf, n_syms):
+    """Bit LLRs (max-log, positive = 1) of the first n_syms long-interleaved payload symbols, in the order _li_bits
+    reads the hard bits. metrics: (symbols x N) de-chirped power per symbol value (value = peak position relative to
+    the preamble tone, as raw_syms), normalised to the noise power per bin. A reduced-rate symbol's value is the best
+    of its 4 neighbouring positions."""
+    skip, red = li_layout(sf)
+    N = 1 << sf
+    out = []
+    s = np.arange(N)
+    v_all = (s - 1) % N
+    for i in range(n_syms):
+        m = np.asarray(metrics[skip + i], np.float64)
+        w = sf - 2 if i < red else sf
+        v = v_all >> 2 if i < red else v_all
+        g = v ^ (v >> 1)
+        for j in range(w):
+            b = (g >> j) & 1
+            out.append(float(m[b == 1].max() - m[b == 0].max()))
+    return np.array(out)
+
+
+def decode_li_soft(metrics, sf, cw_len, length):
+    """Soft-decision decode_li: max-log bit LLRs from the per-symbol de-chirped powers (li_bit_llrs), then the
+    maximum-likelihood codeword per Hamming block (16 candidates). Returns dict(payload, soft_flips = hard bits the
+    decoder changed, soft_margin = smallest best-minus-second codeword metric) or None when too few symbols. There is
+    no error detection here: the caller must verify the bytes (ExpressLRS: the link CRC seed shared by >= 3 packets)."""
+    if not 5 <= sf <= 12 or not 5 <= cw_len <= 8 or len(metrics) < n_symbols_li(sf, length, cw_len):
+        return None
+    skip, _ = li_layout(sf)
+    n_cw = 2 * length
+    L = li_bit_llrs(metrics, sf, n_symbols_li(sf, length, cw_len) - skip)
+    C = _li_code(cw_len).astype(np.float64) * 2 - 1
+    nib, flips, margin = [], 0, np.inf
+    for c in range(n_cw):
+        ll = np.array([L[k * n_cw + c] for k in range(cw_len)])
+        sc = C @ ll
+        k = int(np.argmax(sc))
+        nib.append(k)
+        flips += int(np.sum((ll > 0) != (C[k] > 0)))
+        srt = np.sort(sc)
+        margin = min(margin, float(srt[-1] - srt[-2]))
+    raw = np.array([(nib[2 * i + 1] << 4) | nib[2 * i] for i in range(length)], np.uint8)
+    return dict(implicit_header=True, long_interleaving=True, length=length, cr=f"4/{cw_len} LI", soft=True,
+                payload=bytes(raw ^ whitening_sequence(length)), fec_corrected=int(flips), fec_detected_errors=0,
+                soft_flips=int(flips), soft_margin=round(margin, 2))
+
+
+# A packet cut short (by the end of the capture): long interleaving sends bit k of every codeword before bit k + 1,
+# and bits 0-3 of a codeword are its data nibble (_hamming), so the first 4 x n_cw coded bits hold the whole payload.
+# The parity bits that did arrive check it: bit 4 = d0^d1^d2 (cw 0,1,2), bit 5 = d1^d2^d3, bit 6 = d0^d1^d3 -- with
+# bits 4 and 5 of a codeword every single data-bit error in it is seen (cw0 -> bit 4, cw1 / cw2 -> both, cw3 -> bit 5)
+# but not placed, so nothing is corrected. A data bit none of whose parity bits arrived is unchecked (counted: e.g.
+# 22 of 32 SF7 symbols leave bit 3 of 18 codewords unchecked); a codeword with fewer than its code's parity rows 4-6
+# (all three = Hamming distance 3: every 1- and 2-bit error seen) is partly checked: two errors in it can cancel.
+# Bench 2026-12-21 (bench/elrs_sx1280): every FEC-clean 32-symbol OTA8 packet cut to 18-31 symbols gives the same bytes.
+_LI_PARITY = {4: (0, 1, 2), 5: (1, 2, 3), 6: (0, 1, 3)}
+
+
+def li_partial_need(sf, length):
+    """Payload symbols that hold every data bit (bits 0-3 of all codewords) of a long-interleaved packet."""
+    skip, red = li_layout(sf)
+    bits, rb = 4 * 2 * length, red * (sf - 2)
+    if bits <= rb:
+        return skip + int(np.ceil(bits / (sf - 2)))
+    return skip + red + int(np.ceil((bits - rb) / sf))
+
+
+def decode_li_partial(raw_syms, sf, cw_len, length):
+    """Data of a long-interleaved packet whose last symbols are missing (cut by the capture end): the data bits of
+    every codeword plus the parity bits that arrived. -> dict(payload, parity_checked, fec_detected_errors (failed
+    parity bits), data_bits_unchecked, codewords_partly_checked, symbols_present, symbols_needed) or None when even
+    the data bits are incomplete.
+    No correction."""
+    if not 5 <= sf <= 12 or not 6 <= cw_len <= 8:
+        return None
+    skip, _ = li_layout(sf)
+    need, full = li_partial_need(sf, length), n_symbols_li(sf, length, cw_len)
+    if len(raw_syms) < need:
+        return None
+    n_cw = 2 * length
+    bits = _li_bits(raw_syms, sf, min(len(raw_syms), full) - skip)
+    nib, checked, bad, unchecked, weak = [], 0, 0, 0, 0
+    for c in range(n_cw):
+        cw = [bits[k * n_cw + c] for k in range(4)]
+        seen, rows = set(), 0
+        for k, idx in _LI_PARITY.items():
+            if k < cw_len and k * n_cw + c < len(bits):
+                checked += 1
+                rows += 1
+                bad += (bits[k * n_cw + c] ^ cw[idx[0]] ^ cw[idx[1]] ^ cw[idx[2]])
+                seen.update(idx)
+        unchecked += 4 - len(seen)
+        weak += rows < min(cw_len - 4, 3)
+        nib.append((cw[3] << 3) | (cw[2] << 2) | (cw[1] << 1) | cw[0])
+    raw = np.array([(nib[2 * i + 1] << 4) | nib[2 * i] for i in range(length)], np.uint8)
+    return dict(implicit_header=True, long_interleaving=True, length=length, cr=f"4/{cw_len} LI", truncated=True,
+                payload=bytes(raw ^ whitening_sequence(length)), fec_corrected=0, fec_detected_errors=int(bad),
+                parity_checked=int(checked), data_bits_unchecked=int(unchecked), codewords_partly_checked=int(weak),
+                symbols_present=int(min(len(raw_syms), full)), symbols_needed=int(full))
 
 
 def n_symbols_sf5(length, cr, crc=True, sf=5):

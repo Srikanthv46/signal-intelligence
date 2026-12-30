@@ -213,6 +213,36 @@ TEST_CASE("wifi ofdm: synthetic scene, detector and records") {
   same(j["records"], Json(recs), "records");
 }
 
+TEST_CASE("wifi ofdm: 20 MHz single-stream VHT LDPC payloads") {
+  const Json j = load_json("ofdm_vht.json");
+  const cfvec x = load_cf32("ofdm_vht.cf32");
+  const double fs = j["fs"], fc = j["fc"];
+  ofdm::WifiDetector det(fs, fc);
+  const auto pk = det.run(x, 2);
+  REQUIRE(pk.size() == j["packets"].size());
+  for (size_t i = 0; i < pk.size(); ++i) {
+    const auto& p = pk[i];
+    Json c = Json::object();
+    c["fmt"] = p.fmt;
+    c["start_sample"] = p.start_sample;
+    c["lsig_length"] = p.lsig_length;
+    c["mcs"] = p.mcs ? Json(*p.mcs) : Json(nullptr);
+    c["nsts_su"] = p.nsts_su;
+    c["ldpc"] = p.ldpc;
+    c["short_gi"] = p.short_gi;
+    c["sgi_disambiguation"] = p.sgi_disambiguation;
+    c["ldpc_extra"] = p.ldpc_extra;
+    same(j["packets"][i], c, "vht packet" + std::to_string(i));
+  }
+  auto recs = ofdm_report::records(pk, fs, 20e6, false, 2);
+  ofdm_report::attribute_vht(recs);
+  same(j["records"], Json(recs), "vht records");
+  CHECK(payload::vht_decodable(20, 2, 1, 4, 0, 20e6).second == "2 spatial streams (needs as many antennas)");
+  CHECK(payload::vht_decodable(20, 1, 0, 2, 0, 20e6).second == "BCC-coded VHT payload (not yet verified on a real capture)");
+  CHECK(payload::vht_decodable(80, 1, 1, 2, 0, 61.44e6).second == "80 MHz payload is wider than the 61.44 MHz capture");
+  CHECK(payload::vht_nsym(2865, false, 0) == 951);  // CageDroneRF HS720E MCS 0 PPDU, L-SIG LENGTH 2865
+}
+
 TEST_CASE("wifi ofdm: time-scaled 802.11 (10 MHz clock)") {
   const Json j = load_json("ofdm_scaled.json");
   const cfvec x = load_cf32("ofdm_scaled.cf32");
@@ -248,4 +278,21 @@ TEST_CASE("wifi ofdm: time-scaled 802.11 (10 MHz clock)") {
     CHECK(links[i].center_hz == doctest::Approx(e["center_hz"].get<double>()).epsilon(1e-12));
     same(e["records"], Json(ofdm_report::records(links[i].packets, fs, links[i].clock_hz, true)), "scaled records");
   }
+}
+
+TEST_CASE("wifi scaled: numerology of a band as wide as the capture does not throw") {
+  // python test_det_wifi_scaled.test_numerology_band_as_wide_as_the_capture (bench/cdrf HS110G at 20 MSps)
+  const double fs = 20e6, fc = 2417e6;
+  const size_t L = 1024;
+  std::mt19937 g(1);
+  std::normal_distribution<float> n(0.f, 1.f);
+  cfvec x(64 * L);
+  for (auto& v : x) v = cf(n(g), n(g));
+  scaled::Band b;
+  b.f_lo = fc - 0.5 * fs;
+  b.f_hi = fc + 0.5 * fs;
+  b.n_frames = 64;
+  b.frames.assign(64, 1);
+  b.frame_len = L;
+  CHECK_NOTHROW(scaled::numerology(x, fs, fc, b));
 }

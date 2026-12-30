@@ -1,6 +1,6 @@
 {
  "description": "Stable machine-readable technology codes for spectrum-intel signals. Rules are tried in order; the first whose 'decoder' (receiver plugin that defined or decoded the signal, or null for any) and 'label' regex (Python re / ECMAScript compatible, case-sensitive, searched anywhere) both match wins. Shared by the Python and C++ implementations: change it here only, and add a test vector to tests when you do.",
- "version": "1.16",
+ "version": "1.20",
  "families": {
   "cellular": "public mobile networks (2G/3G/4G/5G)",
   "wlan": "Wi-Fi / 802.11",
@@ -43,7 +43,13 @@
   "mnc",
   "tac",
   "cell_identity",
-  "colour_code"
+  "colour_code",
+  "unit_ids",
+  "link_ids",
+  "partial_ids",
+  "configured_ids",
+  "identity_excluded",
+  "implied_ids"
  ],
  "rules": [
   {
@@ -69,6 +75,12 @@
    "family": "artifact",
    "decoder": null,
    "label": "^LO-harmonic"
+  },
+  {
+   "technology": "receiver_intermod",
+   "family": "artifact",
+   "decoder": null,
+   "label": "^2nd-order product"
   },
   {
    "technology": "wifi_nonstandard_clock",
@@ -99,6 +111,12 @@
    "family": "short_range",
    "decoder": null,
    "label": "^Bluetooth BR/EDR"
+  },
+  {
+   "technology": "ble_connection",
+   "family": "short_range",
+   "decoder": null,
+   "label": "^Bluetooth LE connection"
   },
   {
    "technology": "ble_tracker",
@@ -225,6 +243,12 @@
    "family": "drone",
    "decoder": null,
    "label": "^Hubsan"
+  },
+  {
+   "technology": "pelikan",
+   "family": "drone",
+   "decoder": null,
+   "label": "^Pelikan"
   },
   {
    "technology": "mlrs",

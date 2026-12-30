@@ -46,6 +46,8 @@ class FastSlicer {
  public:
   FastSlicer(const cdvec& X, double fs) : X_(X), fs_(fs) {}
   cdvec slice(double f_off, double half_bw, double out_fs) const;
+  // python _FastChannelizer.spectrum: the slice's spectrum before ifft and the M/L scale
+  cdvec spectrum(double f_off, double half_bw, double out_fs) const;
   int64_t slice_len(double out_fs) const;  // M = round(L * out_fs / fs)
 
  private:

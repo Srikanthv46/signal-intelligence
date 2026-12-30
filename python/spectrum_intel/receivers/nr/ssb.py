@@ -16,6 +16,30 @@ NR_BANDS = {"n78": ("n78", 30e3), "b28_dl": ("n28", 15e3), "b40": ("n40", 30e3),
 NFFT = 256
 
 
+CP_TRIGGER_Z = 6.0     # OFDM cyclic-prefix trigger for carriers below the energy detector
+CP_SIDE_LAGS = (37, 53)
+
+
+def cp_trigger(ch, f_lo, f_hi, scs):
+    """Is a CP-OFDM carrier with subcarrier spacing scs present in [f_lo, f_hi]? The band is sliced at a multiple of
+    scs (lag N = one useful symbol); the lag-N autocorrelation over the block, minus the largest at lags N +- 37 / 53
+    (a tone or other narrowband / slowly varying signal correlates at every lag, a CP only at N), in units of its noise
+    standard deviation. Works where the energy detector cannot: a carrier wider than half the capture lifts the
+    estimated floor with it (bench 2026-12-23: synthetic n78 20 MHz carrier, z 12 at -6 dB in-band, 3.7 at -10 dB; a CW
+    spur 0). Returns z (float)."""
+    nfft = 1 << int(np.ceil(np.log2(max(f_hi - f_lo, scs) / scs)))
+    y, ofs = ch.slice((f_lo + f_hi) / 2, (f_hi - f_lo) / 2, nfft * scs)
+    y = np.asarray(y, np.complex128)
+    N = int(round(ofs / scs))
+    if len(y) <= N + max(CP_SIDE_LAGS):
+        return 0.0
+    v = lambda L: abs(np.vdot(y[L:], y[:len(y) - L]))        # noqa: E731
+    a = np.abs(y) ** 2
+    sd = np.sqrt(np.sum(a[N:] * a[:len(y) - N])) + 1e-30
+    side = max(v(N + d) for d in CP_SIDE_LAGS + tuple(-d for d in CP_SIDE_LAGS))
+    return float((v(N) - side) / sd)
+
+
 def _bands_for(key):
     from spectrum_intel.core.bands_india import BANDS
     return [(b[0], b[1]) for b in BANDS if b[2] == key]
@@ -139,7 +163,9 @@ class _SSBSlice:
 
     def grid(self, df, pos):
         """4 SSB symbols x 240 subcarriers (frequency-domain, SSB k=0..239)."""
-        y = self.y * np.exp(-2j * np.pi * df * np.arange(self.L) / self.ofs)
+        if getattr(self, "_sy", (None,))[0] != df:              # one frequency shift per df, not per SSB instance
+            self._sy = (df, self.y * np.exp(-2j * np.pi * df * np.arange(self.L) / self.ofs))
+        y = self._sy[1]
         G = np.zeros((4, 240), complex)
         for l in range(4):
             s = pos + l * (NFFT + self.cp)
@@ -202,6 +228,28 @@ def _sss_scores(G, nid2):
     return np.real(_sss_bank(nid2) @ (Y[:-1] * np.conj(Y[1:])))
 
 
+_SSS_FULL = {}
+INST_Z_MIN = 25.0                        # PSS instance kept above this robust z (noise-only GSCN maxima: 19-24)
+SSS_Z_MIN, SSS_RATIO_MIN = 4.5, 1.6      # a decisive SSS: z >= 4.5 and >= 1.6 x the runner-up
+
+
+def _sss_coherent(G, nid2):
+    """Coherent SSS metric Re sum_k Y_k conj(H_k) s_k, H from the PSS of the same SSB (3 symbols earlier, same
+    127 subcarriers) smoothed over 7 subcarriers. About 3 dB more sensitive than the differential metric for a
+    single cell; used only when the differential metric is not decisive (bench 2026-12-23)."""
+    if nid2 not in _SSS_FULL:
+        _SSS_FULL[nid2] = np.array([_sss_seq(3 * n1 + nid2) for n1 in range(336)])
+    H = _smooth(G[0, 56:183] * _pss_seq(nid2), 15)
+    return _SSS_FULL[nid2] @ np.real(G[2, 56:183] * np.conj(H))
+
+
+def _decisive(acc):
+    o = np.argsort(acc)[::-1]
+    med = np.median(acc)
+    mad = 1.4826 * np.median(np.abs(acc - med)) + 1e-12
+    return int(o[0]), float((acc[o[0]] - med) / mad), float((acc[o[1]] - med) / mad)
+
+
 def _pbch_llr(G, pci):
     """i_SSB (DMRS) and descrambled-ready PBCH LLRs (864) for one SSB."""
     k13, k2 = _dmrs_k(pci)
@@ -232,10 +280,14 @@ def decode_ssb_multi(sl, b):
     """Combine every SSB of the detected cell in the capture: SSS scores summed
     over all PSS instances; PBCH LLRs (each descrambled with its own i_SSB)
     summed per half-frame, then polar decode + CRC."""
-    shifted = sl.y * np.exp(-2j * np.pi * b["df"] * np.arange(sl.L) / sl.ofs)
     sh = int(round(b["df"] / sl.ofs * sl.nf))
     m = np.abs(np.fft.ifft(np.roll(sl.Y, -sh) * sl.T[b["nid2"]])[:sl.L - NFFT]) ** 2 / sl.e
     inst = _peaks(m)
+    # drop instances at the noise level (a weak single-beam cell: 1-2 real SSBs among 20+ noise peaks above
+    # 0.2 x the top; summing those dilutes SSS and PBCH). A strong cell's 0.2 x top is far above this.
+    med = np.median(m)
+    mad = 1.4826 * np.median(np.abs(m - med)) + 1e-12
+    inst = [p for p in inst if (m[p] - med) / mad >= INST_Z_MIN or m[p] == m[inst].max()]
     grids = []
     for p in inst:
         G = sl.grid(b["df"], p)
@@ -255,6 +307,14 @@ def decode_ssb_multi(sl, b):
         cells.append(dict(nid2=n2, nid1=int(o[0]), z=float((acc[o[0]] - med) / mad), z2=float((acc[o[1]] - med) / mad)))
     cells.sort(key=lambda c: -c["z"])
     best_c = cells[0]
+    info["sss_method"] = "differential"
+    if best_c["z"] < SSS_Z_MIN or best_c["z"] / max(best_c["z2"], 1e-3) < SSS_RATIO_MIN:
+        # weak SSB: the differential metric squares the noise; try the coherent metric on the PSS's N_ID2
+        n1, z, z2 = _decisive(sum(_sss_coherent(G, b["nid2"]) for _, G in grids))
+        if z >= SSS_Z_MIN and z / max(z2, 1e-3) >= SSS_RATIO_MIN:
+            best_c = dict(nid2=b["nid2"], nid1=n1, z=z, z2=z2)
+            cells = [best_c]
+            info["sss_method"] = "coherent"
     nid1 = best_c["nid1"]
     info.update(nid1=nid1, nid2=best_c["nid2"], sss_z=best_c["z"], sss_z2=best_c["z2"],
                 other_cells=[{"pci": 3 * c["nid1"] + c["nid2"], "sss_z": round(c["z"], 1)} for c in cells[1:]

@@ -139,13 +139,19 @@ def _snap(clock):
     return g if g and abs(g - clock) / clock < 5e-3 else round(clock, -3)
 
 
-def numerology(x, fs, fc, band):
-    """CP-OFDM useful-symbol time, guard fraction and 802.11 clock of one band, or None."""
+def numerology(x, fs, fc, band, box=False):
+    """CP-OFDM useful-symbol time, guard fraction and 802.11 clock of one band, or None.
+
+    box (box mode, one detection box of a few PPDUs): the occupied width is the box's own span (the caller's
+    detection, already filtered to it), and when the symbol period is not resolved (a 176 us PPDU gives ~11
+    symbols, too few for the T_s line) the clock comes from T_u alone (64 subcarriers per T_u), marked
+    "clock_from": "T_u"; the decode then confirms or refutes it (L-SIG parity and bit agreement, SIG CRCs)."""
     cen = (band["f_lo"] + band["f_hi"]) / 2
     bw = band["f_hi"] - band["f_lo"]
     dec = max(1, int(fs // (1.6 * bw)))
     fsd = fs / dec
-    h = firwin(129, 0.55 * bw, fs=fs)
+    # a band as wide as the capture (a union of bands, a 20 MHz link at 20 MSps) keeps the whole band
+    h = firwin(129, min(0.55 * bw, 0.49 * fs), fs=fs)
     nn = np.arange(len(x))
     y = oaconvolve(x * np.exp(-2j * np.pi * (cen - fc) / fs * nn), h, "same")[::dec]
     # Gate to the band's active frames, closed over gaps of up to 3 frames: a gate that flickers frame
@@ -161,7 +167,7 @@ def numerology(x, fs, fc, band):
     # above the noise floor, so the floor-relative edges of find_bands overstate the width).
     nseg = 256
     on = y[np.abs(y) > 0]
-    if len(on) >= 4 * nseg:
+    if not box and len(on) >= 4 * nseg:
         segs = on[:len(on) // nseg * nseg].reshape(-1, nseg) * np.hanning(nseg)
         psd = np.fft.fftshift(np.mean(np.abs(np.fft.fft(segs, axis=1)) ** 2, 0))
         f = np.fft.fftshift(np.fft.fftfreq(nseg, 1 / fsd))
@@ -217,8 +223,11 @@ def numerology(x, fs, fc, band):
                cp_corr=round(float(peak), 3), cp_corr_over_median=round(float(peak / max(base, 1e-9)), 1),
                symbol_line_over_median=round(float(line), 1))
     if not (0.2 <= gi <= 0.3 and line > 3):
-        out["reject"] = f"guard {gi:.3f} of the symbol (802.11 long guard is 0.25)"
-        return out
+        if not box:
+            out["reject"] = f"guard {gi:.3f} of the symbol (802.11 long guard is 0.25)"
+            return out
+        out["clock_from"] = "T_u"                       # box: T_s unresolved; T_u gives the clock, the decode decides
+        gi = 0.0
     clock = 80 / ts if abs(gi - 0.25) < 0.02 else 64 / tu
     out["clock_hz"] = float(_snap(clock))
     out["clock_measured_hz"] = float(clock)
@@ -230,17 +239,19 @@ def numerology(x, fs, fc, band):
 
 
 # ----------------------------------------------------------------------------------------- decode
-def _decode(x, fs, fc, nm, inverted):
+def _decode(x, fs, fc, nm, inverted, gate_power=True, valid_end=None, half_hz=None):
+    """half_hz (box mode): the box's passband half-width about fc (real units); subcarriers outside it are erased."""
     k = 20e6 / nm["clock_hz"]
     fsv = fs * k
     off = (nm["center_hz"] - fc) * k * (-1 if inverted else 1)
-    chans = [dict(name="scaled", ch=None, freq_hz=off + d, offset_hz=off + d, usable_half_hz=fsv / 2, partial=False)
+    uh = fsv / 2 if half_hz is None else min(fsv / 2, half_hz * k + 0.4e6)   # erase only beyond the box's cutoff
+    chans = [dict(name="scaled", ch=None, freq_hz=off + d, offset_hz=off + d, usable_half_hz=uh, partial=False)
              for d in (-1.0e6, 0.0, 1.0e6)]                    # the STF CFO range is +-625 kHz (time-scaled)
-    # A little more sensitive than the standard scan (the band is already known to hold 802.11-numerology
-    # OFDM); every PPDU still needs a parity-checked, bit-agreeing L-SIG or a CRC-valid HT-SIG.
-    det = W.WifiDetector(fsv, 0.0, channels=chans, usable_bw=fsv, stf_thresh=0.6, power_margin_db=2.5,
-                         min_plateau=40)
-    return det.run(np.conj(x) if inverted else x), det
+    # The standard scan's low-SNR L-STF trigger (ofdm_rx.STF_THRESH / POWER_MARGIN_DB, 2026-12-23; it was 0.6 /
+    # 2.5 dB here, more sensitive than the old standard 0.75 / 4 dB) with a shorter plateau; every PPDU still needs
+    # a parity-checked, bit-agreeing L-SIG or a CRC-valid HT-SIG.
+    det = W.WifiDetector(fsv, 0.0, channels=chans, usable_bw=fsv, min_plateau=40, gate_power=gate_power)
+    return det.run(np.conj(x) if inverted else x, valid_end=valid_end), det
 
 
 def _evidence(pk):
@@ -280,10 +291,27 @@ def scan(x, fs, fc, max_bands=12, max_unions=4):
     """Every 802.11-numerology link in the capture that the standard channel scan cannot see."""
     if fs < 4e6:
         return []
-    links, seen = [], []
     bands, unions = find_bands(x, fs, fc)
-    for band in bands[:max_bands] + unions[:max_unions]:
-        nm = numerology(x, fs, fc, band)
+    return scan_bands(x, fs, fc, bands[:max_bands] + unions[:max_unions])
+
+
+def box_band(n, fs, f_lo, f_hi, frame_len=None):
+    """A find_bands-style band for one box: the caller already knows the span, and every frame is active."""
+    frame_len = frame_len or _spectrogram_len(fs)
+    m = max(1, -(-n // frame_len))                       # whole box: the gate covers every sample
+    return dict(f_lo=float(f_lo), f_hi=float(f_hi), n_frames=m, frames=np.ones(m, bool), frame_len=frame_len)
+
+
+def _spectrogram_len(fs, res_hz=60e3):
+    return max(64, min(1 << int(round(np.log2(fs / res_hz))), 4096))
+
+
+def scan_bands(x, fs, fc, bands, gate_power=True, valid_end=None, half_hz=None, box=False):
+    """scan() on given bands: numerology, then the time-scaled 802.11 decode of each (gate_power: see
+    ofdm_rx.WifiDetector; False in box mode)."""
+    links, seen = [], []
+    for band in bands:
+        nm = numerology(x, fs, fc, band, box)
         if not nm or nm.get("reject") or "clock_hz" not in nm:
             continue
         if _standard(nm, fc, fs) or (abs(nm["clock_measured_hz"] - 20e6) < 0.3e6 and _standard(
@@ -303,7 +331,7 @@ def scan(x, fs, fc, max_bands=12, max_unions=4):
         for clock in dict.fromkeys(clocks):
             nm["clock_hz"] = clock
             for inv in (False, True):
-                pk, det = _decode(x, fs, fc, nm, inv)
+                pk, det = _decode(x, fs, fc, nm, inv, gate_power, valid_end, half_hz)
                 if pk and (best is None or _evidence(pk) > _evidence(best[0])):
                     best = (pk, det, inv, clock)
         if best is None:
@@ -314,7 +342,9 @@ def scan(x, fs, fc, max_bands=12, max_unions=4):
         cen = float(np.median([p.center_mhz for p in pk])) * 1e6
         ln = Link(center_hz=cen, clock_hz=nm["clock_hz"], inverted=inv, numerology=nm, packets=pk,
                   n_rejects=len(det.rejects))
-        dup = next((o for o in links if abs(o.center_hz - cen) < 0.25 * ln.clock_hz and o.clock_hz == ln.clock_hz), None)
+        # one link seen at two clock candidates (the round value and the measurement, within 1.5 %): the same link
+        dup = next((o for o in links if abs(o.center_hz - cen) < 0.25 * ln.clock_hz
+                    and abs(o.clock_hz - ln.clock_hz) <= 0.015 * ln.clock_hz), None)
         if dup is None:
             links.append(ln)
         elif _evidence(pk) > _evidence(dup.packets):          # two band candidates of one link: keep the better

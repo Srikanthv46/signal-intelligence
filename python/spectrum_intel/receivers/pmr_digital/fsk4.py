@@ -17,6 +17,10 @@ RATES = (2400.0, 4800.0)
 SYNC_ERR_COARSE = 6
 SYNC_ERR = 4
 SYNC_CORR_MIN = 0.9                      # matched-filtered sync vs its ideal symbols (real bursts: >= 0.98)
+SOFT_TRIG = 0.75                         # soft sync search (low SNR): correlation of 24 symbols that is tried ...
+SYNC_CORR_WEAK = 0.8                     # ... accepted at >= this when another burst sits on the 30 ms burst grid
+SYNC_ERR_WEAK = 10                       # ... with up to this many of the 48 sync bits wrong
+GRID_S, GRID_TOL_SYM = 0.03, 1.5         # DMR burst grid (30 ms) and its tolerance in symbols
 DMR_DEV_UNIT = 648.0                     # Hz per symbol level (+-1 -> +-648 Hz, +-3 -> +-1944 Hz), 10.1.2
 DMR_GAIN_RANGE = (0.5, 1.5)              # fitted level vs DMR_DEV_UNIT
 # TS 102 361-1 9.1.1 SYNC patterns (48 bits)
@@ -173,16 +177,46 @@ def _octets(b: np.ndarray) -> bytes:
 
 
 # ------------------------------------------------------------------------------------------- DMR
+def _soft_hits(z: np.ndarray, sps: float, refs: dict) -> dict:
+    """Soft sync search: normalised correlation (mean removed) of 24 symbol-spaced samples of the matched-filtered
+    discriminator with each SYNC's ideal symbols, at every sample; local maxima (+-sps/2) >= SOFT_TRIG.
+    Returns {name: [first-symbol sample positions]}."""
+    n = len(z) - int(np.ceil(23 * sps)) - 1
+    if n <= 0:
+        return {}
+    idx = (np.arange(24) * sps).round().astype(int)
+    W = np.lib.stride_tricks.sliding_window_view(z, idx[-1] + 1)[:n][:, idx]
+    W = W - W.mean(1, keepdims=True)
+    nw = np.linalg.norm(W, axis=1) + 1e-9
+    R = np.stack([r / np.linalg.norm(r) for r in refs.values()], 1)
+    C = (W @ R) / nw[:, None]
+    h = max(1, int(sps // 2))
+    out = {}
+    for j, name in enumerate(refs):
+        c = C[:, j]
+        m = c >= SOFT_TRIG
+        for k in range(1, h + 1):
+            m[k:] &= c[k:] >= c[:-k]
+            m[:-k] &= c[:-k] > c[k:]
+        out[name] = np.flatnonzero(m).tolist()
+    return out
+
+
 def dmr(d: np.ndarray, fs: float, sr: float = 4800.0) -> list[dict]:
-    """Every DMR burst whose 48-bit SYNC is in the block (one record per burst)."""
+    """Every DMR burst whose 48-bit SYNC is in the block (one record per burst). Sync candidates: hard bits within
+    SYNC_ERR_COARSE errors, and the soft correlation search (low SNR); a burst is kept with a sync correlation
+    >= SYNC_CORR_MIN, or >= SYNC_CORR_WEAK when another kept burst lies on its 30 ms grid."""
     sps = fs / sr
     bits, _ = _coarse_bits(d, sps)
     z = np.convolve(d, _rrc(0.2, sps), "same")
+    refs = {name: _symbols(pat, 48) for name, pat in DMR_SYNC.items()}
+    soft = _soft_hits(z, sps, refs)
     out, seen = [], set()
     for name, pat in DMR_SYNC.items():
-        ref = _symbols(pat, 48)
-        for h in _find(bits, pat, 48, SYNC_ERR_COARSE):
-            s0 = (h // 2) * sps
+        ref = refs[name]
+        starts = [(h // 2) * sps for h in _find(bits, pat, 48, SYNC_ERR_COARSE)]
+        starts += [float(p) for p in soft.get(name, []) if all(abs(p - q) > sps for q in starts)]
+        for s0 in starts:
             best = None
             for dt in np.arange(-1.5 * sps, 1.5 * sps, sps / 20):          # timing from the sync itself
                 idx = (s0 + dt + sps * np.arange(24)).astype(int)
@@ -195,7 +229,7 @@ def dmr(d: np.ndarray, fs: float, sr: float = 4800.0) -> list[dict]:
             if best is None:
                 continue
             c, dt = best
-            if c < SYNC_CORR_MIN:
+            if c < SYNC_CORR_WEAK:
                 continue
             t_sync = s0 + dt
             key = int(round(t_sync / sps))
@@ -208,6 +242,7 @@ def dmr(d: np.ndarray, fs: float, sr: float = 4800.0) -> list[dict]:
                 continue
             rec = {"sync": name, "t_s": round(float(t_sync / fs), 6), "sync_corr": round(c, 3),
                    "deviation_hz_per_level": round(float(gain), 1)}
+            weak = c < SYNC_CORR_MIN
             # whole burst: 54 symbols, SYNC (24), 54 symbols
             idx = (t_sync - 54 * sps + sps * np.arange(132)).astype(int)
             if idx.min() >= 0 and idx.max() < len(z):
@@ -215,7 +250,7 @@ def dmr(d: np.ndarray, fs: float, sr: float = 4800.0) -> list[dict]:
                 q = np.clip(np.round((sym + 3) / 2) * 2 - 3, -3, 3).astype(int)
                 bb = np.array([b for s in q for b in _DIBIT[int(s)]], np.int8)
                 rec["sync_bit_errors"] = int(np.sum(bb[108:156] != _bits(pat, 48)))
-                if rec["sync_bit_errors"] > SYNC_ERR:
+                if rec["sync_bit_errors"] > (SYNC_ERR_WEAK if weak else SYNC_ERR):
                     continue
                 rec["symbol_mse"] = round(float(np.mean((sym - q) ** 2)), 3)
                 if name.endswith("data") or name == "ms_rc":
@@ -228,7 +263,20 @@ def dmr(d: np.ndarray, fs: float, sr: float = 4800.0) -> list[dict]:
                     bb = np.array([b for s in q for b in _DIBIT[int(s)]], np.int8)
                     _slot_type(np.concatenate([bb[:10], bb[58:68]]), rec)
             seen.add(key)
+            if weak:
+                rec["weak_sync"] = True
             out.append(rec)
+    # a weak sync counts only on the 30 ms grid of another burst (repeated until nothing changes)
+    tol = GRID_TOL_SYM / sr
+    changed = True
+    while changed:
+        changed = False
+        for r in [r for r in out if r.get("weak_sync")]:
+            others = [o["t_s"] for o in out if o is not r]
+            if not any(abs((r["t_s"] - t) / GRID_S - round((r["t_s"] - t) / GRID_S)) * GRID_S <= tol
+                       and abs(r["t_s"] - t) > GRID_S / 2 for t in others):
+                out.remove(r)
+                changed = True
     return sorted(out, key=lambda r: r["t_s"])
 
 

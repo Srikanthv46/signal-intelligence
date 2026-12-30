@@ -92,7 +92,11 @@ def test_end_to_end_on_real_iq():
     from spectrum_intel.receivers.adsb.plugin import AdsbDecoder
     sig = AdsbDecoder().capture_signals(IQContext(x, meta["fs"], meta["fc"]))[0]
     f = sig.decoded["fields"]
-    assert f["n_frames"] == 6 and f["aircraft"][0]["icao"] == "801648"
+    # the low-SNR demodulator also reads two weaker aircraft: 8015CB (DF17 velocity, 2 weak bits repaired) and
+    # 801772 (DF11, exact parity)
+    assert {m["hex"] for m in f["frames"]} >= {g["hex"] for g in meta["frames"]}
+    assert f["n_frames"] == 8 and {a["icao"] for a in f["aircraft"]} >= {"801648", "8015CB"}
+    f["aircraft"] = [a for a in f["aircraft"] if a["icao"] == "801648"]
     assert f["aircraft"][0]["interrogation"]["radar_dwells"] == 1
 
 

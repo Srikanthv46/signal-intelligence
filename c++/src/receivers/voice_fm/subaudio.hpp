@@ -19,6 +19,7 @@ constexpr double kDcsRate = 134.4;
 constexpr uint32_t kGolayG = 0xC75;
 constexpr uint32_t kMask23 = 0x7FFFFF;
 constexpr double kSubFs = 2000.0;
+constexpr double kCtcssMinDev = 60.0;   // CTCSS_MIN_DEV: a CTCSS tone is sent at 250-750 Hz deviation; hum FM is a few Hz
 
 uint32_t golay_syndrome(uint32_t w, uint32_t g = kGolayG);
 uint32_t dcs_encode(const std::string& code_octal);

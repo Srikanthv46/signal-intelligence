@@ -8,11 +8,11 @@ Port of `python/spectrum_intel/receivers/wifi/`. Plugins, in Python's order: `wi
 
 | File | Python | What |
 |---|---|---|
-| `ofdm_rx.*` | `ofdm_rx.py` | `WifiDetector`: every standard 20 MHz channel mixed down (complex64) and resampled to 20 MSps; L-STF plateau (16-sample autocorrelation, 48-sample window), L-LTF timing / fine CFO / channel / per-subcarrier noise, L-SIG Viterbi + parity / tail / bit agreement, HT-SIG / VHT-SIG-A CRC-8; accept, merge over scan centres, dedupe 40/80/160 MHz duplicates. `viterbi`, `conv_encode`, `crc8_sig`, `channel_plan`, `limit_denominator` (Python `Fraction.limit_denominator`) |
+| `ofdm_rx.*` | `ofdm_rx.py` | `WifiDetector`: every standard 20 MHz channel cut from the block FFT (`fast_plan`: inverse FFT at 20 MSps·d/u, then `resample_poly(u, d)`, residual bin-offset rotation removed; 2026-12-23, was mixed down and resampled per channel); L-STF plateau (16-sample autocorrelation, 48-sample window; near-miss plateaus re-tested in each 10 MHz half, `half_band_at`, == python `_half_band_at` 2026-12-23), L-LTF timing / fine CFO / channel / per-subcarrier noise, L-SIG Viterbi + parity / tail / bit agreement, HT-SIG / VHT-SIG-A CRC-8; accept, merge over scan centres, dedupe 40/80/160 MHz duplicates. `viterbi`, `conv_encode`, `crc8_sig`, `channel_plan` (`kMaxMissingHz` 6.5 MHz), `limit_denominator` (Python `Fraction.limit_denominator`) |
 | `payload.*` | `payload.py` | non-HT payloads (all 8 rates) and single-stream 20 MHz HT (MCS 0-7, BCC or LDPC, with or without Alamouti STBC): HT-LTF channel, smoothing candidates, pilot phase/slope tracking, log-MAP LLRs, LDPC rounds with data-aided channel re-estimation, descrambling, A-MPDU de-aggregation, FCS, MAC dissection |
 | `ldpc.*` | `ldpc.py` | the 12 lifted 802.11 LDPC codes, PPDU codeword parameters (shortening/puncturing/repetition), normalised min-sum decoder (the encoder is only used by the Python test transmitter: not ported) |
 | `ofdm_scaled.*` | `ofdm_scaled.py` | `find_bands` (60 kHz spectrogram, repeatable edges), `numerology` (CP correlation -> T_u, its periodicity -> T_s, guard, clock, occupied width), `scan` (time-scaled decode at the round clocks and the measured clock, plain and mirrored) |
-| `ofdm_report.*` | `plugin_ofdm.py` | PPDU records with payloads, VHT Partial-AID attribution, the decode results of both plugins |
+| `ofdm_report.*` | `plugin_ofdm.py` | PPDU records with payloads (non-HT, HT, VHT 20 MHz 1-SS LDPC), VHT Partial-AID attribution, the decode results of both plugins |
 
 The plugins cache the records in `ctx.cache` (`wifi_ofdm`, `wifi_ofdm_scaled`); `links::attribute`
 mutates them as the Python dicts are mutated. The undecoded-burst finder, SigMF annotation writer,
@@ -64,7 +64,43 @@ identical on testdata (`tests/unit/test_rx_wifi.cpp`). Channels whose centre lie
 channels included (2026-12-06, as Python; vector scene `scene_edge`, parity on `LIVE_WIFI_DSSS_EDGE_2440MHz`
 identical, 7/7 wifi_dsss signals).
 
+## Box mode (2026-12-24, `box.cpp`)
+
+Ported with Python `box.py` (see the Python README for the table of block vs box steps): `box::box_ofdm`
+(standard channels the box covers, passband erasure, off-grid fallback nearest first), `box::box_scaled`
+(`scaled::scan_bands` with `ScanOpts{gate_power=false, valid_end, half_hz, box=true}`, `box_band`), DSSS on the
+channels in the box with `Chan::valid_end_s` and `mac80211::header_only` for frames the box cuts;
+`WifiDetector(DetectorConfig::gate_power=false)` and `run(..., valid_end)`. Pipeline: `si::analyze_box`
+(`src/analyze.cpp`, 40 µs zero padding, `Decoder::box_signals`, `BoxInfo` in the cache), API
+`si::Engine::analyze_box` (`input.box`, schema 1.7.0), CLI `si_analyze --raw F --box LO:HI`.
+Verification: `tests/unit/test_box_mode.cpp` == python on `tests/vectors/box_mode` (5 synthetic boxes, whole
+response); `tools/box_parity.py` (boxes cut from the testdata) C++ == Python.
+
+## Drone vs regular Wi-Fi clues (2026-12-21, PLAN W9)
+`clues.*` (python `clues.py`): infrastructure makers, several SSIDs on one radio, the verdict ladder; `field.cpp`
+adds `ap_vendor`, `ap_uptime_s` (beacon TSF), `beacon_vendor_elements`, `wps`, `assessment` and the radio basis
+(`links(frames, block_s, clock_mhz)`, the clock from `summarise_scaled`). The cross-block judge is
+`src/api/wifi_judge.cpp` (`si::WifiJudge`). `tests/unit/test_wifi_field.cpp` (vector cases maker / up_8h / up_5min /
+up_5min_wps / multi_ssid / identity_vs_counter / radio_5mhz / radio_none) and `tests/unit/test_wifi_judge.cpp`
+(`vectors/wifi_judge/gen_wifi_judge.py`, 16 blocks): identical to Python.
+
 ## Drone links inside frames (2026-10-22, PLAN G1 / G2 / G7)
 `mac80211.cpp`: wfb-ng / OpenIPC (`wfb_ng`), ESP-NOW and the ExpressLRS Backpack (`esp_now`, `elrs_backpack`, MSP v2
 CRC-8), MAVLink over open-Wi-Fi UDP / TCP (`ipv4.mavlink`) and the matching `drone` flags, as in Python.
 `tests/unit/test_drone_links.cpp` (vectors `tests/vectors/drone_links/gen_drone_links.py`): identical to Python.
+
+## 2026-12-23 low SNR (ported with Python)
+CFO sign fix, STF trigger 0.4 / power margin 1.5 dB with the weak-plateau CFO gate (60 ppm), `smooth_h`,
+`smooth_cpe` (BPSK-squared L-SIG CPE, pilot CPE smoothing), FCS vouch (`lsig+fcs`), `fast_plan` block-FFT channels,
+DSSS weak preambles (m-sequence SYNC correlation), `ofdm_scaled` default trigger + 1.5 % clock merge; constants as in
+the Python README. Tests: `tests/unit/test_rx_wifi_lowsnr.cpp` on `tests/vectors/wifi_lowsnr` (incl. a real-capture
+regression on D_20251119-183758 2g8); wifi / wifi_field vectors regenerated; si_tests *ifi* 35/35. Parity
+`--receivers wifi` 4/4 identical (D_20251119-183758, CDRF_SKYDIO2_5765MHz_a, CDRF_MAVICAIR_5745MHz_a,
+LIVE_MIMOSA_4880MHz); C++ / Python s: 9.3 / 22.8, 6.5 / 12.4, 3.1 / 9.0, 2.9 / 7.0 (loaded machine).
+
+## Remote ID transmitters in the summary (2026-12-28, Py + C++)
+
+When a signal's frames carry Remote ID or DJI DroneID (`mac.remote_id`), the OFDM and 802.11b summaries add
+`remote_id_macs`: the addresses (`ta`, `sa`, `addr2`, `bssid`, `addr3`, lower case, sorted) of those frames, taken from
+every frame of the signal, not only the 200 kept in `ppdus` (`droneid.remote_id_macs`). `api.identity` gives these
+addresses no identity token (`identifiers.identity_excluded`), by design.

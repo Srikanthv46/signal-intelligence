@@ -3,6 +3,8 @@
 // csc_matvecs over the check-major edge list), messages are alpha * sign * min.
 #include "receivers/wifi/ldpc.hpp"
 
+#include "core/parallel.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -184,11 +186,11 @@ const Code& code(int64_t L, Rate rate) {
 
 }  // namespace
 
-Params params(int64_t length_bytes, int64_t ncbps, Rate rate, int64_t m_stbc) {
+Params params(int64_t length_bytes, int64_t ncbps, Rate rate, int64_t m_stbc, int64_t npld_in) {
   const int64_t p = rate.first, q = rate.second;
   const double R = static_cast<double>(p) / static_cast<double>(q);
   Params P;
-  const int64_t npld = 8 * length_bytes + 16;
+  const int64_t npld = npld_in >= 0 ? npld_in : 8 * length_bytes + 16;
   int64_t navbits = ncbps * m_stbc *
                     static_cast<int64_t>(std::ceil(static_cast<double>(npld) / (static_cast<double>(ncbps) * R * static_cast<double>(m_stbc))));
   int64_t ncw, L;
@@ -344,12 +346,20 @@ StreamDecoded decode_stream(const dvec& llr, const Params& P, Rate rate, int ite
   const int64_t L = P.L, K = P.K;
   const auto lay = layout(P);
   StreamDecoded out;
+  // the codewords are independent: decoded concurrently, gathered in order (the same arithmetic per codeword)
+  std::vector<int64_t> starts;
   int64_t pos = 0;
   for (const auto& sg : lay) {
+    starts.push_back(pos);
+    pos += sg.k + sg.par + sg.rep;
+  }
+  std::vector<Decoded> dec(lay.size());
+  parallel_for(lay.size(), [&](size_t ci) {
+    const Seg& sg = lay[ci];
+    const int64_t p0 = starts[ci];
     const int64_t n = sg.k + sg.par + sg.rep;
     dvec seg(n, 0.0);
-    for (int64_t i = 0; i < n && pos + i < static_cast<int64_t>(llr.size()); ++i) seg[i] = llr[pos + i];
-    pos += n;
+    for (int64_t i = 0; i < n && p0 + i < static_cast<int64_t>(llr.size()); ++i) seg[i] = llr[p0 + i];
     dvec cw(L, 0.0);
     for (int64_t i = 0; i < sg.k; ++i) cw[i] = seg[i];
     for (int64_t i = sg.k; i < K; ++i) cw[i] = 1e3;
@@ -361,8 +371,11 @@ StreamDecoded decode_stream(const dvec& llr, const Params& P, Rate rate, int ite
         cw[t < sg.k ? t : K + (t - sg.k)] += seg[sg.k + sg.par + j];
       }
     }
-    Decoded d = decode(cw, L, rate, iters);
-    out.info.insert(out.info.end(), d.hard.begin(), d.hard.begin() + sg.k);
+    dec[ci] = decode(cw, L, rate, iters);
+  });
+  for (size_t ci = 0; ci < lay.size(); ++ci) {
+    Decoded& d = dec[ci];
+    out.info.insert(out.info.end(), d.hard.begin(), d.hard.begin() + lay[ci].k);
     out.ok.push_back(d.ok);
     out.used.push_back(d.used);
     out.hard.push_back(std::move(d.hard));

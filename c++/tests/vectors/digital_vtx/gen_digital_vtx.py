@@ -1,5 +1,5 @@
 """Reference for tests/unit/test_rx_digital_vtx.cpp: receivers.digital_vtx building blocks and
-detect() on a small synthetic capture (20 ms at 7.68 MSps): a 5 ms-periodic LTE PSS (root 29) at
+detect() on a small synthetic capture (20 ms at 7.68 MSps): a 5 ms-periodic LTE PSS (root 29) + SSS (PCI 151) at
 +1.2 MHz (Herelink path) and 2.5 ms-periodic bursts of a 2 MHz CP-OFDM link (128-point, Tu 16.7 us,
 CP 1/8) at -2 MHz (generic blind-link path, blind.py), in complex Gaussian noise.
 
@@ -46,9 +46,18 @@ def capture():
     x = (rng.standard_normal(L) + 1j * rng.standard_normal(L)) * 0.05
     pss = D._pss_time(29, FS)                                  # 512 samples, unit-ish power
     pss = pss / np.sqrt(np.mean(np.abs(pss) ** 2)) * 0.6
+    # SSS (cell id: N_ID1 50 -> PCI 151) one symbol before each PSS, subframe 0 / 5 sequences alternating: a
+    # Herelink-like cell has one (a strong PSS without SSS is another system's sync and is not accepted)
+    t = np.arange(len(pss)) / FS
+    sym = int(round(2192 / 2048 * len(pss)))
+    sss = [(D._SSS_BANK[D._ROOTS[29]][sub, 50][None, :] * np.exp(2j * np.pi * D._SC62[None, :] * 15e3 * t[:, None])).sum(1)
+           for sub in (0, 1)]
+    sss = [q / np.sqrt(np.mean(np.abs(q) ** 2)) * 0.6 for q in sss]
     for k in range(4):                                          # every 5 ms
         a = 3000 + k * 38400
         x[a:a + len(pss)] += pss * np.exp(2j * np.pi * 1.2e6 * n[a:a + len(pss)] / FS)
+        b = a - sym
+        x[b:b + len(pss)] += sss[k % 2] * np.exp(2j * np.pi * 1.2e6 * n[b:b + len(pss)] / FS)
     # CP-OFDM bursts: 128-point IFFT (60 kHz SCS at 7.68 MSps), 16 used subcarriers each side (~2 MHz),
     # CP 16; a 0.86 ms burst every 2.5 ms
     used = np.r_[1:17, 112:128]
@@ -187,6 +196,20 @@ ref["hdzero"] = dict(fs=FSZ, fc=FCZ, n=len(xz),
                      detect=[em_json(e) for e in D.detect(xz, FSZ, FCZ, {"report_wifi": False})],
                      model=CAT.hdzero_model("27 MHz (normal)"))
 print("hdzero", ref["hdzero"]["log"], [(e["family"], e["label"]) for e in ref["hdzero"]["detect"]])
+# HDZero weak link (low-SNR path, 2026-12-23): R1 + 20 kHz at -10 dB in-band, 250 symbols: the per-carrier pilot test
+# fails (coherence 4x the data carriers' needs ~-6 dB), the pilots summed coherently (pilot z) find it
+g4 = np.random.default_rng(41)
+yw = resample_poly(HZ.synth(250, g4), 256, 225)
+yw = yw * np.exp(2j * np.pi * (1e6 + 20e3) * np.arange(len(yw)) / FSZ)
+pw_ = np.mean(np.abs(yw) ** 2) * FSZ / (889 * HZ.SCS)
+xw = (yw + (g4.standard_normal(len(yw)) + 1j * g4.standard_normal(len(yw))) * np.sqrt(pw_ / 10 ** -1.0 / 2)).astype(np.complex64)
+(HERE / "hdzero_low.cf32").write_bytes(xw.tobytes())
+XW = np.fft.fft(xw.astype(np.complex128))
+logw = []
+lw = HZ.hdzero_links(lambda f, h, r: D._slice(XW, FSZ, f, h, r), FSZ, FCZ, FSZ / 2, len(xw), log=logw.append)
+ref["hdzero_low"] = dict(fs=FSZ, fc=FCZ, links=[{k: val(v) for k, v in d.items()} for d in lw],
+                         log=[{k: val(v) for k, v in d.items()} for d in logw])
+print("hdzero_low", ref["hdzero_low"]["log"])
 (HERE / "ref.json").write_text(json.dumps(ref))
 print(len(ref["detect"]), "emissions;", {(e["family"], e["label"]) for e in ref["detect"]}, "links",
       [(l["tu"], l["cen"], l["bw"], len(l["runs"]), l["frame_s"]) for l in ref["links"]])

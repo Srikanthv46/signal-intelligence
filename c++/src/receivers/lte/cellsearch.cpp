@@ -174,13 +174,15 @@ Slice::Score Slice::score(double df, int r, cdvec& work, dvec& m) const {
   return s;
 }
 
-PssBest Slice::best(const dvec& offsets, bool want_m, bool parallel) const {
-  const size_t H = offsets.size() * 3;
+PssBest Slice::best(const dvec& offsets, bool want_m, bool parallel, int only_root) const {
+  const size_t R = only_root >= 0 ? 1 : 3;
+  const size_t H = offsets.size() * R;
   std::vector<Score> sc(H);
+  auto root_of = [&](size_t h) { return only_root >= 0 ? only_root : static_cast<int>(h % 3); };
   auto run = [&](size_t h) {
     cdvec work;
     dvec m;
-    sc[h] = score(offsets[h / 3], static_cast<int>(h % 3), work, m);
+    sc[h] = score(offsets[h / R], root_of(h), work, m);
   };
   if (parallel) {
     parallel_for(H, run);
@@ -193,12 +195,12 @@ PssBest Slice::best(const dvec& offsets, bool want_m, bool parallel) const {
   PssBest b;
   b.z = sc[bi].z;
   b.df = sc[bi].dfq;
-  b.nid2 = static_cast<int>(bi % 3);
+  b.nid2 = root_of(bi);
   b.phase = sc[bi].k;
   b.iso = sc[bi].iso;
   if (want_m) {
     cdvec work;
-    score(offsets[bi / 3], b.nid2, work, b.m);
+    score(offsets[bi / R], b.nid2, work, b.m);
   }
   return b;
 }
@@ -376,6 +378,52 @@ std::optional<double> bandwidth_from_energy(const DetectResult& det, double fcar
   return best;
 }
 
+std::vector<WeakRegion> weak_regions(const DetectResult& det, double lo, double hi) {
+  const Spectrogram& C = det.coarse;
+  const size_t F = C.f.size(), T = C.P.rows;
+  const int w = std::max(1, static_cast<int>(py_round_int(1.08e6 / C.df())));
+  std::vector<WeakRegion> out;
+  if (F == 0 || T == 0) return out;
+  dvec ex(F, 0.0);
+  for (size_t t = 0; t < T; ++t)
+    for (size_t j = 0; j < F; ++j) ex[j] += static_cast<double>(C.P(t, j));
+  for (size_t j = 0; j < F; ++j) ex[j] = ex[j] / static_cast<double>(T) / std::pow(10.0, det.floor_coarse_db[j] / 10);
+  const dvec ker(static_cast<size_t>(w), 1.0 / w);
+  const dvec sm = np::convolve(ex, ker, np::ConvMode::Same);
+  dvec edb(F);
+  for (size_t j = 0; j < F; ++j) edb[j] = 10 * std::log10(std::max(sm[j], 1e-30));
+  std::vector<uint8_t> ok(F);
+  for (size_t j = 0; j < F; ++j) ok[j] = edb[j] >= kWeakExcessDb && C.f[j] >= lo && C.f[j] <= hi;
+  for (size_t j = 0; j < static_cast<size_t>(w / 2) && j < F; ++j) {
+    ok[j] = 0;
+    ok[F - 1 - j] = 0;
+  }
+  std::vector<std::pair<size_t, size_t>> runs;
+  for (size_t i = 0; i < F;) {
+    if (!ok[i]) {
+      ++i;
+      continue;
+    }
+    size_t j = i;
+    while (j < F && ok[j]) ++j;
+    if (!runs.empty() && i - runs.back().second <= static_cast<size_t>(w / 2))
+      runs.back().second = j;
+    else
+      runs.emplace_back(i, j);
+    i = j;
+  }
+  for (const auto& [i, j] : runs) {
+    if (j - i < static_cast<size_t>(w)) continue;
+    double mx = -std::numeric_limits<double>::infinity();
+    for (size_t k = i; k < j; ++k) mx = std::max(mx, edb[k]);
+    out.push_back({C.f[i] - C.df() / 2 - 0.55e6, C.f[j - 1] + C.df() / 2 + 0.55e6, mx});
+  }
+  std::stable_sort(out.begin(), out.end(), [](const WeakRegion& a, const WeakRegion& b) {
+    return -a.excess_db < -b.excess_db;
+  });
+  return out;
+}
+
 dvec raster_grid(const Signal& sig) {
   double lo = sig.f0 + 0.55e6, hi = sig.f1 - 0.55e6;
   if (hi < lo) lo = hi = static_cast<double>(py_round_int(sig.fc() / 100e3)) * 100e3;
@@ -433,8 +481,7 @@ std::vector<Cell> search_cells(const Channelizer& ch, const Signal& sig, double 
   auto refined = pmap(kidx, [&](size_t i) -> std::optional<Cell> {
     const Hit& h = keep[i];
     const Slice& sl = *h.sl;
-    PssBest fine = sl.best(np::arange<double>(h.b.df - 3e3, h.b.df + 3.01e3, 500.0), true);
-    if (fine.nid2 != h.b.nid2) fine = h.b;
+    PssBest fine = sl.best(np::arange<double>(h.b.df - 3e3, h.b.df + 3.01e3, 500.0), true, false, h.b.nid2);
     const cdvec y = sl.shifted(fine.df);
     Instances inst = instances(fine.m, fine.phase);
     std::optional<SssResult> s = inst.size() >= 2 ? sss_decode(y, fine.nid2, inst) : std::nullopt;

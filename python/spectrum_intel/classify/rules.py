@@ -299,6 +299,13 @@ def classify(s: Signal) -> None:
                           f"external line {abs(f.get('spur_receiver_ppm', 0)) * fz * 1e-6 / 1e3:.1f} kHz off it")
         s.modulation = "CW"
         return
+    if "receiver_intermod" in s.flags:
+        src, k = f.get("intermod_of_f_center_hz"), f.get("intermod_order")
+        s.label, s.confidence = "2nd-order product (receiver artifact)", 0.75
+        s.evidence = (f"at fc {'+' if k > 0 else '-'} 2 x the LO offset of a {f.get('intermod_rejection_db')} dB "
+                      f"stronger signal at {src / MHz:.3f} MHz{' (mirrored)' if k < 0 else ''}, same burst timing: "
+                      f"2nd-order distortion in the receiver")
+        return
     if "iq_image" in s.flags:
         src = f.get("image_of_f_center_hz")
         s.label, s.confidence = "IQ image (receiver artifact)", 0.8

@@ -75,3 +75,18 @@ the payload.
   robust z / segmentation, frame period, a synthetic DroneID burst (score and emission) and `detect()` on the
   three DJI testdata captures — every emission and feature bit-identical to Python.
 - Timing (3 DJI captures, arm64 Mac, detect only incl. capture load): Python 18.5 s; C++ 10.9 s (1 thread), 6.5 s (2), 4.9 s (4).
+
+## 2026-12-23 low SNR (ported with Python)
+DroneID ZC matched filter + two-root verifier (carrier from the verifier bin, variant only at CP score ≥ 0.45,
+features `sync` / `zc_mf`), video frame-template segmentation, slot-repetition ZC evidence (`Z_WEAK` 6),
+coarse-to-fine scan. Vectors regenerated: `vectors/dji/ref.json` (gen_dji.py), `vectors/droneid_frames/cases.json`
+(.cf32 inputs unchanged); si_tests `*dji*,*droneid*` 11/11 (562 assertions). Parity `--receivers dji` on the 5 case
+inputs: 4/5 identical; `LIVE_DJI_O2_MINI2SE_X4_DRONEID_2440MHz` differs only in the DroneID decode status (Python
+success, C++ partial: the payload decoder is not ported, as before). C++ 2.7–7.9 s per block with dji alone.
+
+## ZC roots are not a link identity (2026-12-28)
+
+`api/identity.cpp` gives the video and uplink ZC roots only as `partial` tokens (same as Python): the video root of one
+drone changes with its video bandwidth mode (2026-12-23 fmcomms5 flights: 122 / 502, 423 / 214, 154 / 399), root
+values repeat across pairings, and the root is a correlation result, not a CRC. Details:
+`python/spectrum_intel/receivers/dji/README.md`.

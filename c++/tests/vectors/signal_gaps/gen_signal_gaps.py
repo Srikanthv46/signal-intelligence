@@ -34,6 +34,8 @@ receivers. One section per item; each writes <item>.json (+ binary inputs) next 
            decimated segment, and a 61.44 MSps capture (GIAC inquiry packet) through rc_link
   gnss_other  S3 BeiDou B1I / GLONASS L1OF / NavIC L5: codes, acquire_system on three 5.12 MSps skies (receiver ppm
            known and unknown), and the BeiDou sky through the gnss plugin
+  ble_conn Bluetooth LE connection packets: CRCInit recovery on 6 random PDUs, try_decode on a cut packet,
+           verify_links on 5 decodes, and a 61.44 MSps capture (an empty PDU + a 2-byte reply on channel 9) through rc_link
   am       S13 AM voice: air_channel cases, voice_fm detect on a 2 MSps capture (121.5 MHz AM, 121.9 MHz AM tone,
            an FM carrier), and the capture through the voice_fm plugin (labels, fields, AM audio length)
 
@@ -586,8 +588,39 @@ def gnss_other():
                         "scene": {"fs": fs, "fc": 1561.098e6, "signals": signals_of(x, fs, 1561.098e6, ["gnss"])}})
 
 
+# ------------------------------------------------------------------ Bluetooth LE connection packets (2026-12-17)
+def ble_conn():
+    from spectrum_intel.receivers.rc_link import ble_conn as BC
+    from spectrum_intel.receivers.rc_link import synth as S
+    from spectrum_intel.receivers.rc_link.detector import _slice
+    rng = np.random.default_rng(11)
+    inits = []
+    for _ in range(6):
+        init = int(rng.integers(0, 1 << 24))
+        pdu = rng.integers(0, 2, 16 + 8 * int(rng.integers(0, 20))).tolist()
+        crc = S._ble_crc_bits(pdu, init)
+        inits.append({"pdu": "".join(map(str, pdu)), "crc": "".join(map(str, crc)), "init": BC.crc_init(pdu, crc)})
+    fs, fc, aa, ini, ch, f = S.FS, 2440e6, 0x50654AAD, 0xADF3B1, 9, 2422e6
+    r2 = np.random.default_rng(12)
+    bursts = [dict(iq=S.ble_conn_burst(aa, ini, ch, rng=r2, **kw)[0], f_hz=f, t0_us=t, bw_hz=1e6)
+              for t, kw in ((1000.0, dict(nesn=0)), (1230.0, dict(nesn=1, llid=2, payload=b"\x12\x34")))]
+    y, _ = S.embed(S.noise_capture(150_000, np.random.default_rng(13)), fs, fc, bursts, 18)
+    y = y.astype(np.complex64)
+    y.tofile(HERE / "ble_conn_scene.cf32")
+    yb, ob, _ = _slice(np.fft.fft(y), fs, f - fc, 0.75e6, 8e6)
+    seg = yb[int(990e-6 * ob):int(1086e-6 * ob)].astype(np.complex64)     # first packet, cut -10 / +6 us
+    seg.tofile(HERE / "ble_conn_seg.cf32")
+    d0 = BC.try_decode(seg, ob, ch)
+    a = dict(aa="50654AAD", crc_init_hex="ADF3B1", crc_init_alt_hex="000001", pdu_hex="0100", crc_ok=False)
+    links_in = [a, dict(a, pdu_hex="0500"), dict(a, crc_init_hex="123456", crc_init_alt_hex="123457", pdu_hex="0900"),
+                None, dict(a, aa="11223344", crc_init_hex="000001", crc_init_alt_hex="ADF3B0")]
+    dump("ble_conn", {"inits": inits, "seg_ofs": ob, "ch": ch, "try_decode": d0,
+                      "links_in": links_in, "links_out": BC.verify_links(links_in),
+                      "scene": {"fs": fs, "fc": fc, "signals": signals_of(y, fs, fc, ["rc_link"])}})
+
+
 ITEMS = {"modeac": modeac, "am": am, "navaids": navaids, "gnss": gnss, "ble_trackers": ble_trackers,
-         "broadcast_fm": broadcast_fm, "ais": ais, "aprs": aprs, "radalt": radalt, "ism_devices": ism_devices, "barrage": barrage, "deinterleave": deinterleave, "bredr": bredr, "gnss_other": gnss_other}
+         "broadcast_fm": broadcast_fm, "ais": ais, "aprs": aprs, "radalt": radalt, "ism_devices": ism_devices, "barrage": barrage, "deinterleave": deinterleave, "bredr": bredr, "gnss_other": gnss_other, "ble_conn": ble_conn}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or list(ITEMS):

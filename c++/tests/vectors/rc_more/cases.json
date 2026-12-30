@@ -215,7 +215,8 @@
     "gemini_mode": 0,
     "ota_protocol": 0,
     "uid4": 59,
-    "uid5": 202
+    "uid5": 202,
+    "link_mode": "normal (CRSF)"
    },
    "polarity_inverted": false,
    "crc_ok": true
@@ -383,7 +384,8 @@
   },
   "elrs_gfsk": {
    "elrs_gfsk": {
-    "sync_packets": 1,
+    "sync_packets": 0,
+    "packets": 1,
     "uid4": 59,
     "uid5": 202,
     "sync_word": "0xCA3B",
@@ -402,7 +404,7 @@
     ],
     "basis": "decoded",
     "evidence": [
-     "300 kb/s GFSK SYNC packet verified (sync word 0xCA3B = UID5 / UID4)",
+     "300 kb/s GFSK packet decoded (sync word 0xCA3B = UID5 / UID4)",
      "the GFSK modes exist only on LR1121 hardware"
     ]
    }

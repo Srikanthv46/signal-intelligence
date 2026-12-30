@@ -1,6 +1,9 @@
 """
-afhds2a.py -- FlySky AFHDS 2A (A7105) passive identification (research, PLAN R7;
-research/drone_transmitters/10_cc2500_a7105_xn297_flarm_xbee.md section 3). Synthetic validation only.
+afhds2a.py -- FlySky AFHDS 2A (A7105) passive identification and decode (PLAN R7;
+research/drone_transmitters/10_cc2500_a7105_xn297_flarm_xbee.md section 3). Conventions verified on a live FlySky
+link 2026-12-16 (bench/afhds2a_live, testdata/live/LIVE_AFHDS2A_2440MHz): Hamming (7,4) with the 4 data bits first
+and p0 = d3^d2^d1, p1 = d2^d1^d0, p2 = d3^d2^d0 ("a7105"), high nibble first, CRC-16 poly 0x1021 init 0x1D0F
+(CRC-16/AUG-CCITT) over the 38-byte payload, big-endian; 0x58 stick and 0xAA telemetry packets pass.
 
 PHY: 2-FSK 500 kb/s, +-186 kHz, 2400.5-2482 MHz on a 500 kHz grid, 4-byte preamble, 32-bit ID code 0x5475C52A
 (MSB first; the A7105 accepts <= 3 bit errors), then 38 payload bytes + CRC-16, every nibble (7,4) Hamming coded.
@@ -50,13 +53,18 @@ def afhds2a_role(raw: bytes):
 
 
 # (7,4) Hamming layouts, codeword bits sent MSB first; d3 is the nibble's MSB
-FEC_LAYOUTS = ("systematic", "classic")
-CRC_VARIANTS = ((0x1021, 0x0000), (0x1021, 0xFFFF), (0x8005, 0x0000), (0x8005, 0xFFFF))
+# "a7105" is the live-verified layout (2026-12-16); the others are earlier research candidates, still tried after it
+FEC_LAYOUTS = ("a7105", "systematic", "classic")
+CRC_VARIANTS = ((0x1021, 0x1D0F), (0x1021, 0x0000), (0x1021, 0xFFFF), (0x8005, 0x0000), (0x8005, 0xFFFF))
+VERIFIED = ("a7105", True, 0x1021, 0x1D0F)      # layout, high nibble first, CRC poly, init (live FlySky link)
+N_CHANNELS = 14                                   # 0x58 / 0x56: 14 x uint16 LE from byte 9; the low 12 bits are us
 
 
 def _encode7(nib: int, layout: str) -> int:
     d3, d2, d1, d0 = (nib >> 3) & 1, (nib >> 2) & 1, (nib >> 1) & 1, nib & 1
-    if layout == "systematic":           # d3 d2 d1 d0 p0 p1 p2
+    if layout == "a7105":                # live-verified: d3 d2 d1 d0, p0 = d3^d2^d1, p1 = d2^d1^d0, p2 = d3^d2^d0
+        bits = (d3, d2, d1, d0, d3 ^ d2 ^ d1, d2 ^ d1 ^ d0, d3 ^ d2 ^ d0)
+    elif layout == "systematic":         # d3 d2 d1 d0 p0 p1 p2
         bits = (d3, d2, d1, d0, d3 ^ d2 ^ d0, d3 ^ d1 ^ d0, d2 ^ d1 ^ d0)
     else:                                # classic positions 1..7: p1 p2 d3 p4 d2 d1 d0
         bits = (d3 ^ d2 ^ d0, d3 ^ d1 ^ d0, d3, d2 ^ d1 ^ d0, d2, d1, d0)
@@ -85,7 +93,7 @@ def crc16(data: bytes, poly: int, init: int) -> int:
     return c
 
 
-def encode_packet(payload: bytes, layout="systematic", high_first=True, crc=(0x1021, 0x0000)) -> np.ndarray:
+def encode_packet(payload: bytes, layout="a7105", high_first=True, crc=(0x1021, 0x1D0F)) -> np.ndarray:
     """payload (38 bytes) + CRC-16 (big-endian) -> FEC-coded bits after the ID code (synthesis / tests)."""
     c = crc16(payload, *crc)
     out = []
@@ -207,6 +215,11 @@ def try_identify(y, ofs, rate=RATE, f_hz=None):
                             continue
                         for poly, init in CRC_VARIANTS:
                             if crc16(raw[:PAYLOAD], poly, init) == (raw[PAYLOAD] << 8 | raw[PAYLOAD + 1]):
+                                extra = {}
+                                if raw[0] in (0x58, 0x56):
+                                    v = [raw[9 + 2 * i] | raw[10 + 2 * i] << 8 for i in range(N_CHANNELS)]
+                                    extra = dict(channels_us=[x & 0x0FFF for x in v],
+                                                 channel_high_nibbles=[x >> 12 for x in v])
                                 return dict(protocol="FlySky AFHDS 2A (A7105)", id_code=f"0x{ID_CODE:08X}",
                                             id_bit_errors=err, polarity_inverted=bool(inv), crc_ok=True,
                                             packet_type=f"0x{raw[0]:02X}", packet_name=TYPES[raw[0]],
@@ -215,9 +228,113 @@ def try_identify(y, ofs, rate=RATE, f_hz=None):
                                             convention=dict(fec=layout, nibble="high first" if high_first else
                                                             "low first", crc_poly=f"0x{poly:04X}",
                                                             crc_init=f"0x{init:04X}"),
+                                            convention_verified=(layout, high_first, poly, init) == VERIFIED,
+                                            **extra,
                                             **dict(zip(("role", "role_certainty", "role_basis"), afhds2a_role(raw))))
             if best is None or err < best["id_bit_errors"]:
                 best = dict(protocol="FlySky AFHDS 2A-like (A7105 ID code)", id_code=f"0x{ID_CODE:08X}",
                             id_bit_errors=err, polarity_inverted=bool(inv), crc_ok=None,
                             note="ID code only: FEC / CRC convention not verified (research)")
+    return best
+
+
+# ------------------------------------------------------------------ low SNR (bench/lowsnr 2026-12-23)
+# The hard-decision path above needs the measured symbol rate (gate in detector) and <= 3 ID bit errors; below ~6 dB
+# in-band the rate estimate fails and the packet splits into pieces. The soft path: the last 16 preamble bits + the
+# 32-bit ID code (48 known bits) by normalised correlation of the bit-integrated discriminator, then soft-decision
+# (maximum-likelihood) Hamming (7,4) decoding of the payload on the verified convention, CRC-16 checked.
+SOFT_PRE_BITS = 16
+# noise sliced to +-300 kHz, max ncorr over a 1.75 ms window (1000 windows): median 0.53, 99.9 % 0.72, max 0.74
+SOFT_MIN_NCORR = 0.62          # a candidate for the CRC-checked soft decode (the CRC verifies it)
+SOFT_ID_ONLY_NCORR = 0.80      # an ID-code-only report (no CRC): above every noise window seen
+SOFT_CLIP = 0.5                # soft values clipped at half the clean tone's bit phase (FM clicks; synthetic sweep)
+SOFT_HALF_BW = 300e3           # slice half-width for the soft path: DEV + 0.23 x RATE (BER 5x lower than DEV + RATE)
+
+
+def _soft_template():
+    pre = [i % 2 for i in range(32)][-SOFT_PRE_BITS:]               # 0101..01: the ID code starts with a 0
+    idb = [(ID_CODE >> (31 - i)) & 1 for i in range(32)]
+    return 2.0 * np.array(pre + idb, float) - 1
+
+
+_TPL = _soft_template()
+_CW = {lay: 2.0 * np.array([[(_ENC[lay][n] >> (6 - i)) & 1 for i in range(7)] for n in range(16)], float) - 1
+       for lay in FEC_LAYOUTS}
+
+
+def _bit_soft(y, ofs, rate):
+    """Bit-integrated discriminator (sum of the phase steps over one bit, centred), DC (carrier offset) removed and
+    clipped at the clean tone's value (2 pi DEV / rate): FM clicks (2 pi phase jumps) would otherwise outweigh the
+    other bits of a codeword in the soft decision."""
+    sps = ofs / rate
+    ifr = np.angle(y[1:] * np.conj(y[:-1]))
+    k = max(1, int(round(sps)))
+    v = np.convolve(ifr, np.ones(k), "same")
+    a = SOFT_CLIP * 2 * np.pi * DEV / rate
+    return np.clip(v - np.median(v), -a, a), sps
+
+
+def find_id_soft(v, sps, min_ncorr=SOFT_MIN_NCORR, top=2):
+    """[(sample of the first template bit, ncorr, inverted)]: normalised correlation sum(t_k v_k) / sum|v_k| over the
+    48 known bits, at every sample (one bit per sps samples), both polarities; strongest first, >= one packet apart."""
+    n = len(_TPL)
+    span = int(round(sps * (n - 1))) + 1
+    m = len(v) - span + 1
+    if m <= 0:
+        return []
+    idx = np.round(np.arange(n) * sps).astype(int)
+    num = np.zeros(m)
+    den = np.zeros(m)
+    av = np.abs(v)
+    for k, t in zip(idx, _TPL):
+        num += t * v[k:k + m]
+        den += av[k:k + m]
+    nc = num / (den + 1e-12)
+    out = []
+    for i in np.argsort(-np.abs(nc), kind="stable"):
+        if abs(nc[i]) < min_ncorr or len(out) >= top:
+            break
+        if all(abs(i - j) >= 64 * sps for j, _, _ in out):
+            out.append((int(i), float(abs(nc[i])), bool(nc[i] < 0)))
+    return out
+
+
+def try_identify_soft(y, ofs, rate=RATE, f_hz=None):
+    """One burst window at ~8 samples/bit centred on the FSK carrier -> dict or None (soft ID search + soft FEC on the
+    verified convention, CRC-16 checked). An ID-code-only result needs SOFT_ID_ONLY_NCORR."""
+    v, sps = _bit_soft(np.asarray(y), ofs, rate)
+    lay, high_first, poly, init = VERIFIED
+    nb = (PAYLOAD + 2) * 2 * 7
+    best = None
+    for i0, nc, inv in find_id_soft(v, sps):
+        sg = -1.0 if inv else 1.0
+        pos = i0 + np.round((len(_TPL) + np.arange(nb)) * sps).astype(int)
+        hard_id = (sg * v[i0 + np.round(np.arange(len(_TPL)) * sps).astype(int)] > 0).astype(int)
+        id_err = int(np.sum(hard_id[SOFT_PRE_BITS:] != (_TPL[SOFT_PRE_BITS:] > 0)))
+        for sh in (0, -1, 1):                             # the correlation peak is +-1 sample wide at low SNR
+            if not (0 <= pos[0] + sh and pos[-1] + sh < len(v)):
+                continue
+            sv = sg * v[pos + sh].reshape(-1, 7)
+            nib = np.argmax(sv @ _CW[lay].T, axis=1)
+            fixes = int(np.sum(np.any((_CW[lay][nib] > 0) != (sv > 0), axis=1)))
+            nib = nib.reshape(-1, 2)
+            hi, lo = (nib[:, 0], nib[:, 1]) if high_first else (nib[:, 1], nib[:, 0])
+            raw = bytes(((hi.astype(np.uint8) << 4) | lo.astype(np.uint8)).tolist())
+            if raw[0] in TYPES and crc16(raw[:PAYLOAD], poly, init) == (raw[PAYLOAD] << 8 | raw[PAYLOAD + 1]):
+                extra = {}
+                if raw[0] in (0x58, 0x56):
+                    w = [raw[9 + 2 * i] | raw[10 + 2 * i] << 8 for i in range(N_CHANNELS)]
+                    extra = dict(channels_us=[x & 0x0FFF for x in w], channel_high_nibbles=[x >> 12 for x in w])
+                return dict(protocol="FlySky AFHDS 2A (A7105)", id_code=f"0x{ID_CODE:08X}", id_bit_errors=id_err,
+                            polarity_inverted=inv, crc_ok=True, packet_type=f"0x{raw[0]:02X}",
+                            packet_name=TYPES[raw[0]], tx_id=raw[1:5].hex(), rx_id=raw[5:9].hex(),
+                            binding=raw[5:9] == b"\xff" * 4, fec_corrections=fixes, packet_hex=raw[:PAYLOAD].hex(),
+                            convention=dict(fec=lay, nibble="high first", crc_poly=f"0x{poly:04X}",
+                                            crc_init=f"0x{init:04X}"),
+                            convention_verified=True, demod="soft", id_ncorr=round(nc, 3), **extra,
+                            **dict(zip(("role", "role_certainty", "role_basis"), afhds2a_role(raw))))
+        if nc >= SOFT_ID_ONLY_NCORR and (best is None or nc > best["id_ncorr"]):
+            best = dict(protocol="FlySky AFHDS 2A-like (A7105 ID code)", id_code=f"0x{ID_CODE:08X}",
+                        id_bit_errors=id_err, polarity_inverted=inv, crc_ok=None, demod="soft", id_ncorr=round(nc, 3),
+                        note="ID code only (soft correlation of preamble + ID): FEC / CRC not verified")
     return best

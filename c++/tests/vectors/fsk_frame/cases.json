@@ -2,10 +2,10 @@
  "fs": 7680000.0,
  "fc": 2440000000.0,
  "labels": [
-  "elrs_gfsk_like",
-  "elrs_gfsk_like",
-  "elrs_gfsk_like",
-  "elrs_gfsk_like"
+  "gfsk_250k_like",
+  "gfsk_250k_like",
+  "gfsk_250k_like",
+  "gfsk_250k_like"
  ],
  "frames": [
   {

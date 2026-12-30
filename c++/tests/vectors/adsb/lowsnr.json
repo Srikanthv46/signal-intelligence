@@ -1,0 +1,209 @@
+{
+ "real": [
+  {
+   "t_s": 0.002000125,
+   "df": 20,
+   "bits": 112,
+   "hex": "A0000734AEE00030A40000303BB7",
+   "parity_residual": "801648",
+   "snr_db": 24.7,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 258.4,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.009490875,
+   "df": 20,
+   "bits": 112,
+   "hex": "A0000734AEE00030A40000303BB7",
+   "parity_residual": "801648",
+   "snr_db": 25.0,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 275.8,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.00979275,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D8015CB99158D80788450EF6693",
+   "parity_residual": "000000",
+   "snr_db": 7.2,
+   "aa": "8015CB",
+   "corrected_bits": 2,
+   "frame_z": 20.4,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.01691875,
+   "df": 21,
+   "bits": 112,
+   "hex": "A800063FEEBD9721FE3C85488827",
+   "parity_residual": "801648",
+   "snr_db": 25.1,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 281.2,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.017828,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D801648583B4760C66D9D704ECB",
+   "parity_residual": "000000",
+   "snr_db": 17.5,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 110.2,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.02443075,
+   "df": 21,
+   "bits": 112,
+   "hex": "A800063FEEBD9721FE3C85488827",
+   "parity_residual": "801648",
+   "snr_db": 17.2,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 103.4,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.026472875,
+   "df": 11,
+   "bits": 56,
+   "hex": "5D80177246A52C",
+   "parity_residual": "000000",
+   "snr_db": 10.1,
+   "aa": "801772",
+   "corrected_bits": 0,
+   "frame_z": 16.9,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.0319005,
+   "df": 20,
+   "bits": 112,
+   "hex": "A0000734EC99BD19A2AC51E2EA58",
+   "parity_residual": "801648",
+   "snr_db": 24.8,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 276.8,
+   "confirmed": true
+  }
+ ],
+ "synth": [
+  {
+   "t_s": 0.000125,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D8016485835C75DB26ED8B2844B",
+   "parity_residual": "000000",
+   "snr_db": 7.6,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 41.4,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.004001375,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D8016485835F38F44DE7C0C9A25",
+   "parity_residual": "000000",
+   "snr_db": 7.3,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 39.3,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.00787525,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D8016489914741D50D00F879E03",
+   "parity_residual": "000000",
+   "snr_db": 7.0,
+   "aa": "801648",
+   "corrected_bits": 2,
+   "frame_z": 36.1,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.011749125,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D8016485837275E3C6EB957AB20",
+   "parity_residual": "000000",
+   "snr_db": 7.5,
+   "aa": "801648",
+   "corrected_bits": 1,
+   "frame_z": 41.3,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.01562025,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D801648EA2EF858013C08BD9323",
+   "parity_residual": "000000",
+   "snr_db": 7.7,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 42.7,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.0233655,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D8016489914981AF0D40F0E263F",
+   "parity_residual": "000000",
+   "snr_db": 7.7,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 41.5,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.027242375,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D80164899149F1A50D00F905CD1",
+   "parity_residual": "000000",
+   "snr_db": 7.3,
+   "aa": "801648",
+   "corrected_bits": 3,
+   "frame_z": 36.6,
+   "confirmed": true
+  },
+  {
+   "t_s": 0.03111525,
+   "df": 17,
+   "bits": 112,
+   "hex": "8D8016489914AC1930C40FAFDB2D",
+   "parity_residual": "000000",
+   "snr_db": 7.2,
+   "aa": "801648",
+   "corrected_bits": 0,
+   "frame_z": 36.7,
+   "confirmed": true
+  }
+ ],
+ "synth_sent": [
+  "8D8016485835C75DB26ED8B2844B",
+  "8D8016485835F38F44DE7C0C9A25",
+  "8D8016489914741D50D00F879E03",
+  "8D8016485837275E3C6EB957AB20",
+  "8D801648EA2EF858013C08BD9323",
+  "8D8016485837B75EF06E86DA1A1A",
+  "8D8016489914981AF0D40F0E263F",
+  "8D80164899149F1A50D00F905CD1",
+  "8D8016489914AC1930C40FAFDB2D"
+ ]
+}

@@ -66,24 +66,31 @@ class _Slice:
         self.k = (L - N) // HALF
 
     def score(self, df, r):
-        sh = int(round(df / self.ofs * self.nf))
-        c = sfft.ifft(np.roll(self.Y, -sh) * self.T[r])[:self.L - N]
-        m = np.abs(c) ** 2 / self.e
-        fold = m[:self.k * HALF].reshape(self.k, HALF).sum(0)
-        k = int(np.argmax(fold))
-        med = np.median(fold)
-        mad = 1.4826 * np.median(np.abs(fold - med)) + 1e-12
-        far = np.abs((np.arange(len(fold)) - k + HALF // 2) % HALF - HALF // 2) > N
-        self.iso = float((fold[k] - med) / (fold[far].max() - med + 1e-12))
-        return float((fold[k] - med) / mad), k, m, sh * self.ofs / self.nf
+        return self.scores(df, (r,))[0]
 
-    def best(self, offsets):
+    def scores(self, df, roots=(0, 1, 2)):
+        """[(z, phase, m, df quantised)] per root: the roots' correlations in one batched inverse FFT."""
+        sh = int(round(df / self.ofs * self.nf))
+        Ys = np.roll(self.Y, -sh)
+        C = sfft.ifft(Ys[None, :] * self.T[list(roots)], axis=1, workers=-1)[:, :self.L - N]
+        out = []
+        for i in range(len(roots)):
+            m = np.abs(C[i]) ** 2 / self.e
+            fold = m[:self.k * HALF].reshape(self.k, HALF).sum(0)
+            k = int(np.argmax(fold))
+            med = np.median(fold)
+            mad = 1.4826 * np.median(np.abs(fold - med)) + 1e-12
+            far = np.abs((np.arange(len(fold)) - k + HALF // 2) % HALF - HALF // 2) > N
+            self.iso = float((fold[k] - med) / (fold[far].max() - med + 1e-12))
+            out.append((float((fold[k] - med) / mad), k, m, sh * self.ofs / self.nf, self.iso))
+        return out
+
+    def best(self, offsets, roots=(0, 1, 2)):
         b = None
         for df in offsets:
-            for r in range(3):
-                z, k, m, dfq = self.score(df, r)
+            for r, (z, k, m, dfq, iso) in zip(roots, self.scores(df, roots)):
                 if b is None or z > b["z"]:
-                    b = dict(z=z, df=dfq, nid2=r, phase=k, m=m, iso=self.iso)
+                    b = dict(z=z, df=dfq, nid2=r, phase=k, m=m, iso=iso)
         return b
 
     def shifted(self, df):
@@ -191,6 +198,45 @@ def bandwidth_from_energy(det, fcar):
     return best
 
 
+WEAK_EXCESS_DB = 0.8   # weak-carrier trigger: long-term mean power over the floor, smoothed over the PSS band (1.08 MHz)
+WEAK_MAX_RASTERS = 40  # rasters searched per block from weak regions (strongest first)
+
+
+def weak_regions(det, lo, hi):
+    """Bands in [lo, hi] whose long-term mean power stays >= WEAK_EXCESS_DB over the coarse noise floor across at least
+    1.08 MHz: an LTE downlink below the energy detector's 3 dB seed (in-band SNR down to about -6 dB raises the 34 ms
+    mean by 1 dB). Only a trigger: a cell is reported only from a decisive PSS + SSS. Returns [(f0, f1, excess_db)],
+    strongest first. Reuses the detector's coarse spectrogram (no new transform)."""
+    C = det.coarse
+    w = max(1, int(round(1.08e6 / C.df)))
+    ex = np.mean(C.P, axis=0, dtype=np.float64) / 10 ** (np.asarray(det.floor_coarse_db, np.float64) / 10)
+    sm = np.convolve(ex, np.ones(w) / w, "same")
+    edb = 10 * np.log10(np.maximum(sm, 1e-30))
+    ok = (edb >= WEAK_EXCESS_DB) & (C.f >= lo) & (C.f <= hi)
+    ok[:w // 2] = ok[len(ok) - w // 2:] = False                     # "same" convolution edges
+    runs = []
+    i, n = 0, len(ok)
+    while i < n:
+        if not ok[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and ok[j]:
+            j += 1
+        if runs and i - runs[-1][1] <= w // 2:          # bridge short gaps (the DC patch at fc, floor ripple)
+            runs[-1][1] = j
+        else:
+            runs.append([i, j])
+        i = j
+    out = []
+    for i, j in runs:
+        if j - i >= w:
+            # the PSS (+-0.55 MHz) may sit anywhere inside the raised band: pad so raster_grid covers all of it
+            out.append((float(C.f[i] - C.df / 2) - 0.55e6, float(C.f[j - 1] + C.df / 2) + 0.55e6,
+                        float(edb[i:j].max())))
+    return sorted(out, key=lambda r: -r[2])
+
+
 def raster_offsets(f_hz, ppm_known):
     """PSS frequency hypotheses around a ppm-corrected raster carrier. With the receiver error known, the
     residual is within ~2.5 ppm (drift); below 3 kHz (f < 1.2 GHz) the 0 Hz hypothesis alone loses < 0.3 dB."""
@@ -231,9 +277,7 @@ def search_cells(ctx, sig, ppm, done=None, ppm_known=False, require_sss=False):
         keep.append(h)
     cells = []
     for r, sl, b in keep:
-        fine = sl.best(np.arange(b["df"] - 3e3, b["df"] + 3.01e3, 500.0))
-        if fine["nid2"] != b["nid2"]:
-            fine = b
+        fine = sl.best(np.arange(b["df"] - 3e3, b["df"] + 3.01e3, 500.0), roots=(b["nid2"],))
         y = sl.shifted(fine["df"])
         inst = _instances(fine["m"], fine["phase"])
         s = sss_decode(y, fine["nid2"], inst) if len(inst) >= 2 else None

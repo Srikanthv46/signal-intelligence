@@ -15,6 +15,10 @@
    "text": "Not a real transmitter: a tone generated inside the receiver by its own clocks. It can be ignored."
   },
   {
+   "technology": "receiver_intermod",
+   "text": "Not a real transmitter: a copy of a much stronger nearby signal that the receiver itself creates by distortion (at twice that signal's distance from the tuning centre, or its mirror). The real signal is listed separately."
+  },
+  {
    "technology": "lo_harmonic_response",
    "text": "Probably not a transmitter at this frequency: a strong signal from a much higher band (usually a mobile-phone tower at 1.8-2.6 GHz) leaking in through the receiver mixer's harmonics. The real transmitter is on the other band."
   },
@@ -122,6 +126,10 @@
   {
    "technology": "sfhss",
    "text": "Futaba S-FHSS 2.4 GHz radio control for RC models and drones. A drone or model and its pilot are nearby."
+  },
+  {
+   "technology": "pelikan",
+   "text": "Pelikan 2.4 GHz radio control (A7105 chip) for RC models such as cars, boats and planes. It carries the operator's stick commands, so a model and its operator are nearby."
   },
   {
    "technology": "hubsan",
@@ -452,6 +460,10 @@
   {
    "technology": "noise_jammer",
    "text": "Noise jammer: a transmitter that fills a whole band with random noise (barrage) or a noise-modulated carrier (noise-FM) to block the radios there. The decoded fields give the measurements that separate it from real services."
+  },
+  {
+   "technology": "ble_connection",
+   "text": "Bluetooth Low Energy connection: two paired devices (phone and watch, earbuds, a sensor, a controller) exchanging packets on the data channels. The decoded fields give the connection's access address, which stays the same for the whole connection and so tracks it; the payload is usually encrypted and is not read."
   },
   {
    "technology": "bluetooth_bredr",

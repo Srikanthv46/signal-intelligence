@@ -19,12 +19,18 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import clues as CL
+from .mac80211 import vendor
+
 CTRL_MAX_BYTES = 40              # ACK 14, CTS 14, RTS 20, BlockAckReq 24, BlockAck 32
 BIG_BYTES = 600                  # a video / bulk data frame
 
 
 def _group(a):
     return a is None or bool(int(a[:2], 16) & 1)
+
+
+CTRL_PAIR = ("rts", "block-ack", "block-ack-req", "ps-poll")   # control frames carrying TA and RA
 
 
 def _mac_list(f):
@@ -41,8 +47,9 @@ def _side():
             "big_ppdus": 0}
 
 
-def links(frames, block_s):
-    """Profiles of the BSSs heard in these frames (see the module docstring)."""
+def links(frames, block_s, radio=None):
+    """Profiles of the BSSs heard in these frames (see the module docstring). radio: {"clock_mhz": ...} of the PHY
+    that decoded them (wifi_ofdm_scaled: 5 / 10 MHz), a clue of its own (clues.py)."""
     aps, clients, info = {}, {}, {}
     for f in frames:                                     # who is an AP, and who talks to it
         for m in _mac_list(f):
@@ -54,6 +61,11 @@ def links(frames, block_s):
                 for k in ("ssid", "security", "phy"):
                     if m.get(k) is not None:
                         aps[b].setdefault(k, m[k])
+                if m.get("tsf_us") is not None:                  # the AP's uptime (its TSF counts from power-on)
+                    aps[b]["_tsf"] = max(aps[b].get("_tsf", 0), m["tsf_us"])
+                ve = m.get("vendor_elements") or []
+                aps[b]["_ve"] = sorted(set(aps[b].get("_ve", [])) | set(ve))
+                aps[b]["_beacon"] = True
             # wireless peers only: the transmitter of a to-DS frame, the receiver of a from-DS frame (SA / DA can be
             # wired hosts behind the AP), either end of an association / authentication exchange
             if m.get("type") == "data" and not (m.get("to_ds") and m.get("from_ds")):
@@ -66,6 +78,19 @@ def links(frames, block_s):
             for a in peers:
                 if a and a != b and not _group(a):
                     clients.setdefault(b, set()).add(a)
+    # control frames that name both ends (RTS, Block Ack / its request, PS-Poll) between an AP and a unicast station:
+    # the station is that AP's client. Its data frames may be undecodable (2-stream MCS: CDRF Ruko F11 GIM
+    # 2026-12-20, a phone seen only through its RTS / Block Acks). CTS / ACK name only the receiver.
+    for f in frames:
+        for m in _mac_list(f):
+            if m.get("type") != "ctrl" or m.get("subtype") not in CTRL_PAIR:
+                continue
+            ta, ra = m.get("ta"), m.get("ra")
+            if not ta or not ra or _group(ta) or _group(ra):
+                continue
+            for ap, sta in ((ta, ra), (ra, ta)):
+                if ap in aps and sta not in aps:
+                    clients.setdefault(ap, set()).add(sta)
     if not aps:
         return []
     owner = {}                                           # station -> its BSS (only when it belongs to one)
@@ -87,6 +112,8 @@ def links(frames, block_s):
         ms = _mac_list(f)
         if any(m.get("subtype") == "beacon" for m in ms):
             r["beacons"] += 1
+            # the AP's own identity (a drone SSID / OUI in its beacon) names its link too
+            r["drone"] += [m["drone"] for m in ms if m.get("drone")]
             continue
         s = r[side]
         s["ppdus"] += 1
@@ -105,13 +132,21 @@ def links(frames, block_s):
         for m in ms:
             if m.get("drone"):
                 r["drone"].append(m["drone"])
+    multi = CL.multi_ssid({b: ap.get("ssid") for b, ap in aps.items() if ap.get("_beacon")})
     out = []
     for b, ap in aps.items():
         r = info[b]
         if not (r["down"]["ppdus"] or r["up"]["ppdus"]):
             continue
         cs = sorted(clients.get(b, ()))
-        row = {**ap, "clients": cs, "n_clients": len(cs), "beacons": r["beacons"]}
+        row = {k: v for k, v in ap.items() if not k.startswith("_")}
+        row.update(clients=cs, n_clients=len(cs), beacons=r["beacons"], ap_vendor=vendor(b))
+        if ap.get("_tsf"):
+            row["ap_uptime_s"] = round(ap["_tsf"] / 1e6, 1)
+        if ap.get("_ve"):
+            row["beacon_vendor_elements"] = ap["_ve"]
+            if any("wps" in v.lower() for v in ap["_ve"]):
+                row["wps"] = True
         for side in ("down", "up"):
             s = r[side]
             row[side + "link"] = {"ppdus": s["ppdus"], "data_ppdus": s["data_ppdus"],
@@ -126,29 +161,43 @@ def links(frames, block_s):
             g = np.diff(sorted(r["t"])) * 1e3
             row["downlink_gap_ms"] = {"median": round(float(np.median(g)), 3), "max": round(float(g.max()), 3)}
         row["video_frames"] = r["video"]
-        v = verdict(row, r["drone"], block_s)
+        v = verdict(row, r["drone"], block_s, radio, b in multi)
         if v:
             row["drone_link"] = v
         out.append(row)
     return sorted(out, key=lambda x: -(x["downlink"]["airtime_ms"] + x["uplink"]["airtime_ms"]))
 
 
-def verdict(row, drone, block_s):
-    """Identity (Remote ID, Tello SDK, MAVLink, wfb-ng, ESP-NOW, SSID / OUI signature), else behaviour."""
+def verdict(row, drone, block_s, radio=None, multi=False):
+    """Identity (Remote ID, Tello SDK, MAVLink, wfb-ng, ESP-NOW, SSID / OUI signature), else radio fingerprint, else
+    behaviour, unless counter-evidence says regular Wi-Fi (clues.py). Sets row["assessment"]; returns the drone-link
+    verdict, or None."""
     d, u = row["downlink"], row["uplink"]
     beh = {"one_client": row["n_clients"] == 1,
            "downlink_dominant": d["data_ppdus"] >= 5 and d["data_airtime_ms"] >= 3 * u["data_airtime_ms"],
            "sustained_downlink": d["data_airtime_ms"] >= 0.05 * block_s * 1e3 or row["downlink_mbps"] >= 1.0,
            "uplink_small": u["median_bytes"] is None or u["median_bytes"] < 200,
            "video_payload": row["video_frames"] > 0}
-    if drone:
+    match = beh["one_client"] and beh["downlink_dominant"] and beh["sustained_downlink"] and beh["uplink_small"]
+    a = CL.assess(row, drone, beh, match, radio, multi)
+    row["assessment"] = a
+    if a["role"] == "drone link":
         best = max(drone, key=lambda x: x.get("confidence", 0))
-        return {"verdict": "drone link", "platform": best["platform"], "basis": "identity",
-                "source": best.get("source"), "confidence": best.get("confidence"), "evidence": best.get("evidence"),
-                "behaviour": beh}
-    if beh["one_client"] and beh["downlink_dominant"] and beh["sustained_downlink"] and beh["uplink_small"]:
+        out = {"verdict": "drone link", "platform": best["platform"], "basis": "identity",
+               "source": best.get("source"), "confidence": best.get("confidence"), "evidence": best.get("evidence"),
+               "behaviour": beh}
+        pos = [x["pilot_position"] for x in drone if x.get("pilot_position")]
+        if pos:
+            out["pilot_position"] = pos[-1]                  # the latest fix in the block
+        return out
+    if a["role"] == "drone link-like" and a["basis"] == "radio":
+        return {"verdict": "drone link-like", "platform": None, "basis": "radio", "confidence": a["confidence"],
+                "behaviour": beh, "evidence": next(c["clue"] for c in a["clues"] if c["kind"] == "radio"),
+                "caveat": "802.11 at a non-standard clock: DJI's Wi-Fi drones use it, but some fixed-wireless "
+                          "radios offer 5 / 10 MHz channels too"}
+    if a["role"] == "drone link-like":
         return {"verdict": "drone / FPV video link-like", "platform": None, "basis": "behaviour",
-                "confidence": 0.65 if beh["video_payload"] else 0.55, "behaviour": beh,
+                "confidence": a["confidence"], "behaviour": beh,
                 "caveat": "one block shows a single client receiving a steady heavy downlink; an IP camera or a "
                           "phone hotspot streaming video looks the same: confirm over ~1 s of blocks or by identity"}
     return None

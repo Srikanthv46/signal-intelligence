@@ -17,7 +17,9 @@
 namespace si::rx::digital_vtx {
 
 // python detect(x, fs, fc, {"report_wifi": report_wifi})
-std::vector<Emission> detect(const cfvec& x, double fs, double fc, bool report_wifi = true);
+// analog_video (python ctx["analog_video"]): (lo, hi) offsets from fc of the analog_vtx receiver's emitters
+std::vector<Emission> detect(const cfvec& x, double fs, double fc, bool report_wifi = true,
+                             const std::vector<std::pair<double, double>>& analog_video = {});
 
 // python classify_numerology(tu_us, None, bw_mhz) -> (name, hits); numerology_role(name): the table's role
 std::pair<std::string, std::vector<std::string>> classify_numerology(double tu_us,
@@ -27,6 +29,8 @@ std::string numerology_role(const std::string& name);
 namespace detail {
 // python _slice(X, fs, f_off, half_bw, out_fs) -> (y, M*fs/L)
 cdvec slice(const cdvec& X, double fs, double f_off, double half_bw, double out_fs, double* ofs_out = nullptr);
+// python _slice32: the same slice in complex64 (the Walksnail preamble search)
+cfvec slice32(const cdvec& X, double fs, double f_off, double half_bw, double out_fs, double* ofs_out = nullptr);
 // python _pss_time(u, ofs)
 cdvec pss_time(int u, double ofs);
 // python pss_fold_search(X, fs, usable_half)

@@ -2,11 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <string>
 #include <limits>
 #include <mutex>
 
 #include "core/remote_id.hpp"
 #include "receivers/rc_link/bredr.hpp"
+#include "receivers/rc_link/ble_conn.hpp"
 #include "receivers/rc_link/sik.hpp"
 #include "core/bands_india.hpp"
 #include "core/fft.hpp"
@@ -17,6 +20,7 @@
 #include "core/spectral.hpp"
 #include "receivers/rc_link/dsp_util.hpp"
 #include "receivers/rc_link/esb.hpp"
+#include "receivers/rc_link/flrc.hpp"
 #include "receivers/rc_link/ble_coded.hpp"
 #include "receivers/rc_link/afhds2a.hpp"
 #include "receivers/rc_link/cc2500.hpp"
@@ -30,6 +34,7 @@
 #include "receivers/rc_link/hitec.hpp"
 #include "receivers/rc_link/hott.hpp"
 #include "receivers/rc_link/hubsan.hpp"
+#include "receivers/rc_link/pelikan.hpp"
 #include "receivers/rc_link/radiolink.hpp"
 #include "receivers/rc_link/toys.hpp"
 #include "receivers/rc_link/gfsk_coherent.hpp"
@@ -172,6 +177,34 @@ std::optional<dvec> psd256(const cf* v, size_t len, const dvec& win) {
   }
   for (auto& a : acc) a /= static_cast<double>(m);
   return acc;
+}
+
+// python AF2_PACKET_S: preamble + ID + coded payload + CRC (1.25 ms)
+constexpr double kAf2PacketS = (64.0 + (afhds2a::kPayload + 2) * 14) / afhds2a::kRate;
+
+// python _afhds2a_soft(X, fs, fc, f_hz, t0_s, t1_s, margin_s): the window from margin_s before t0_s over one whole
+// packet (or to t1_s), sliced +-kSoftHalfBw around f_hz
+Json afhds2a_soft(const cfvec& X, double fs, double fc, double f_hz, double t0_s, double t1_s, double margin_s) {
+  const SliceOut sa = slice(X, fs, FOff{f_hz - fc, false}, afhds2a::kSoftHalfBw, 8 * afhds2a::kRate);
+  const double oa = sa.ofs;
+  const int64_t ny = static_cast<int64_t>(sa.y.size());
+  const int64_t j0 = std::max<int64_t>(0, static_cast<int64_t>((t0_s - margin_s) * oa));
+  const int64_t j1 = std::max<int64_t>(static_cast<int64_t>(t1_s * oa) + 40, static_cast<int64_t>((t0_s + kAf2PacketS) * oa) + 80);
+  const int64_t a = std::min(ny, j0), b = std::min(ny, j1);
+  return afhds2a::try_identify_soft(cfvec(sa.y.begin() + a, sa.y.begin() + std::max(a, b)), oa, afhds2a::kRate);
+}
+
+// python PK_PACKET_S / PK_NARROW_HALF_BW / _pelikan_narrow: pelikan::try_decode on a +-300 kHz slice from margin_s
+// before t0_s over one whole packet (or to t1_s)
+constexpr double kPkPacketS = (64.0 + 8 * pelikan::kMaxLen) / pelikan::kRate, kPkNarrowHalfBw = 300e3;
+Json pelikan_narrow(const cfvec& X, double fs, double fc, double f_hz, double t0_s, double t1_s, double margin_s) {
+  const SliceOut sp = slice(X, fs, FOff{f_hz - fc, false}, kPkNarrowHalfBw, 8 * pelikan::kRate);
+  const double op = sp.ofs;
+  const int64_t ny = static_cast<int64_t>(sp.y.size());
+  const int64_t j0 = std::max<int64_t>(0, static_cast<int64_t>((t0_s - margin_s) * op));
+  const int64_t j1 = std::max<int64_t>(static_cast<int64_t>(t1_s * op) + 40, static_cast<int64_t>((t0_s + kPkPacketS) * op) + 80);
+  const int64_t a = std::min(ny, j0), b = std::min(ny, j1);
+  return pelikan::try_decode(cfvec(sp.y.begin() + a, sp.y.begin() + std::max(a, b)), op, f_hz);
 }
 
 // python _fsk_measure(X, fs, fc, y, ofs, f_act, half, n0, i0, i1)
@@ -428,7 +461,42 @@ std::optional<FskMeas> fsk_measure(const cfvec& X, double fs, double fc, const c
     const int64_t a = std::min(ny, j0), b = std::min(ny, j1);
     Json d = afhds2a::try_identify(cfvec(sa.y.begin() + a, sa.y.begin() + std::max(a, b)), oa, afhds2a::kRate,
                                    r.fsk_center);
+    if (!(d.is_object() && d.contains("crc_ok") && d["crc_ok"].is_boolean() && d["crc_ok"].get<bool>())) {
+      Json sd = afhds2a_soft(X, fs, fc, r.fsk_center, static_cast<double>(i0) / ofs, static_cast<double>(i1) / ofs, 10e-6);
+      // the soft path replaces a hard ID-code-only result only with a CRC-verified packet
+      if (sd.is_object() && (sd["crc_ok"].is_boolean() || !d.is_object())) d = std::move(sd);
+    }
+    if (d.is_object() && !(d.contains("crc_ok") && d["crc_ok"].is_boolean() && d["crc_ok"].get<bool>())) {
+      // python: an ID-code-only hit is outranked by another published A7105 ID code on the same packet
+      const double R = *r.sym_rate;
+      const SliceOut sf = slice(X, fs, FOff{r.fsk_center - fc, false}, std::min(r.dev_hz + R, 3.6 * R), 8 * R);
+      const int64_t nf = static_cast<int64_t>(sf.y.size());
+      const int64_t fa = std::min(nf, std::max<int64_t>(0, static_cast<int64_t>(static_cast<double>(i0) / ofs * sf.ofs) - 16));
+      const int64_t fb = std::min(nf, static_cast<int64_t>(static_cast<double>(i1) / ofs * sf.ofs) + 16);
+      Json fr = fsk_frame::frame(cfvec(sf.y.begin() + fa, sf.y.begin() + std::max(fa, fb)), sf.ofs, R);
+      if (fr.is_object() && fr.contains("known_sync")) {
+        char hx[16];
+        std::snprintf(hx, sizeof hx, "%08X", static_cast<unsigned>(afhds2a::kIdCode));
+        if (fr["known_sync"]["sync_hex"].get<std::string>() != hx) {
+          r.frame = std::move(fr);
+          d = nullptr;
+        }
+      }
+    }
     if (d.is_object()) r.afhds2a = std::move(d);
+  }
+  if (!(r.sym_rate && *r.sym_rate != 0.0) && !r.ble.is_object() && !r.xn297.is_object() && 2370e6 <= r.f_center &&
+      r.f_center <= 2520e6 && 0.4e6 <= r.bw99 && r.bw99 <= 1.4e6 && static_cast<double>(i1 - i0) / ofs >= 100e-6) {
+    // low SNR (python, bench/lowsnr 2026-12-23): no symbol rate measured: the soft preamble + ID-code search from
+    // 200 us before this piece over one packet, CRC-checked soft decode
+    const double fx = (r.has_dev && r.fsk_center != 0.0) ? r.fsk_center : r.f_center;
+    Json d = afhds2a_soft(X, fs, fc, fx, static_cast<double>(i0) / ofs, static_cast<double>(i1) / ofs, 200e-6);
+    if (d.is_object()) {
+      r.afhds2a = std::move(d);
+    } else if (2400e6 <= fx && fx <= 2484e6) {   // Pelikan (A7105 250 kb/s), the same way
+      Json p = pelikan_narrow(X, fs, fc, fx, static_cast<double>(i0) / ofs, static_cast<double>(i1) / ofs, 200e-6);
+      if (p.is_object()) r.pelikan = std::move(p);
+    }
   }
   if (r.sym_rate && *r.sym_rate != 0.0 && r.has_dev && r.dev_hz != 0.0 && !r.ble.is_object() && 250e3 <= *r.sym_rate &&
       *r.sym_rate <= 350e3 && 60e3 <= r.dev_hz && r.dev_hz <= 140e3 &&
@@ -440,7 +508,10 @@ std::optional<FskMeas> fsk_measure(const cfvec& X, double fs, double fc, const c
     const int64_t ny = static_cast<int64_t>(se.y.size());
     const int64_t a = std::min(ny, std::max<int64_t>(0, static_cast<int64_t>(static_cast<double>(i0) / ofs * oe) - 80));
     const int64_t b = std::min(ny, static_cast<int64_t>(static_cast<double>(i1) / ofs * oe) + 120);
-    Json d = elrs::gfsk_try_decode(cfvec(se.y.begin() + a, se.y.begin() + std::max(a, b)), oe);
+    const cfvec seg(se.y.begin() + a, se.y.begin() + std::max(a, b));
+    // 2.4 GHz: the FEC + whitening layout measured 2026-12-23 (python fsk2g4_decode), else the SYNC-only decode
+    Json d = r.fsk_center >= 2400e6 ? elrs::fsk2g4_decode(seg, oe) : Json(nullptr);
+    if (!d.is_object()) d = elrs::gfsk_try_decode(seg, oe);
     if (d.is_object()) r.elrs_gfsk = std::move(d);
   }
   if (r.sym_rate && *r.sym_rate != 0.0 && r.has_dev && r.dev_hz != 0.0 && !r.ble.is_object() && 2400e6 <= r.fsk_center &&
@@ -456,6 +527,24 @@ std::optional<FskMeas> fsk_measure(const cfvec& X, double fs, double fc, const c
     const int64_t a = std::min(ny, j0), b = std::min(ny, j1);
     Json d = hubsan::try_decode(cfvec(sh.y.begin() + a, sh.y.begin() + std::max(a, b)), oh, r.fsk_center);
     if (d.is_object()) r.hubsan = std::move(d);
+  }
+  if (r.has_dev && r.dev_hz != 0.0 && !r.ble.is_object() && !r.afhds2a.is_object() && !r.hubsan.is_object() &&
+      !r.xn297.is_object() && 2400e6 <= r.fsk_center && r.fsk_center <= 2484e6 && 40e3 <= r.dev_hz &&
+      r.dev_hz <= 280e3 && 0.55e-3 <= static_cast<double>(i1 - i0) / ofs &&
+      static_cast<double>(i1 - i0) / ofs <= 1.1e-3 && 0.4e6 <= r.bw99 && r.bw99 <= 1.1e6) {
+    // Pelikan RC (A7105 250 kb/s, ID code 0x06230623; bench 2026-12-19): gated on packet length, bandwidth and a
+    // loose deviation, not on the symbol rate (unreliable at h ~1.5); the ID code and both sums verify it
+    const SliceOut sp = slice(X, fs, FOff{r.fsk_center - fc, false}, pelikan::kDev + pelikan::kRate, 8 * pelikan::kRate);
+    const double op = sp.ofs;
+    const int64_t ny = static_cast<int64_t>(sp.y.size());
+    const int64_t j0 = std::max<int64_t>(0, static_cast<int64_t>(static_cast<double>(i0) / ofs * op) - 40);
+    const int64_t j1 = std::max<int64_t>(static_cast<int64_t>(static_cast<double>(i1) / ofs * op) + 40,
+                                         j0 + (64 + 8 * pelikan::kMaxLen) * 8 + 80);
+    const int64_t a = std::min(ny, j0), b = std::min(ny, j1);
+    Json d = pelikan::try_decode(cfvec(sp.y.begin() + a, sp.y.begin() + std::max(a, b)), op, r.fsk_center);
+    if (!d.is_object())
+      d = pelikan_narrow(X, fs, fc, r.fsk_center, static_cast<double>(i0) / ofs, static_cast<double>(i1) / ofs, 10e-6);
+    if (d.is_object()) r.pelikan = std::move(d);
   }
   const double dur = static_cast<double>(i1 - i0) / ofs;
   if (r.sym_rate && *r.sym_rate != 0.0 && r.has_dev && r.dev_hz != 0.0 && !r.ble.is_object() && 2400e6 <= r.fsk_center &&
@@ -491,7 +580,7 @@ std::optional<FskMeas> fsk_measure(const cfvec& X, double fs, double fc, const c
   if (r.sym_rate && *r.sym_rate != 0.0 && r.has_dev && r.dev_hz != 0.0 && !r.ble.is_object() && !r.sik.is_object() &&
       !r.crossfire.is_object() && !r.frsky.is_object() && !r.afhds2a.is_object() && !r.xn297.is_object() && !r.flarm.is_object() &&
       !r.radiolink.is_object() && !r.hubsan.is_object() && !r.elrs_gfsk.is_object() && !r.cc2500_rc.is_object() &&
-      !r.adsl.is_object() && 20e3 <= *r.sym_rate && *r.sym_rate <= 1.2e6 && r.snr_db >= 10 &&
+      !r.pelikan.is_object() && !r.adsl.is_object() && 20e3 <= *r.sym_rate && *r.sym_rate <= 1.2e6 && r.snr_db >= 10 &&
       static_cast<double>(i1 - i0) / ofs * *r.sym_rate >= fsk_frame::kMinPre + fsk_frame::kSyncBits + 16) {
     // any other FSK packet: blind frame structure (preamble, 32-bit sync-word candidate, length; research)
     const double R = *r.sym_rate;
@@ -521,10 +610,9 @@ std::optional<FskMeas> fsk_measure(const cfvec& X, double fs, double fc, const c
   return r;
 }
 
-// python fsk_refine(X, fs, fc, cand, noise_win_us=2000.0) on the local FFT X
-std::vector<FskMeas> fsk_refine(const cfvec& X, double fs, double fc, const FskCand& cand, double noise_win_us = 2000.0) {
-  const double bw0 = cand.f_hi - cand.f_lo;
-  double half = std::max(0.75 * bw0 + 60e3, 150e3);
+// python _fsk_refine_at(X, fs, fc, cand, half, noise_win_us) on the local FFT X
+std::vector<FskMeas> fsk_refine_at(const cfvec& X, double fs, double fc, const FskCand& cand, double half,
+                                   double noise_win_us) {
   double ofs = std::min({std::max(8 * half, 2e6), 16e6, fs});
   SliceOut sl = slice(X, fs, FOff{cand.fc_b - fc, false}, half, ofs);
   cfvec y = std::move(sl.y);
@@ -587,8 +675,13 @@ std::vector<FskMeas> fsk_refine(const cfvec& X, double fs, double fc, const FskC
     for (int64_t i = s1; i < e1; ++i) outv.push_back(pw[i]);
     for (int64_t i = s2; i < e2; ++i) outv.push_back(pw[i]);
   }
-  const double n0 = outv.size() > 32 ? static_cast<double>(np::median(outv)) / std::log(2.0)
-                                     : static_cast<double>(np::percentile(pw, 20) / 0.223f);
+  double n0 = outv.size() > 32 ? static_cast<double>(np::median(outv)) / std::log(2.0)
+                               : static_cast<double>(np::percentile(pw, 20) / 0.223f);
+  if (outv.size() > 32) {
+    // python: a dense packet train fills over half of the noise window (Kyosho Hype bind); p20 is still noise
+    const double n20 = static_cast<double>(np::percentile(outv, 20) / 0.223f);
+    if (n20 < 0.5 * n0) n0 = n20;
+  }
   // precise edges: smoothed power crossing halfway between noise and the burst level
   const int64_t k = std::max<int64_t>(1, i10);
   // env = np.convolve(pw, ones(k)/k, "same"), evaluated only on [base, end) (the samples used)
@@ -635,6 +728,24 @@ std::vector<FskMeas> fsk_refine(const cfvec& X, double fs, double fc, const FskC
   return out;
 }
 
+// python _clean(m): a deviation and a clear symbol clock
+bool clean_meas(const FskMeas& m) { return m.has_dev && m.dev_hz != 0.0 && m.has_rate && m.sym_conc >= 0.5; }
+
+// python fsk_refine: the normal measurement; at 2.4 GHz, when it gives only narrow pieces (< 300 kHz: >= 3 of them, or
+// none with a clear clock: one tone of a high-h FSK packet), one retry with a +-500 kHz first slice, kept when it gives
+// fewer pieces, one of them clean
+std::vector<FskMeas> fsk_refine(const cfvec& X, double fs, double fc, const FskCand& cand, double noise_win_us = 2000.0) {
+  const double bw0 = cand.f_hi - cand.f_lo;
+  std::vector<FskMeas> out = fsk_refine_at(X, fs, fc, cand, std::max(0.75 * bw0 + 60e3, 150e3), noise_win_us);
+  if (!(2400e6 <= cand.fc_b && cand.fc_b <= 2484e6)) return out;
+  if (!std::all_of(out.begin(), out.end(), [](const FskMeas& m) { return m.bw99 < 300e3; })) return out;
+  if (!(out.size() >= 3 || std::none_of(out.begin(), out.end(), clean_meas))) return out;
+  std::vector<FskMeas> alt = fsk_refine_at(X, fs, fc, cand, 500e3, noise_win_us);
+  const size_t lim = std::max<size_t>(out.size(), 1) + (out.empty() ? 1 : 0);
+  if (!alt.empty() && alt.size() < lim && std::any_of(alt.begin(), alt.end(), clean_meas)) return alt;
+  return out;
+}
+
 }  // namespace
 
 std::vector<FskCand> fsk_scan(const cfvec& x, double fs, double fc) {
@@ -669,26 +780,29 @@ std::vector<FskCand> fsk_scan(const cfvec& x, double fs, double fc) {
   for (size_t r = 0; r < R; ++r)
     for (size_t c = 0; c < Cn; ++c) Zl(r, c) = P(r, c) / std::max(loc(r, c), fl[c]);
   loc = dmat();
-  struct Job {
+  // uniform_filter(Z, (tf, wf)) = the time pass then the frequency pass: the time pass is shared by the 3 widths
+  // (python fsk_scan; the same 1-D passes in the same order, so the same values)
+  struct Pass {
     const dmat* Z;
-    size_t wf, tf;
+    size_t tf;
   };
-  std::vector<Job> jobs;
-  for (size_t wf : {1, 3, 7})
-    for (size_t tf : {t_frames, 4 * t_frames, 16 * t_frames}) jobs.push_back({&Z, wf, tf});
-  for (size_t wf : {1, 3, 7})
-    for (size_t tf : {t_frames, 4 * t_frames}) jobs.push_back({&Zl, wf, tf});
+  const Pass passes[] = {{&Z, t_frames}, {&Z, 4 * t_frames}, {&Z, 16 * t_frames}, {&Zl, t_frames}, {&Zl, 4 * t_frames}};
+  const size_t widths[] = {1, 3, 7};
   fmat E(R, Cn, -std::numeric_limits<float>::infinity());
   std::mutex mu;
-  parallel_for(jobs.size(), [&](size_t j) {
-    const Job& jb = jobs[j];
-    const dmat Zf = ndi::uniform_filter(*jb.Z, jb.tf, jb.wf, ndi::Mode::Nearest);
-    const double sq = std::sqrt(static_cast<double>(jb.wf * jb.tf) / 1.5);
-    fvec v(Zf.size());
-    for (size_t i = 0; i < v.size(); ++i) v[i] = static_cast<float>((Zf.data[i] - 1) * sq);
-    std::lock_guard<std::mutex> lk(mu);
-    for (size_t i = 0; i < v.size(); ++i) E.data[i] = npmax(E.data[i], v[i]);
-  });
+  for (const Pass& ps : passes) {
+    const dmat Zt = ps.tf > 1 ? ndi::uniform_filter1d(*ps.Z, ps.tf, 0, ndi::Mode::Nearest) : *ps.Z;
+    parallel_for(3, [&](size_t j) {
+      const size_t wf = widths[j];
+      const dmat Zf = wf > 1 ? ndi::uniform_filter1d(Zt, wf, 1, ndi::Mode::Nearest) : dmat();
+      const dmat& Zr = wf > 1 ? Zf : Zt;
+      const double sq = std::sqrt(static_cast<double>(wf * ps.tf) / 1.5);
+      fvec v(Zr.size());
+      for (size_t i = 0; i < v.size(); ++i) v[i] = static_cast<float>((Zr.data[i] - 1) * sq);
+      std::lock_guard<std::mutex> lk(mu);
+      for (size_t i = 0; i < v.size(); ++i) E.data[i] = npmax(E.data[i], v[i]);
+    });
+  }
   for (size_t r = 0; r < R; ++r)
     for (size_t c = 0; c < Cn; ++c)
       if (!keep[c]) E(r, c) = -std::numeric_limits<float>::infinity();
@@ -700,10 +814,13 @@ std::vector<FskCand> fsk_scan(const cfvec& x, double fs, double fc) {
   const bmat st3 = ndi::ones(3, 3);
   const double t_last = sg.t_us.back();
   const auto& f_mhz = sg.f_mhz;
-  for (double thr : {k_sigma, 10 * k_sigma, 100 * k_sigma, 1000 * k_sigma}) {
+  // 10000x: OLEE2 2026-12-17, a 40 dB ESB link's skirts kept it > max_bw up to 1000x
+  for (double thr : {k_sigma, 10 * k_sigma, 100 * k_sigma, 1000 * k_sigma, 10000 * k_sigma}) {
     bmat mk(R, Cn, 0);
     const float thf = static_cast<float>(thr);
-    for (size_t i = 0; i < mk.size(); ++i) mk.data[i] = E.data[i] > thf;
+    bool any = false;
+    for (size_t i = 0; i < mk.size(); ++i) any |= (mk.data[i] = E.data[i] > thf) != 0;
+    if (!any) break;  // ascending thresholds: none above this one either
     mk = ndi::binary_closing(mk, st_gap);
     for (size_t i = 0; i < mk.size(); ++i) mk.data[i] = mk.data[i] && std::isfinite(E.data[i]);
     const ndi::Labels lab = ndi::label(mk, st3);
@@ -734,25 +851,34 @@ std::vector<FskCand> fsk_scan(const cfvec& x, double fs, double fc) {
       double zacc = 0;
       for (size_t r = o.r0; r < o.r1; ++r) zacc += np::pairwise_sum(Z.row(r) + o.c0, nc);
       const double zin = zacc / static_cast<double>((o.r1 - o.r0) * nc);
-      std::vector<double> fl_z;
+      // a busy flank marks a piece of a wider signal only when the 0.4 MHz guard between them is busy too
+      // (python fsk_scan; HOLI 2026-12-17: an FLRC dwell 1.2 MHz from a steady 43 dB carrier)
       const double flo = f_mhz[o.c0], fhi = f_mhz[o.c1 - 1];
-      for (int side = 0; side < 2; ++side) {
-        std::vector<size_t> cols;
-        for (size_t c = 0; c < Cn; ++c) {
-          const bool in = side == 0 ? (f_mhz[c] >= flo - 2.0 && f_mhz[c] < flo - 0.4)
-                                    : (f_mhz[c] > fhi + 0.4 && f_mhz[c] <= fhi + 2.0);
-          if (in && keep[c]) cols.push_back(c);
-        }
-        if (cols.size() < 3) continue;
+      auto col_median = [&](const std::vector<size_t>& cols) {
         dvec m(cols.size(), 0.0);
         for (size_t r = o.r0; r < o.r1; ++r)
           for (size_t q = 0; q < cols.size(); ++q) m[q] += Z(r, cols[q]);
         for (auto& v : m) v /= static_cast<double>(o.r1 - o.r0);
-        fl_z.push_back(np::median(m));
+        return np::median(m);
+      };
+      bool any_side = false, piece = false;
+      for (int side = 0; side < 2; ++side) {
+        std::vector<size_t> cols, guard;
+        for (size_t c = 0; c < Cn; ++c) {
+          if (!keep[c]) continue;
+          const bool in = side == 0 ? (f_mhz[c] >= flo - 2.0 && f_mhz[c] < flo - 0.4)
+                                    : (f_mhz[c] > fhi + 0.4 && f_mhz[c] <= fhi + 2.0);
+          const bool g = side == 0 ? (f_mhz[c] >= flo - 0.4 && f_mhz[c] < flo) : (f_mhz[c] > fhi && f_mhz[c] <= fhi + 0.4);
+          if (in) cols.push_back(c);
+          if (g) guard.push_back(c);
+        }
+        if (cols.size() < 3) continue;
+        any_side = true;
+        const double fz = col_median(cols);
+        const double gz = guard.empty() ? std::numeric_limits<double>::infinity() : col_median(guard);
+        if (fz - 1 > 0.3 * (zin - 1) && zin < 2.0 * fz && gz - 1 > 0.3 * (zin - 1)) piece = true;
       }
-      if (fl_z.empty()) continue;
-      const double fmax = *std::max_element(fl_z.begin(), fl_z.end());
-      if (fmax - 1 > 0.3 * (zin - 1) && zin < 2.0 * fmax) continue;
+      if (!any_side || piece) continue;
       float pe = -std::numeric_limits<float>::infinity();
       for (size_t r = o.r0; r < o.r1; ++r)
         for (size_t c = o.c0; c < o.c1; ++c) {
@@ -773,14 +899,39 @@ std::vector<FskCand> fsk_scan(const cfvec& x, double fs, double fc) {
   return cands;
 }
 
+namespace {
+SymRate symbol_rate_at(const fvec& ifr, double ofs, double r_lo, double r_hi, bool midpoint);
+}
+
+// python _symbol_rate: median split; without a clear clock (< 0.5) retried at the midpoint of the two tone clusters
+// (packets mostly on one tone: Pelikan / A7105, live LIVE_PELIKAN_2417MHz)
 SymRate symbol_rate(const fvec& ifr, double ofs, double r_lo, double r_hi) {
+  SymRate best = symbol_rate_at(ifr, ofs, r_lo, r_hi, false);
+  if (best.conc < 0.5) {
+    const SymRate alt = symbol_rate_at(ifr, ofs, r_lo, r_hi, true);
+    // python MIN_CLOCK_SYMBOLS: a clock with fewer symbols in the burst is no clock (BLE empty PDU at 21 kHz)
+    constexpr double kMinClockSymbols = 16;
+    if (alt.conc >= 0.5 && alt.rate.value_or(0.0) * static_cast<double>(ifr.size()) / ofs >= kMinClockSymbols)
+      best = alt;   // python: only a clear clock replaces it
+  }
+  return best;
+}
+
+namespace {
+SymRate symbol_rate_at(const fvec& ifr, double ofs, double r_lo, double r_hi, bool midpoint) {
   std::optional<SymRate> best;
   const int64_t sms[3] = {std::max<int64_t>(1, static_cast<int64_t>(ofs / 4e6)),
                           std::max<int64_t>(1, static_cast<int64_t>(ofs / 1e6)),
                           std::max<int64_t>(1, static_cast<int64_t>(ofs / 250e3))};
   for (int64_t sm : sms) {
     const fvec v = ndi::uniform_filter1d(ifr, static_cast<size_t>(sm));
-    const float med = np::median(v);
+    float med;
+    if (midpoint) {
+      const auto [lo_, hi_] = kmeans2(v);
+      med = (lo_ + hi_) / 2;
+    } else {
+      med = np::median(v);
+    }
     std::vector<int64_t> tr;
     float prev = 0;
     for (size_t i = 0; i < v.size(); ++i) {
@@ -837,6 +988,7 @@ SymRate symbol_rate(const fvec& ifr, double ofs, double r_lo, double r_hi) {
   }
   return best ? *best : SymRate{};
 }
+}  // namespace
 
 int ble_channel_index(double f_hz) {
   const double k = (f_hz - 2402e6) / 2e6;
@@ -1068,14 +1220,27 @@ std::vector<FskMeas> refine_local(const cfvec& x, double fs, double fc, const Fs
   return rs;
 }
 
+// python _verified: a decode on this burst whose CRC or checksum passed outranks the envelope estimate
+static bool fsk_verified(const FskMeas& r) {
+  auto t = [](const Json& d, const char* k) { return d.is_object() && d.contains(k) && d[k].is_boolean() && d[k].get<bool>(); };
+  for (const Json* d : {&r.sik, &r.crossfire, &r.frsky, &r.flarm, &r.xn297, &r.afhds2a, &r.radiolink, &r.hubsan,
+                        &r.elrs_gfsk, &r.cc2500_rc, &r.adsl, &r.ble_conn, &r.pelikan})
+    if (t(*d, "crc_ok") || t(*d, "checksum_ok")) return true;
+  return false;
+}
+
 FskLabel fsk_classify(const FskMeas& r, double fc) {
   if (r.esb && !(r.ble.is_object() && !r.ble.empty())) return {"esb_link", "esb_like_2m", 0.6, std::nullopt};
+  if (r.flrc && !(r.ble.is_object() && !r.ble.empty())) return {"flrc_link", "flrc_1m3_like", 0.6, flrc::kRate};
   if (r.ieee802154.is_object()) {
     const bool ok = r.ieee802154["crc_ok"].get<bool>();
     return {"telemetry", ok ? "ieee802154" : "ieee802154_like", ok ? 0.9 : 0.6, std::nullopt};
   }
+  if (r.ble_conn.is_object() && r.ble_conn.value("crc_ok", false))   // jointly verified (ble_conn::verify_links)
+    return {"bluetooth", "ble_connection", 0.9, ble_conn::kRate};
   const double dur = r.t1_us - r.t0_us;
-  if (r.const_env && !*r.const_env) {
+  const bool edr = r.bredr.is_object() && r.bredr.contains("edr_like");
+  if (r.const_env && !*r.const_env && !fsk_verified(r) && !edr && !r.box_code_verified) {
     if (r.snr_db >= 12 && dur >= 60) return {"unknown", "nb_nonconst_envelope", 0.4, std::nullopt};
     return {std::nullopt, std::nullopt, 0, std::nullopt};
   }
@@ -1092,11 +1257,14 @@ FskLabel fsk_classify(const FskMeas& r, double fc) {
   if (r.xn297.is_object()) {
     const bool ok = r.xn297["checksum_ok"].is_boolean() && r.xn297["checksum_ok"].get<bool>();
     if (r.xn297.contains("payload_len")) return {"rc_fhss", "toy_drone", ok ? 0.85 : 0.6, xn297::kRate};
+    if (!ok && r.xn297["crc_ok"].is_boolean() && r.xn297["crc_ok"].get<bool>())   // XN297 CRC, measured constant
+      return {"rc_fhss", "xn297", 0.8, xn297::kRate};
     return {"rc_fhss", ok ? "bayang" : "xn297_like", ok ? 0.85 : 0.6, xn297::kRate};
   }
   if (r.elrs_gfsk.is_object()) return {"rc_fhss", "elrs_gfsk", 0.9, elrs::kGfskRate};
   if (r.radiolink.is_object()) return {"rc_fhss", "radiolink", 0.9, radiolink::kRate};
   if (r.hubsan.is_object()) return {"rc_fhss", "hubsan", 0.85, hubsan::kRate};
+  if (r.pelikan.is_object()) return {"rc_fhss", "pelikan", 0.9, pelikan::kRate};
   if (r.cc2500_rc.is_object()) {
     const std::string p = r.cc2500_rc["protocol"].get<std::string>();
     if (p.rfind("Graupner", 0) == 0) return {"rc_fhss", "hott", 0.9, hott::kRate};
@@ -1124,7 +1292,8 @@ FskLabel fsk_classify(const FskMeas& r, double fc) {
   if (!R || *R == 0 || dev == 0 || conc < 0.5 || r.snr_db < 6 || !(r.const_env && *r.const_env))
     return {"narrowband", "nb_burst", 0.3, std::nullopt};
   if (dur * 1e-6 * *R < 64) return {"narrowband", "nb_burst", 0.3, std::nullopt};
-  if (0.85e6 < *R && *R < 1.15e6 && 100e3 < dev && dev < 400e3) return {"bluetooth", "bluetooth_like", 0.6, 1e6};
+  if (0.85e6 < *R && *R < 1.15e6 && 100e3 < dev && dev < 400e3 && !(kFlrc1m04Lo <= *R && *R <= kFlrc1m04Hi))
+    return {"bluetooth", "bluetooth_like", 0.6, 1e6};
   const double carson = 2 * (dev + *R / 2);
   if (r.bw99 > 3 * carson + 100e3) return {"narrowband", "fsk_unknown", 0.3, std::nullopt};
   for (const auto& c : fsk_classes()) {
@@ -1155,6 +1324,97 @@ std::optional<esb::Packet> esb_try(const cfvec& x, double fs, double fc, const F
   return d;
 }
 
+// python _bredr_try(x, fs, fc, r): a Bluetooth EDR packet that reached the ESB slicer (bench 2026-12-16, OLEE captures):
+// one BR/EDR access-code search on the nearest 1 MHz Bluetooth channel, sliced +-0.75 MHz at 8 samples/bit from an
+// FFT of the burst +-50 us, cropped to the burst -10 / +6 us
+static Json bredr_try(const cfvec& x, double fs, double fc, const FskMeas& r) {
+  const double fch = 1e6 * std::round(r.f_center / 1e6);
+  if (!(2402e6 <= fch && fch <= 2480e6)) return nullptr;
+  auto [Xs, off] = local_fft(x, fs, r.t0_us, r.t1_us, kEsbMarginUs);
+  if (Xs.empty()) return nullptr;
+  const SliceOut s = slice(Xs, fs, FOff{fch - fc, false}, 0.75e6, 8e6);
+  const int64_t ny = static_cast<int64_t>(s.y.size());
+  const int64_t i0 = std::min(ny, std::max<int64_t>(0, static_cast<int64_t>((r.t0_us - off - 10.0) * 1e-6 * s.ofs)));
+  const int64_t i1 = std::max(i0, std::min(ny, static_cast<int64_t>((r.t1_us - off + 6.0) * 1e-6 * s.ofs)));
+  return bredr::try_decode(cfvec(s.y.begin() + i0, s.y.begin() + i1), s.ofs);
+}
+
+// python _bt_box_try(x, fs, fc, r, f, box): box mode, a 2.4 GHz burst left without a verified decode, decoded on
+// fixed Bluetooth channel slices (BR/EDR: the nearest 1 MHz channel; LE: the nearest 2 MHz channel, +-0.75 MHz at
+// 8 samples/bit) over the whole box, instead of the slice its occupied-band estimate gave. kind: "bredr" / "ble" / ""
+static constexpr double kBtBoxUs[2] = {60.0, 3000.0};
+
+static std::pair<std::string, Json> bt_box_try(const cfvec& x, double fs, double fc, const FskMeas& r0, double f,
+                                               const FskCand& box) {
+  FskMeas r = r0;
+  r.t0_us = std::min(r.t0_us, box.t0_us);
+  r.t1_us = std::max(r.t1_us, box.t1_us);
+  const double dur = r.t1_us - r.t0_us;
+  if (!(2402e6 - 0.5e6 <= f && f <= 2480e6 + 0.5e6 && kBtBoxUs[0] <= dur && dur <= kBtBoxUs[1])) return {"", nullptr};
+  r.f_center = f;
+  Json bt = bredr_try(x, fs, fc, r);
+  if (bt.is_object()) return {"bredr", std::move(bt)};
+  const double fch = 2402e6 + 2e6 * static_cast<double>(py_round_int((f - 2402e6) / 2e6));
+  if (ble_channel_index(fch) < 0) return {"", nullptr};
+  auto [Xs, off] = local_fft(x, fs, r.t0_us, r.t1_us, kEsbMarginUs);
+  if (Xs.empty()) return {"", nullptr};
+  const SliceOut s = slice(Xs, fs, FOff{fch - fc, false}, 0.75e6, 8e6);
+  const int64_t ny = static_cast<int64_t>(s.y.size());
+  const int64_t i0 = std::min(ny, std::max<int64_t>(0, static_cast<int64_t>((r.t0_us - off - 10.0) * 1e-6 * s.ofs)));
+  const int64_t i1 = std::max(i0, std::min(ny, static_cast<int64_t>((r.t1_us - off + 6.0) * 1e-6 * s.ofs)));
+  Json d = ble_try_decode(cfvec(s.y.begin() + i0, s.y.begin() + i1), s.ofs, fch);
+  if (d.is_object() && !d.empty()) return {"ble", std::move(d)};
+  return {"", nullptr};
+}
+
+// python any(r.get(k) for k in VERIFIED_KEYS): a decode of one of those protocols is present (verified or not)
+static bool any_verified_key(const FskMeas& r) {
+  for (const Json* d : {&r.sik, &r.crossfire, &r.frsky, &r.flarm, &r.xn297, &r.afhds2a, &r.radiolink, &r.hubsan,
+                        &r.elrs_gfsk, &r.cc2500_rc, &r.adsl, &r.ble_conn, &r.pelikan})
+    if (d->is_object() ? !d->empty() : (!d->is_null() && !(d->is_boolean() && !d->get<bool>()))) return true;
+  return false;
+}
+
+// python _bleconn_try(x, fs, fc, r): a BLE connection packet candidate in a ~1 Mbaud burst on a BLE data channel
+// (2 MHz raster, not 2426 MHz), sliced +-0.75 MHz at 8 samples/bit around the channel from an FFT of the burst
+// +-50 us, cropped to the burst -10 / +6 us; unverified until ble_conn::verify_links
+static Json bleconn_try(const cfvec& x, double fs, double fc, const FskMeas& r) {
+  const double fch = 2402e6 + 2e6 * static_cast<double>(py_round_int((r.f_center - 2402e6) / 2e6));
+  const int ch = ble_channel_index(fch);
+  const double dur = r.t1_us - r.t0_us;
+  if (ch < 0 || ch > 36 || std::fabs(r.f_center - fch) > 0.35e6 || r.snr_db < 6.0 || !(70.0 <= dur && dur <= 2200.0) ||
+      !(0.4e6 <= r.bw99 && r.bw99 <= 2.0e6) || (r.sym_rate && !(0.85e6 <= *r.sym_rate && *r.sym_rate <= 1.15e6)))
+    return nullptr;
+  auto [Xs, off] = local_fft(x, fs, r.t0_us, r.t1_us, kEsbMarginUs);
+  if (Xs.empty()) return nullptr;
+  const SliceOut s = slice(Xs, fs, FOff{fch - fc, false}, 0.75e6, 8e6);
+  const int64_t ny = static_cast<int64_t>(s.y.size());
+  const int64_t i0 = std::min(ny, std::max<int64_t>(0, static_cast<int64_t>((r.t0_us - off - 10.0) * 1e-6 * s.ofs)));
+  const int64_t i1 = std::max(i0, std::min(ny, static_cast<int64_t>((r.t1_us - off + 6.0) * 1e-6 * s.ofs)));
+  return ble_conn::try_decode(cfvec(s.y.begin() + i0, s.y.begin() + i1), s.ofs, ch);
+}
+
+// python _flrc_try(x, fs, fc, r): a Semtech FLRC 1.3 Mb/s packet in a 2.4 GHz burst measured at 1.2-1.4 Mbaud (or a
+// run of a re-cut FLRC dwell, which skips the rate / bandwidth gate), sliced +-1 MHz at 10 samples/bit from an FFT
+// of the burst +-50 us, cropped to the burst -2 / +6 us
+std::optional<esb::Packet> flrc_try(const cfvec& x, double fs, double fc, const FskMeas& r) {
+  const double dur = r.t1_us - r.t0_us;
+  const bool rated = r.flrc_dwell || (r.sym_rate && *r.sym_rate != 0 && flrc::kRateLo <= *r.sym_rate &&
+                                      *r.sym_rate <= flrc::kRateHi && flrc::kBwLo <= r.bw99 && r.bw99 <= flrc::kBwHi);
+  if (!(rated && flrc::kBandLo <= r.f_center && r.f_center <= flrc::kBandHi && flrc::kUsLo <= dur &&
+        dur <= flrc::kUsHi && r.snr_db >= 6.0))
+    return std::nullopt;
+  auto [Xs, off] = local_fft(x, fs, r.t0_us, r.t1_us, flrc::kMarginUs);
+  if (Xs.empty()) return std::nullopt;
+  const SliceOut s = slice(Xs, fs, FOff{r.f_center - fc, false}, flrc::kHalfBw, flrc::kOutFs);
+  const int64_t ny = static_cast<int64_t>(s.y.size());
+  const int64_t i0 = std::min(ny, std::max<int64_t>(0, static_cast<int64_t>((r.t0_us - off - 2.0) * 1e-6 * s.ofs)));
+  const int64_t i1 = std::min(ny, static_cast<int64_t>((r.t1_us - off + 6.0) * 1e-6 * s.ofs));
+  auto d = flrc::slice_packet(s.y.data() + i0, static_cast<size_t>(std::max<int64_t>(0, i1 - i0)), s.ofs);
+  if (d) d->f_carrier = fc + s.f_act + d->f_off_hz;
+  return d;
+}
+
 // python _zb_try(x, fs, fc, r): an IEEE 802.15.4 frame (research, PLAN T4) in a 2.4 GHz burst on an 802.15.4 channel
 Json zb_try(const cfvec& x, double fs, double fc, const FskMeas& r) {
   const auto ch = ieee802154::channel(r.f_center, 300e3);
@@ -1171,13 +1431,77 @@ Json zb_try(const cfvec& x, double fs, double fc, const FskMeas& r) {
   return d;
 }
 
+std::vector<FskMeas> flrc_dwell(const cfvec& x, double fs, double fc, const FskCand& cand, std::vector<FskMeas> rs) {
+  const FskMeas* trig = nullptr;
+  for (const auto& r : rs) {
+    const double f = r.has_dev ? r.fsk_center : r.f_center;
+    if (r.sym_rate && *r.sym_rate != 0 && flrc::kRateLo <= *r.sym_rate && *r.sym_rate <= flrc::kRateHi &&
+        flrc::kBandLo <= f && f <= flrc::kBandHi && r.snr_db >= 6.0) {
+      trig = &r;
+      break;
+    }
+  }
+  if (!trig) return rs;
+  const double f_c = trig->has_dev ? trig->fsk_center : trig->f_center;
+  auto [Xs, off] = local_fft(x, fs, cand.t0_us, cand.t1_us, flrc::kNoiseWinUs + 500.0);
+  if (Xs.empty()) return rs;
+  const SliceOut sl = slice(Xs, fs, FOff{f_c - fc, false}, flrc::kHalfBw, flrc::kOutFs);
+  const cfvec& y = sl.y;
+  const double ofs = sl.ofs;
+  const int64_t ny = static_cast<int64_t>(y.size());
+  const int64_t a = std::max<int64_t>(0, static_cast<int64_t>((cand.t0_us - off) * 1e-6 * ofs));
+  const int64_t b = std::min<int64_t>(ny, static_cast<int64_t>((cand.t1_us - off) * 1e-6 * ofs));
+  fvec pw(y.size());
+  for (size_t i = 0; i < y.size(); ++i) pw[i] = np::cabs2(y[i]);
+  const int64_t w = static_cast<int64_t>(flrc::kNoiseWinUs * 1e-6 * ofs);
+  const int64_t i10 = static_cast<int64_t>(10e-6 * ofs);
+  fvec outv;
+  {
+    const int64_t s1 = std::max<int64_t>(0, a - w), e1 = std::max<int64_t>(0, a - i10);
+    const int64_t s2 = std::min(ny, b + i10), e2 = std::min(ny, b + w);
+    for (int64_t i = s1; i < e1; ++i) outv.push_back(pw[i]);
+    for (int64_t i = s2; i < e2; ++i) outv.push_back(pw[i]);
+  }
+  if (outv.size() <= 32 || b - a < 16) return rs;
+  const double n0 = static_cast<double>(np::median(outv)) / std::log(2.0);
+  const int64_t k = std::max<int64_t>(1, i10);
+  const int64_t base = std::max<int64_t>(0, a - 5 * k), end = std::min(ny, b + 5 * k);
+  const dvec env = conv_same_ones(pw, k, base, std::max(base, end));
+  std::vector<uint8_t> on(static_cast<size_t>(std::max<int64_t>(0, end - base)));
+  for (int64_t i = base; i < end; ++i) on[i - base] = env[i - base] > flrc::kDwellSnr * n0;
+  on = ndi::binary_closing(on, ndi::ones1(static_cast<size_t>(std::max<int64_t>(1, static_cast<int64_t>(8e-6 * ofs)))));
+  const auto lab = ndi::label(on);
+  std::vector<FskMeas> fresh;
+  for (const auto& [r0, r1] : ndi::find_objects(lab.lab, lab.n)) {
+    if (static_cast<double>(r1 - r0) / ofs * 1e6 < flrc::kUsLo) continue;
+    if (auto m = fsk_measure(Xs, fs, fc, y, ofs, sl.f_act, flrc::kHalfBw, n0, base + static_cast<int64_t>(r0),
+                             base + static_cast<int64_t>(r1))) {
+      m->t0_us += off;
+      m->t1_us += off;
+      m->flrc_dwell = true;
+      fresh.push_back(std::move(*m));
+    }
+  }
+  if (fresh.empty()) return rs;
+  std::vector<FskMeas> out;
+  for (auto& r : rs) {
+    bool ov = false;
+    for (const auto& m : fresh)
+      if (std::min(r.t1_us, m.t1_us) > std::max(r.t0_us, m.t0_us)) ov = true;
+    if (!ov) out.push_back(std::move(r));
+  }
+  for (auto& m : fresh) out.push_back(std::move(m));
+  std::stable_sort(out.begin(), out.end(), [](const FskMeas& p, const FskMeas& q) { return p.t0_us < q.t0_us; });
+  return out;
+}
+
 }  // namespace detail
 
-std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
+std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc, const detail::FskCand* box) {
   using namespace detail;
-  const std::vector<FskCand> cands = fsk_scan(x, fs, fc);
+  const std::vector<FskCand> cands = box ? std::vector<FskCand>{*box} : fsk_scan(x, fs, fc);
   std::vector<FskMeas> refined;
-  for (auto& rs : pmap(cands, [&](const FskCand& c) { return refine_local(x, fs, fc, c); }))
+  for (auto& rs : pmap(cands, [&](const FskCand& c) { return flrc_dwell(x, fs, fc, c, refine_local(x, fs, fc, c)); }))
     for (auto& r : rs) refined.push_back(std::move(r));
   // fragments of one long low-SNR burst: merge same-frequency pieces < 100 us apart, re-measure
   std::stable_sort(refined.begin(), refined.end(), [](const FskMeas& a, const FskMeas& b) { return a.t0_us < b.t0_us; });
@@ -1199,7 +1523,7 @@ std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
       }
     if (!done) merged.push_back({r.f_center, r.bw99, r.t0_us, r.t1_us, {r}});
   }
-  const auto finals = pmap(merged, [&](const Merged& m) {
+  auto finals = pmap(merged, [&](const Merged& m) {
     if (m.parts.size() == 1) return m.parts;
     double lo = m.parts[0].f_lo, hi = m.parts[0].f_hi;
     for (const auto& p : m.parts) {
@@ -1215,8 +1539,8 @@ std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
     auto rr = refine_local(x, fs, fc, c);
     // a decode found on one piece (the new PLAN G3-G6 decoders) stays with the merged burst that covers it
     auto carried = [](const FskMeas& q) {
-      return q.xn297.is_object() || q.radiolink.is_object() || q.hubsan.is_object() || q.elrs_gfsk.is_object() ||
-             q.afhds2a.is_object() || q.cc2500_rc.is_object();
+      return q.xn297.is_object() || q.radiolink.is_object() || q.hubsan.is_object() || q.pelikan.is_object() ||
+             q.elrs_gfsk.is_object() || q.afhds2a.is_object() || q.cc2500_rc.is_object();
     };
     for (const auto& part : m.parts) {
       auto give = [&](Json FskMeas::*key, bool ok) {
@@ -1227,9 +1551,11 @@ std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
             return;
           }
       };
-      give(&FskMeas::xn297, part.xn297.is_object() && part.xn297.contains("payload_len"));
+      give(&FskMeas::xn297, part.xn297.is_object() && (part.xn297.contains("payload_len") ||
+                                                 (part.xn297["crc_ok"].is_boolean() && part.xn297["crc_ok"].get<bool>())));
       give(&FskMeas::radiolink, part.radiolink.is_object());
       give(&FskMeas::hubsan, part.hubsan.is_object());
+      give(&FskMeas::pelikan, part.pelikan.is_object());
       give(&FskMeas::elrs_gfsk, part.elrs_gfsk.is_object());
       give(&FskMeas::afhds2a, part.afhds2a.is_object() &&
                                   part.afhds2a["protocol"].get<std::string>().rfind("FlySky AFHDS 1", 0) == 0);
@@ -1237,9 +1563,34 @@ std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
     }
     return rr.empty() ? m.parts : rr;
   });
+  // python: Bluetooth LE connection packets, candidates on undecoded bursts, kept only when verified jointly
+  {
+    std::vector<FskMeas*> who;
+    std::vector<Json> decs;
+    for (auto& group : finals)
+      for (auto& r : group) {
+        const bool other = (r.ble.is_object() && !r.ble.empty()) || r.bredr.is_object() ||
+                           (r.sik.is_object() && !r.sik.empty()) || r.crossfire.is_object() || r.frsky.is_object() || r.flarm.is_object() ||
+                           r.xn297.is_object() || r.afhds2a.is_object() || r.radiolink.is_object() ||
+                           r.hubsan.is_object() || r.elrs_gfsk.is_object() || r.cc2500_rc.is_object() ||
+                           r.adsl.is_object() || r.ble_conn.is_object() || r.pelikan.is_object();
+        if (other) continue;
+        Json d = bleconn_try(x, fs, fc, r);
+        if (d.is_object()) {
+          who.push_back(&r);
+          decs.push_back(std::move(d));
+        }
+      }
+    const std::vector<Json> v = ble_conn::verify_links(decs);
+    for (size_t i = 0; i < who.size(); ++i)
+      if (v[i]["crc_ok"].get<bool>()) who[i]->ble_conn = v[i];
+  }
   std::vector<Emission> out;
   std::vector<size_t> esb_idx;
   std::vector<std::vector<uint8_t>> esb_bits;
+  std::vector<size_t> flrc_idx;
+  std::vector<std::vector<uint8_t>> flrc_bits;
+  std::vector<double> flrc_f;
   struct Covered { double f, t0, t1; size_t idx; };
   std::vector<Covered> covered;   // decoded long packets (RadioLink 9.3 ms): later pieces inside their air time join
   for (const auto& group : finals)
@@ -1263,9 +1614,36 @@ std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
       if (r.t1_us - r.t0_us < 20 || sig < 8.0) continue;
       double f = r.has_dev ? r.fsk_center : r.f_center;
       if (gsm_burst(r, f)) continue;
-      r.ieee802154 = zb_try(x, fs, fc, r);
-      const std::optional<esb::Packet> ep = r.ieee802154.is_object() ? std::nullopt : esb_try(x, fs, fc, r);
+      const bool bcv = r.ble_conn.is_object();
+      r.ieee802154 = bcv ? Json(nullptr) : zb_try(x, fs, fc, r);
+      const std::optional<esb::Packet> fp =
+          (r.ieee802154.is_object() || bcv) ? std::nullopt : flrc_try(x, fs, fc, r);
+      r.flrc = fp.has_value();
+      const std::optional<esb::Packet> ep =
+          (r.ieee802154.is_object() || fp || bcv) ? std::nullopt : esb_try(x, fs, fc, r);
       r.esb = ep.has_value();
+      if (r.esb) {  // a Bluetooth EDR packet measures ~2 Mbaud too
+        Json bt = r.bredr.is_object() ? r.bredr : bredr_try(x, fs, fc, r);
+        if (bt.is_object()) {
+          bt["edr_like"] = true;
+          r.bredr = std::move(bt);
+          r.esb = false;
+        }
+      }
+      auto nonempty = [](const Json& j) { return j.is_object() && !j.empty(); };
+      if (box && !(r.esb || r.ieee802154.is_object() || r.flrc || nonempty(r.ble) || nonempty(r.bredr)) &&
+          !any_verified_key(r)) {
+        auto got = bt_box_try(x, fs, fc, r, f, *box);
+        if (got.first == "bredr") r.bredr = std::move(got.second);
+        else if (got.first == "ble") r.ble = std::move(got.second);
+      }
+      if (box) {
+        // the extractor's passband (1.5 x the detection width) ripples a Bluetooth packet's envelope; a verified
+        // access code, or an LE advert whose CRC passed on the channel its whitening names, wins over the gate
+        const bool ble_ok = nonempty(r.ble) && r.ble.value("crc_ok", false) && r.ble.contains("channel_mismatch") &&
+                            r.ble["channel_mismatch"].is_boolean() && !r.ble["channel_mismatch"].get<bool>();
+        r.box_code_verified = nonempty(r.bredr) || ble_ok;
+      }
       const FskLabel cl = fsk_classify(r, fc);
       if (!cl.family) continue;  // weak non-constant-envelope piece: not ours
       Json feats = Json::object();
@@ -1278,7 +1656,13 @@ std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
       feats["mod_index"] = r.has_dev ? Json(r.mod_index) : Json(nullptr);
       feats["const_env_rho"] = r.rho;
       feats["sym_conc"] = r.has_rate ? Json(r.sym_conc) : Json(nullptr);
-      if (cl.nominal && r.sym_rate && *r.sym_rate != 0) {
+      if (*cl.label == "pelikan" && r.has_dev) {
+        // python: h ~1.5 makes the rate estimate unreliable; the checksum-verified decode fixes it at 250 kb/s
+        feats["symbol_rate"] = *cl.nominal;
+        feats["symbol_rate_measured"] = r.sym_rate ? Json(*r.sym_rate) : Json(nullptr);
+        feats["mod_index"] = 2 * r.dev_hz / *cl.nominal;
+        feats["symbol_us"] = 1e6 / *cl.nominal;
+      } else if (cl.nominal && r.sym_rate && *r.sym_rate != 0) {
         feats["clock_ppm"] = (*r.sym_rate / *cl.nominal - 1) * 1e6;
         feats["symbol_us"] = 1e6 / *r.sym_rate;
       }
@@ -1302,7 +1686,17 @@ std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
         esb_idx.push_back(out.size());
         esb_bits.push_back(ep->bits);
       }
-      if (r.frame.is_object() && *cl.family != "esb_link") feats["frame"] = r.frame;
+      if (*cl.family == "flrc_link") {
+        f = fp->f_carrier;
+        feats["modulation"] = "gfsk";
+        feats["dev_hz"] = fp->dev_hz;
+        feats["mod_index"] = 2 * fp->dev_hz / flrc::kRate;
+        feats["preamble_bits"] = fp->preamble_bits;
+        flrc_idx.push_back(out.size());
+        flrc_bits.push_back(fp->bits);
+        flrc_f.push_back(f);
+      }
+      if (r.frame.is_object() && *cl.family != "esb_link" && *cl.family != "flrc_link") feats["frame"] = r.frame;
       Emission e;
       e.family = *cl.family;
       e.label = *cl.label;
@@ -1313,11 +1707,15 @@ std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
       e.center_mhz = f / 1e6;
       e.snr_db = r.snr_db;
       e.confidence = cl.conf;
-      e.decoded = (r.ble.is_object() && !r.ble.empty()) ? r.ble : r.bredr.is_object() ? r.bredr : (r.sik.is_object() && !r.sik.empty()) ? r.sik : r.crossfire.is_object() ? r.crossfire : r.frsky.is_object() ? r.frsky : r.afhds2a.is_object() ? r.afhds2a : r.xn297.is_object() ? r.xn297 : r.ieee802154.is_object() ? r.ieee802154 : r.flarm.is_object() ? r.flarm
+      e.decoded = (r.ble.is_object() && !r.ble.empty()) ? r.ble : r.ble_conn.is_object() ? r.ble_conn : r.bredr.is_object() ? r.bredr : (r.sik.is_object() && !r.sik.empty()) ? r.sik : r.crossfire.is_object() ? r.crossfire : r.frsky.is_object() ? r.frsky : r.afhds2a.is_object() ? r.afhds2a : r.xn297.is_object() ? r.xn297 : r.ieee802154.is_object() ? r.ieee802154 : r.flarm.is_object() ? r.flarm
                   : r.adsl.is_object() ? r.adsl : r.radiolink.is_object() ? r.radiolink : r.hubsan.is_object() ? r.hubsan
-                  : r.elrs_gfsk.is_object() ? r.elrs_gfsk : r.cc2500_rc;
+                  : r.pelikan.is_object() ? r.pelikan : r.elrs_gfsk.is_object() ? r.elrs_gfsk : r.cc2500_rc;
       e.features = std::move(feats);
       out.push_back(std::move(e));
+      if (r.afhds2a.is_object() && r.afhds2a.value("demod", std::string()) == "soft")   // low-SNR pieces join it
+        covered.push_back({f, r.t0_us, r.t0_us + kAf2PacketS * 1e6 + 100.0, out.size() - 1});
+      if (r.pelikan.is_object())   // (low-SNR) pieces of the same packet join it
+        covered.push_back({f, r.t0_us, r.t0_us + kPkPacketS * 1e6 + 100.0, out.size() - 1});
       if (r.radiolink.is_object()) {
         const double n_bits = 8.0 * (4 + 4 + r.radiolink["length"].get<int>() + 3);
         covered.push_back({f, r.t0_us, r.t0_us + n_bits / radiolink::kRate * 1e6 + 200.0, out.size() - 1});
@@ -1335,6 +1733,18 @@ std::vector<Emission> detect_fsk(const cfvec& x, double fs, double fc) {
     for (size_t j = 0; j < esb_idx.size(); ++j) {
       out[esb_idx[j]].decoded = dec[j];
       if (dec[j]["crc_ok"].get<bool>()) out[esb_idx[j]].confidence = 0.85;
+    }
+  }
+  if (!flrc_idx.empty()) {   // one CRC search per node (packets sharing a sync word)
+    std::vector<double> starts;
+    for (size_t i : flrc_idx) starts.push_back(out[i].start_us);
+    const std::vector<Json> dec = flrc::verify_links(flrc_bits, starts, flrc_f);
+    for (size_t j = 0; j < flrc_idx.size(); ++j) {
+      out[flrc_idx[j]].decoded = dec[j];
+      if (dec[j]["crc_ok"].get<bool>()) {
+        out[flrc_idx[j]].confidence = 0.85;
+        out[flrc_idx[j]].label = "flrc_1m3";
+      }
     }
   }
   return out;

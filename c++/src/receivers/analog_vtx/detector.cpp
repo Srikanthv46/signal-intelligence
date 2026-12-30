@@ -22,6 +22,7 @@ namespace si::rx::analog_vtx {
 namespace {
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
+constexpr double kBlankUs = 12.0;   // BLANK_US: a second scan peak this long after a VTX's sync, inside its band = its blanking
 
 // Python's x % m for ints (result has the sign of m)
 inline int64_t imod(int64_t a, int64_t m) {
@@ -417,29 +418,84 @@ Band slice_band(const SpectralChannelizer& ch, double f_off, double half_bw, dou
   return b;
 }
 
+// python _block_harmonics(e, efs, rate, M): line-rate harmonics 1..M of e per 0.25 ms sub-block (one fine fold per
+// block + an FFT over it), and the blocks' centre times
+namespace {
+constexpr double kGridBlockS = 0.25e-3;
+constexpr int kGridNbf = 2048;
+
+void block_harmonics(const dvec& e, double efs, double rate, int M, std::vector<cdvec>& H, dvec& tc) {
+  const size_t n = e.size();
+  const size_t Lb = static_cast<size_t>(std::max<int64_t>(1, py_round_int(kGridBlockS * efs)));
+  const size_t K = (n + Lb - 1) / Lb;
+  const std::vector<int64_t> b = phase_bins(time_axis(n, efs), rate, kGridNbf);
+  dvec S(K * kGridNbf, 0.0), isum(K, 0.0);
+  std::vector<int64_t> cnt(K, 0);
+  for (size_t i = 0; i < n; ++i) {
+    const size_t k = i / Lb;
+    S[k * kGridNbf + static_cast<size_t>(b[i])] += e[i];
+    isum[k] += static_cast<double>(i);
+    ++cnt[k];
+  }
+  H.assign(static_cast<size_t>(M), cdvec(K));         // H[m - 1][k]: harmonic-major (the hypothesis loop runs over k)
+  tc.resize(K);
+  for (size_t k = 0; k < K; ++k) {
+    const cdvec X = fft::rfft(S.data() + k * kGridNbf, kGridNbf);
+    for (int m = 1; m <= M; ++m) H[static_cast<size_t>(m - 1)][k] = X[static_cast<size_t>(m)];
+    tc[k] = isum[k] / static_cast<double>(cnt[k]) / efs;
+  }
+}
+}  // namespace
+
+// python grid_line_rate: sharpest folded sync edge, coarse 4 ppm then fine 0.25 ppm; sharpness = sum_m w_m |A_m(r)|^2
+// from per-block harmonics phase-rotated per hypothesis (one pass over the envelope per stage)
 double grid_line_rate(const dvec& e, double efs, double rate, double span_ppm) {
-  const dvec tt = time_axis(e.size(), efs);
-  auto sharp = [&](double r, int nb) {
-    const std::vector<int64_t> b = phase_bins(tt, r, nb);
-    dvec p = fold_prof(b, e.data(), e.size(), nb);
-    p = ndi::uniform_filter1d(p, std::max(nb / 256, 1), ndi::Mode::Wrap);
-    const double m = np::mean(p);
-    dvec d(p.size());
-    for (size_t i = 0; i < p.size(); ++i) {
-      const double v = p[i] - m;
-      d[i] = v * v;
-    }
-    return np::sum(d);
+  struct Pass {
+    double span, step;
+    int nb, box;
   };
-  const std::tuple<double, double, int> passes[2] = {{span_ppm, 4.0, 256}, {6.0, 0.25, 1024}};
-  for (const auto& [span, step, nb] : passes) {
-    const dvec ppms = np::arange<double>(-span, span + step / 2, step);
-    dvec met = pmap(ppms, [&, nb = nb](double p) { return sharp(rate * (1 + p * 1e-6), nb); });
-    if (step < 1) met = ndi::uniform_filter1d(met, 3);
+  const Pass passes[2] = {{span_ppm, 4.0, 256, 1}, {6.0, 0.25, 1024, 4}};
+  for (const Pass& ps : passes) {
+    const int M = ps.nb / (2 * ps.box) - 1;
+    dvec w(static_cast<size_t>(M));
+    for (int m = 1; m <= M; ++m) {
+      const double x = static_cast<double>(m) / ps.nb;
+      const double bx = std::sin(kPi * m * ps.box / ps.nb) / (ps.box * std::sin(kPi * m / ps.nb));
+      const double sc = np::sinc(x);
+      w[static_cast<size_t>(m - 1)] = sc * sc * (bx * bx);
+    }
+    std::vector<cdvec> H;
+    dvec tc;
+    block_harmonics(e, efs, rate, M, H, tc);
+    const size_t K = tc.size();
+    const dvec ppms = np::arange<double>(-ps.span, ps.span + ps.step / 2, ps.step);
+    dvec met = pmap(ppms, [&](double p) {
+      const double dr = p * 1e-6 * rate;
+      cdvec z(K), zm(K, cd(1.0, 0.0));
+      for (size_t k = 0; k < K; ++k) {
+        const double th = (-2.0 * kPi * dr) * tc[k];
+        z[k] = cd(std::cos(th), std::sin(th));
+      }
+      double acc = 0.0;
+      for (int m = 0; m < M; ++m) {
+        const cdvec& Hm = H[static_cast<size_t>(m)];
+        double ar = 0.0, ai = 0.0;
+        for (size_t k = 0; k < K; ++k) {
+          const double zr = zm[k].real() * z[k].real() - zm[k].imag() * z[k].imag();
+          const double zi = zm[k].real() * z[k].imag() + zm[k].imag() * z[k].real();
+          zm[k] = cd(zr, zi);
+          ar += zr * Hm[k].real() - zi * Hm[k].imag();
+          ai += zr * Hm[k].imag() + zi * Hm[k].real();
+        }
+        acc += w[static_cast<size_t>(m)] * (ar * ar + ai * ai);
+      }
+      return acc;
+    });
+    if (ps.step < 1) met = ndi::uniform_filter1d(met, 3);
     const size_t k = np::argmax(met);
     double d = 0.0;
     if (0 < k && k < met.size() - 1) d = parabolic(met[k - 1], met[k], met[k + 1]);
-    rate = rate * (1 + (ppms[k] + d * step) * 1e-6);
+    rate = rate * (1 + (ppms[k] + d * ps.step) * 1e-6);
   }
   return rate;
 }
@@ -1581,10 +1637,16 @@ std::vector<Emission> detect(const cfvec& xin, double fs, double fc) {
     for (const auto& o : found) {
       const Json& a = o.features;
       const Json& b = em.features;
-      if (a["standard"] == b["standard"] &&
-          std::fabs(a["line_rate_ppm"].get<double>() - b["line_rate_ppm"].get<double>()) < 5 &&
-          std::fabs(np::mod((a["sync_phase_us"].get<double>() - b["sync_phase_us"].get<double>()) + 32,
-                            1e6 / a["line_rate_hz"].get<double>()) - 32) < 3)
+      if (a["standard"] != b["standard"] ||
+          std::fabs(a["line_rate_ppm"].get<double>() - b["line_rate_ppm"].get<double>()) >= 5)
+        continue;
+      const double T = 1e6 / a["line_rate_hz"].get<double>();
+      const double pa = a["sync_phase_us"].get<double>(), pb = b["sync_phase_us"].get<double>();
+      // same sync phase, or a later piece of its horizontal blanking (back porch) with its sync tip inside its band
+      const double dph = np::mod((pb - pa) + 32, T) - 32;
+      const double tip = b["sync_tip_mhz"].get<double>();
+      if (std::fabs(np::mod((pa - pb) + 32, T) - 32) < 3 ||
+          (-3 < dph && dph < kBlankUs && o.f_lo_mhz - 5 <= tip && tip <= o.f_hi_mhz + 5))
         dup = true;
     }
     if (dup) continue;

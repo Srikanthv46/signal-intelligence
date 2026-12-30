@@ -109,7 +109,10 @@ def test_dji_hop_model():
     assert m["family"] == "DJI (hop timing)" and m["model"] is None
     assert m["candidates"] == ["DJI Mini 4 Pro", "DJI O4 aircraft (model unresolved)"]
     assert hop_model(7.0, 410.0, 2.0)["candidates"] == ["DJI Avata 2", "DJI O4 aircraft (model unresolved)"]
-    assert hop_model(4.8, 940.8, 7.17) is None                 # the Walksnail-like uplink of LIVE_OFDM_VTX_5805MHz
+    # the Walksnail-like goggle uplink: LIVE_OFDM_VTX_5805MHz (beside the video) and LIVE_WALKSNAIL_UPLINK_5770MHz (alone)
+    for bw, us, T in ((4.8, 949.3, 7.17), (4.73, 947.6, 7.165)):
+        assert hop_model(bw, us, T)["candidates"] == ["Walksnail Avatar HD goggles / VRX (uplink to the air unit)"]
+    assert hop_model(4.73, 947.6, 9.0) is None                 # same burst, another frame: not this link (at 5 ms: O4+)
     assert hop_model(1.14, 513.0, 4.0)["model"] == "DJI OcuSync 2 aircraft (Mini 2-class; model unresolved)-like"
     assert hop_model(2.96, 520.0, 5.16)["family"] == "Herelink (hop timing)"
     assert hop_model(6.06, 250.0, 2.97)["candidates"] == ["Skydroid H12", "Skydroid T10"]   # within tolerance of each other

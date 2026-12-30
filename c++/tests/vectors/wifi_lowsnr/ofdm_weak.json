@@ -1,0 +1,108 @@
+{
+"fs": 30720000.0,
+"fc": 2437000000.0,
+"n_rejects": 0,
+"packets": [
+{
+"start_sample": 3072,
+"lsig_rate_mbps": 6,
+"lsig_length": 128,
+"snr_db": 3.9,
+"cfo_khz": 3.6,
+"stf_metric": 0.525,
+"lsig_bit_agreement": 0.958,
+"evidence": "lsig_strong"
+},
+{
+"start_sample": 18309,
+"lsig_rate_mbps": 6,
+"lsig_length": 128,
+"snr_db": 4.8,
+"cfo_khz": -4.61,
+"stf_metric": 0.515,
+"lsig_bit_agreement": 0.938,
+"evidence": "lsig_strong"
+},
+{
+"start_sample": 33546,
+"lsig_rate_mbps": 6,
+"lsig_length": 128,
+"snr_db": 4.2,
+"cfo_khz": -21.0,
+"stf_metric": 0.56,
+"lsig_bit_agreement": 0.979,
+"evidence": "lsig_strong"
+},
+{
+"start_sample": 48783,
+"lsig_rate_mbps": 6,
+"lsig_length": 128,
+"snr_db": 4.9,
+"cfo_khz": 8.95,
+"stf_metric": 0.578,
+"lsig_bit_agreement": 1.0,
+"evidence": "lsig_strong"
+},
+{
+"start_sample": 64020,
+"lsig_rate_mbps": 6,
+"lsig_length": 128,
+"snr_db": 4.1,
+"cfo_khz": -34.82,
+"stf_metric": 0.569,
+"lsig_bit_agreement": 0.938,
+"evidence": "lsig_strong"
+},
+{
+"start_sample": 79258,
+"lsig_rate_mbps": 6,
+"lsig_length": 128,
+"snr_db": 5.7,
+"cfo_khz": -24.02,
+"stf_metric": 0.532,
+"lsig_bit_agreement": 0.917,
+"evidence": "lsig_strong"
+},
+{
+"start_sample": 94495,
+"lsig_rate_mbps": 6,
+"lsig_length": 128,
+"snr_db": 5.4,
+"cfo_khz": -16.93,
+"stf_metric": 0.549,
+"lsig_bit_agreement": 0.979,
+"evidence": "lsig_strong"
+},
+{
+"start_sample": 109730,
+"lsig_rate_mbps": 6,
+"lsig_length": 128,
+"snr_db": 3.8,
+"cfo_khz": 18.71,
+"stf_metric": 0.517,
+"lsig_bit_agreement": 0.938,
+"evidence": "lsig_strong"
+},
+{
+"start_sample": 124967,
+"lsig_rate_mbps": 6,
+"lsig_length": 128,
+"snr_db": 4.2,
+"cfo_khz": 11.15,
+"stf_metric": 0.562,
+"lsig_bit_agreement": 0.979,
+"evidence": "lsig_strong"
+}
+],
+"fcs_ok": [
+true,
+true,
+true,
+true,
+true,
+true,
+true,
+true,
+true
+]
+}

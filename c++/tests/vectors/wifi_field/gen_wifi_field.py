@@ -124,14 +124,14 @@ STATE = (b"mid:-1;x:0;y:0;z:0;mpry:0,0,0;pitch:1;roll:-2;yaw:45;vgx:0;vgy:0;vgz:
 
 def mpdus():
     f = {"ssid_" + s.decode().replace(" ", "_"): beacon(s) for s in
-         (b"RMTT-9AFF2A", b"HolyStoneFPV-250ce5", b"holystone fpv-1a2b3c", b"WiFi-720P-1B2C3D", b"ExpressLRS TX",
+         (b"RMTT-9AFF2A", b"HolyStoneFPV-250ce5", b"HolyStoneEIS-6dd191D", b"RUKO-GIM-340d4f", b"holystone fpv-1a2b3c", b"WiFi-720P-1B2C3D", b"ExpressLRS TX",
           b"ExpressLRS RX", b"ArduPilot", b"PixRacer", b"CUAVWLINK1234", b"DroneBridge for ESP32", b"ArduPilotX",
           b"MyHome-5G", b"Spark-RC1A2B3C", b"Mavic-Mini-1a2b3c", b"CGO3P_a1b2c3", b"RUKO-F11-12345678-5G",
           b"HolyStoneFPV_12345", b"Mavic-Pro-x")}
     for ssid, ta in ((b"Spark-1A2B3C", "60601f000001"), (b"MavicAir-1A2B3C", "60601f000002"),
                      (b"PHANTOM3_09e35b", "60601f000003"), (b"CGO3_a1b2c3", "e0b6f5800001"),
                      (b"ANAFI-1234567", "903ae6000001"), (b"TELLO-ABCDEF", "60601f000004"),
-                     (b"S2-anything", "381d14000001"), (b"H501A-1", "98aafc700001")):
+                     (b"S2-anything", "381d14000001"), (b"Skydio2-r29h", "381d140021ab"), (b"H501A-1", "98aafc700001")):
         f["oui_" + ssid.decode()] = beacon(ssid, bytes.fromhex(ta))
     f.update(tello_cmd=data_frame(ip_udp(b"takeoff", 50000, 8889)),
              tello_rc=data_frame(ip_udp(b"rc 0 0 50 -20\r\n", 50000, 8889)),
@@ -146,6 +146,19 @@ def mpdus():
              h265_vps=data_frame(ip_udp(b"\0\0\0\x01\x40\x01\x0c" + bytes(40), 5600, 5600), tods=False),
              rtp_fua=data_frame(ip_udp(bytes([0x80, 96, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0x7C, 0x85]) + bytes(30), 5004, 5004)),
              rtp_pt0=data_frame(ip_udp(bytes([0x80, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0x7C, 0x85]) + bytes(30), 5004, 5004)))
+    sys.path.insert(0, str(HERE.parents[3] / "python" / "tests" / "receivers"))
+    import test_wifi_field as TF
+    ph, dr = (172, 16, 194, 49), (172, 16, 10, 1)
+    gps = TF._vison_gps(12.9716, 77.5946, follow=True)
+    ctl = b"\x5a\x55\x08\x02\x00\x7f\x7f\x80\x80\x20\x20\x0a"          # stick frame layout (H120D docs)
+    f.update(vison_gps=TF._open_ip(ph, dr, 17, 50000, 8080, gps),
+             vison_gps_south_west=TF._open_ip(ph, dr, 17, 50000, 8080, TF._vison_gps(-33.8688, -151.2093, hdg=-450)),
+             vison_ctl=TF._open_ip(ph, dr, 17, 50000, 8080, ctl),
+             vison_bad_xor=TF._open_ip(ph, dr, 17, 50000, 8080, gps[:-1] + bytes([gps[-1] ^ 1])),
+             vison_other_port=TF._open_ip(ph, dr, 17, 50000, 8081, gps),
+             vison_keepalive_28=TF._open_ip(ph, dr, 6, 54389, 8888, bytes(range(10)) + b"\x28\x28"),
+             vison_keepalive_25=TF._open_ip(ph, dr, 6, 54388, 8888, bytes(range(10)) + b"\x25\x25"),
+             vison_keepalive_bad=TF._open_ip(ph, dr, 6, 54388, 8888, bytes(range(10)) + b"\x25\x28"))
     out = {}
     for k, b in f.items():
         info = M.parse(b)
@@ -160,12 +173,30 @@ def link_cases():
     sdk = bytes([0x45, 0, 0, 35, 0, 0, 0, 0, 64, 17, 0, 0, 192, 168, 10, 2, 192, 168, 10, 1]) \
         + struct.pack(">HHHH", 50000, 8889, 15, 0) + b"takeoff"
     cmd = bytes([0x08, 0x01, 0, 0]) + TF.AP + TF.PHONE + TF.AP + b"\x10\x00" + b"\xaa\xaa\x03\x00\x00\x00\x08\x00" + sdk
+    gps = TF._open_ip((172, 16, 194, 49), (172, 16, 10, 1), 17, 50000, 8080, TF._vison_gps(12.9716, 77.5946))
     sets = {"drone_home": TF.drone_block() + TF.home_block(), "tello": TF.drone_block(8) + [TF.fr(cmd, 0.03, 60)],
-            "home_only": TF.home_block(), "empty": []}
+            "vison": TF.drone_block(8) + [TF.fr(gps, 0.03, 60)],
+            "home_only": TF.home_block(), "empty": [],
+            "ctrl_client": TF.ctrl_only_block(), "ctrl_no_pair": TF.ctrl_only_block(pairs=False)}
+    # drone vs regular Wi-Fi clues (clues.py, PLAN W9): maker, AP uptime from the beacon TSF, WPS, several SSIDs on
+    # one radio, identity against counter-evidence, the non-standard clock
+    two = bytes.fromhex("1ee829a7fde9"), bytes.fromhex("22e829a7fde9")
+    radio_frames = [TF.fr(TF.beacon(TF.AP, b"x", tsf_us=int(11 * 60e6)), 0.0, 300),
+                    TF.fr(TF.data(TF.PHONE, TF.AP, TF.AP, True, 60), 1e-3, 40)]
+    sets.update({
+        "maker": TF._shape(TF.MIKROTIK), "up_8h": TF._shape(TF.AP, tsf_us=int(8 * 3600e6)),
+        "up_5min": TF._shape(TF.AP, tsf_us=int(5 * 60e6)), "up_5min_wps": TF._shape(TF.AP, tsf_us=int(5 * 60e6), wps=True),
+        "multi_ssid": TF._shape(two[0], b"GuestWifi") + [TF.fr(TF.beacon(two[1], b"BOND"), 0.01, 300)],
+        "identity_vs_counter": [TF.fr(TF.beacon(TF.AP, b"HolyStoneEIS-6dd191D", tsf_us=int(30 * 3600e6)), 0.0, 300)]
+        + TF._shape(TF.AP)[1:],
+        "radio_5mhz": radio_frames, "radio_none": radio_frames})
+    clock = {"radio_5mhz": 5.0}
     out = {}
     for k, fr in sets.items():
         fr = json.loads(json.dumps(clean(fr)))
-        out[k] = {"frames": fr, "block_s": 0.034, "out": FD.links(fr, 0.034)}
+        c = clock.get(k, 0.0)
+        out[k] = {"frames": fr, "block_s": 0.034, "clock_mhz": c,
+                  "out": FD.links(fr, 0.034, {"clock_mhz": c} if c else None)}
     return out, TF
 
 

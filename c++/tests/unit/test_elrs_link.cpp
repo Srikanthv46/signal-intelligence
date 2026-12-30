@@ -195,3 +195,69 @@ TEST_CASE("elrs single packets: UID5 bit 0 from the IQ polarity, slot parity + c
   CHECK(labels == ref()["capture_single"]["labels"]);
   compare_decodes(got, ref()["capture_single"]["decoded"]);
 }
+
+TEST_CASE("elrs: Gemini pair decoded, single-packet role and marked (python test_elrs_gemini, bench/elrs_gemini)") {
+  Json labels = Json::array();
+  // SF8 50 Hz is an SX1280 rate: its IQ-polarity sign is measured (bench 2026-12-21), so each copy gets its role
+  const Json got = link_decodes("capture_gemini.cf32", ref()["capture_gemini"], &labels, "single");
+  REQUIRE(got.size() == 2);
+  CHECK(labels == ref()["capture_gemini"]["labels"]);
+  compare_decodes(got, ref()["capture_gemini"]["decoded"]);
+  for (const auto& d : got) {
+    CHECK(d["crc_ok"].is_null());
+    CHECK(d["gemini"]["payload_match"] == true);
+  }
+}
+
+TEST_CASE("elrs OTA8 + cut packets: partial LI decode, OTA8 fields / roles, capture == python (bench 2026-12-21)") {
+  namespace LP = si::rx::rc_link::lora_phy;
+  for (const auto& c : ref()["li_partial"]) {
+    std::vector<int64_t> vals;
+    for (const auto& v : c["vals"]) vals.push_back(v.get<int64_t>());
+    const auto d = LP::decode_li_partial(vals, c["sf"], c["cw"], c["n"]);
+    if (c["out"].is_null()) {
+      CHECK(!d);
+      continue;
+    }
+    REQUIRE(d);
+    const auto& o = c["out"];
+    std::string hx;
+    for (uint8_t b : d->payload) {
+      char t[3];
+      std::snprintf(t, sizeof t, "%02x", b);
+      hx += t;
+    }
+    CHECK(hx == o["payload"].get<std::string>());
+    CHECK(d->fec_detected_errors == o["errs"].get<int>());
+    CHECK(d->parity_checked == o["checked"].get<int>());
+    CHECK(d->data_bits_unchecked == o["unchecked"].get<int>());
+    CHECK(d->codewords_partly_checked == o["weak"].get<int>());
+    CHECK(d->symbols_present == o["present"].get<int64_t>());
+    CHECK(d->symbols_needed == o["needed"].get<int64_t>());
+  }
+  const std::vector<uint8_t> uid8{0x11, 0x22, 0x33, 0x44, 0x27 ^ 4, 0x9C};
+  for (const auto& c : ref()["ota8"]) {
+    const auto p = unhex(c["hex"]);
+    CHECK(E::build_packet8(unhex(c["body"]), c["typ"], uid8, c["nonce"], 4, c["hi"]) == p);
+    const auto ci = E::crc_init(p);
+    REQUIRE(ci);
+    CHECK(ci->first == c["init"].get<int>());
+    CHECK(E::ota8_fields(p, true).dump() == c["up"].dump());
+    CHECK(E::ota8_fields(p, false).dump() == c["down"].dump());
+    for (int b = 0; b < 2; ++b) {
+      const auto r = E::single_role(p, ci->first, b);
+      const auto& want = c["role"][static_cast<size_t>(b)];
+      if (want.is_null()) {
+        CHECK(!r);
+        continue;
+      }
+      REQUIRE(r);
+      CHECK(r->first == want[0].get<std::string>());
+      CHECK(r->second == want[1].get<std::string>());
+    }
+  }
+  Json labels = Json::array();
+  const Json got = link_decodes("capture_ota8.cf32", ref()["capture_ota8"], &labels, "single");
+  CHECK(labels == ref()["capture_ota8"]["labels"]);
+  compare_decodes(got, ref()["capture_ota8"]["decoded"]);
+}

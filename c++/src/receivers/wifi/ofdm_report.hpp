@@ -30,8 +30,8 @@ Summary summarise_ofdm(const std::vector<Json*>& mine, size_t n_all, size_t n_re
                        const std::vector<Json>* all = nullptr, double block_s = 0);
 // python WifiOfdmScaledDecoder.summarise(ln, recs)
 Summary summarise_scaled(const scaled::Link& ln, const std::vector<Json*>& recs, double block_s = 0);
-// python plugin_ofdm.field_summary(frames, block_s): wifi_links (top 10) + drone_links
-Json field_summary(const std::vector<Json>& frames, double block_s);
+// python plugin_ofdm.field_summary(frames, block_s, radio): wifi_links (top 10) + drone_links; clock_mhz 0 = standard
+Json field_summary(const std::vector<Json>& frames, double block_s, double clock_mhz = 0);
 // python plugin_ofdm.drone_label(fields): (label suffix, evidence suffix)
 std::pair<std::string, std::string> drone_label(const Json& fields);
 

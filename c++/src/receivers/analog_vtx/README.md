@@ -44,6 +44,9 @@ tests.
   repeated scans with growing column masks only redo the argmax; grid line-rate search, drift blocks, the
   FieldDemodulator rate fit and rasters run on `si::pmap` / `parallel_for` (ordered results). `np.mod(x, 1.0)`
   is computed as `x - floor(x)` (bit-identical, much faster than fmod).
+- Grid line-rate search (2026-12-23, as Python): harmonic method (per 0.25 ms block fold of 2048 bins → rfft
+  harmonics, each ppm hypothesis a phase-rotated harmonic sum, explicit complex recurrence); duplicate emitters 3–12
+  µs after a VTX's sync phase with the sync tip in its band are absorbed (`kBlankUs`).
 - Pictures: `png.hpp` writes stored-deflate PNG (no zlib). The bytes differ from PIL's compressed file; the
   decoded pixels are identical (checked: PIL reads it back equal to Python's `video_frame`).
 - **C API for viewers:** `include/spectrum_intel/c_video.h` (`si_video_create / process / destroy`), built as

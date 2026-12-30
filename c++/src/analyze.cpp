@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "classify/rules.hpp"
+#include "core/fft.hpp"
 #include "core/parallel.hpp"
 #include "core/pyfmt.hpp"
 #include "core/spurs.hpp"
@@ -91,14 +92,164 @@ void absorb_coincident(const std::vector<Signal>& receivers, const std::vector<S
   }
 }
 
+// python SIDEBAND_* / _sideband: a weaker box beside a receiver signal with the same burst timing is its sideband or a
+// spectral line of its modulation (bench 2026-12-16: FLRC lines at +-1.30 MHz, 24 dB down, during the dwell)
+constexpr double kSidebandRejDb = 15.0, kSidebandCover = 0.7, kSidebandScore = 0.3;
+constexpr double kSkirtPeakDb = 30.0;   // python SKIRT_PEAK_DB
+
+bool sideband(const Signal& e, const Signal& r, double on, double cov) {
+  if (r.snr_db - e.snr_db < kSidebandRejDb || on <= 0) return false;
+  const double gap = std::max(r.f0 - e.f1, e.f0 - r.f1);
+  return gap <= std::max(r.bw(), 1e6) && e.bw() <= std::max(r.bw(), 0.5e6) && cov / on >= kSidebandCover;
+}
+
+// python _skirt_timed: every strong burst of box e (within kSkirtPeakDb of its strongest) overlaps a burst of r
+bool skirt_timed(const Signal& e, const Signal& r, double pad) {
+  double top = -1e300;
+  for (const auto& b : e.bursts) top = std::max(top, b.peak_snr_db);
+  bool any = false;
+  for (const auto& b : e.bursts) {
+    if (b.peak_snr_db < top - kSkirtPeakDb) continue;
+    any = true;
+    bool ov = false;
+    for (const auto& x : r.bursts) ov = ov || std::min(b.t1, x.t1 + pad) > std::max(b.t0, x.t0 - pad);
+    if (!ov) return false;
+  }
+  return any;
+}
+
+// python EDGE_CONT_FOV / TIMED_* / _timed_piece: index of the receiver signal whose bursts box e follows, measured on
+// the IQ. The fine spectrogram smears a 0.1 ms frame into a 2.5 ms box, so burst cover from the box times fails; a
+// clipped or edge-cut signal's regrowth, aliased channel edge and narrow spectral peaks make such boxes (CDRF Anafi
+// 2026-12-20: 12 per block beside a clipped Wi-Fi channel, 15-38 dB up during the frames, flat between them). Per
+// burst of e (<= kTimedMaxS) its band and the signal's band are cut from the burst's spectrum; e is that signal's
+// when its band power is >= kTimedOnOffDb higher inside the signal's bursts (+- pad) than outside and, beside the
+// band, its power density is >= kTimedWeakerDb below the signal's.
+constexpr double kEdgeContFov = 0.8, kTimedOnOffDb = 12.0, kTimedWeakerDb = 3.0, kTimedMaxS = 20e-3;
+constexpr long kTimedMinN = 32;
+
+std::optional<size_t> timed_piece(const Signal& e, const std::vector<Signal>& receivers, const cfvec& iq, double fs,
+                                  double fc, double pad) {
+  std::optional<size_t> best;
+  double best_ratio = kTimedOnOffDb;
+  for (size_t k = 0; k < receivers.size(); ++k) {
+    const Signal& r = receivers[k];
+    if (r.bursts.empty()) continue;
+    const double fov = std::max(0.0, std::min(e.f1, r.f1) - std::max(e.f0, r.f0)) / std::max(e.bw(), 1.0);
+    const double gap = std::max(r.f0 - e.f1, e.f0 - r.f1);
+    const bool inside = fov >= 0.5;
+    if (!inside && !(gap <= std::max(r.bw(), 1e6) && e.bw() <= std::max(r.bw(), 0.5e6))) continue;
+    double s_on = 0.0, s_off = 0.0, r_on = 0.0;
+    long n_on = 0, n_off = 0;
+    for (const auto& b : e.bursts) {
+      const long a = std::max(0L, static_cast<long>(b.t0 * fs));
+      const long z = std::min(static_cast<long>(iq.size()), static_cast<long>(std::min(b.t1, b.t0 + kTimedMaxS) * fs) + 1);
+      if (z - a < 2 * kTimedMinN) continue;
+      const size_t n = static_cast<size_t>(z - a);
+      cdvec seg(n);
+      for (size_t i = 0; i < n; ++i) seg[i] = cd(iq[a + i].real(), iq[a + i].imag());
+      const cdvec F = fft::fft(seg);
+      cdvec Fe(n), Fr(n);
+      const size_t npos = (n - 1) / 2 + 1;  // numpy fftfreq
+      for (size_t j = 0; j < n; ++j) {
+        const double f = (j < npos ? static_cast<double>(j) : static_cast<double>(j) - static_cast<double>(n)) * fs /
+                         static_cast<double>(n);
+        if (f >= e.f0 - fc && f <= e.f1 - fc) Fe[j] = F[j];
+        if (f >= r.f0 - fc && f <= r.f1 - fc) Fr[j] = F[j];
+      }
+      const cdvec ye = fft::ifft(Fe), yr = fft::ifft(Fr);
+      for (size_t i = 0; i < n; ++i) {
+        const double t = static_cast<double>(a + static_cast<long>(i)) / fs;
+        bool on = false;
+        for (const auto& x : r.bursts)
+          if (t >= x.t0 - pad && t <= x.t1 + pad) { on = true; break; }
+        const double pe = std::norm(ye[i]);
+        if (on) { s_on += pe; r_on += std::norm(yr[i]); ++n_on; }
+        else { s_off += pe; ++n_off; }
+      }
+    }
+    if (n_on < kTimedMinN || n_off < kTimedMinN || s_on <= 0) continue;
+    const double ratio = 10.0 * std::log10((s_on / n_on) / std::max(s_off / n_off, 1e-30));
+    const double weaker = 10.0 * std::log10((r_on / std::max(r.bw(), 1.0)) / (s_on / std::max(e.bw(), 1.0)));
+    if (ratio >= best_ratio && (inside || weaker >= kTimedWeakerDb)) {
+      best = k;
+      best_ratio = ratio;
+    }
+  }
+  return best;
+}
+
 // Assign energy detections to the receiver-defined signals that explain them (python _absorb):
 //   burst energy:      >= 50 % of its band inside a receiver signal's span and >= 30 % of its
 //                      on-time covered by that receiver's bursts; or the energy box contains the
 //                      receiver's whole band (centre inside it) and >= 60 % of its on-time is covered
 //   continuous energy: explained when receiver spans cover >= 60 % of its band and those receivers
 //                      are active >= 5 % of the capture (channel occupancy).
+// python _energy_share: (receiver index, share) of a burst box's above-floor coarse-STFT power (its band, its burst
+// frames) in cells inside a receiver signal's band (+- kShareMarginHz, +- its width when >= 15 dB stronger) and burst times (+- pad); each cell goes to the
+// first receiver in list order (HOLI 2026-12-17: a 0.44 ms Wi-Fi frame grown into 3.8 ms boxes)
+constexpr double kShareMin = 0.9, kShareMarginHz = 0.5e6;
+std::pair<std::optional<size_t>, double> energy_share(const Signal& e, const std::vector<Signal>& receivers,
+                                                      const Spectrogram* C, const dvec* floor_db, double pad) {
+  if (!C || !floor_db || e.bursts.empty() || C->P.empty()) return {std::nullopt, 0.0};
+  std::vector<size_t> fi, ti;
+  for (size_t j = 0; j < C->f.size(); ++j)
+    if (C->f[j] >= e.f0 && C->f[j] <= e.f1) fi.push_back(j);
+  if (fi.empty()) return {std::nullopt, 0.0};
+  const double half = 0.5 * static_cast<double>(C->nfft) / C->fs;
+  for (size_t i = 0; i < C->t.size(); ++i) {
+    const double tt = C->t[i] + half;
+    for (const auto& b : e.bursts)
+      if (tt >= b.t0 && tt <= b.t1) {
+        ti.push_back(i);
+        break;
+      }
+  }
+  if (ti.empty()) return {std::nullopt, 0.0};
+  dvec fl(fi.size());
+  for (size_t q = 0; q < fi.size(); ++q) fl[q] = std::pow(10.0, (*floor_db)[fi[q]] / 10.0);
+  double tot = 0.0;
+  dvec held(receivers.size(), 0.0);
+  // a much stronger signal's skirts reach one signal width out (OLEE2 2026-12-17: 44 dB ESB link, 7-10 dB skirts)
+  dvec mg(receivers.size());
+  for (size_t k = 0; k < receivers.size(); ++k)
+    mg[k] = receivers[k].snr_db - e.snr_db >= kSidebandRejDb ? std::max(kShareMarginHz, receivers[k].bw())
+                                                             : kShareMarginHz;
+  for (size_t i : ti) {
+    const double tt = C->t[i] + half;
+    std::vector<int> tm(receivers.size(), 0);
+    for (size_t k = 0; k < receivers.size(); ++k)
+      for (const auto& x : receivers[k].bursts)
+        if (tt >= x.t0 - pad && tt <= x.t1 + pad) {
+          tm[k] = 1;
+          break;
+        }
+    for (size_t q = 0; q < fi.size(); ++q) {
+      const double p = std::max(0.0, static_cast<double>(C->P(i, fi[q])) - fl[q]);
+      tot += p;
+      const double f = C->f[fi[q]];
+      for (size_t k = 0; k < receivers.size(); ++k)
+        if (tm[k] && f >= receivers[k].f0 - mg[k] && f <= receivers[k].f1 + mg[k]) {
+          held[k] += p;
+          break;
+        }
+    }
+  }
+  if (tot <= 0) return {std::nullopt, 0.0};
+  double sum = 0.0;
+  size_t arg = 0;
+  for (size_t k = 0; k < held.size(); ++k) {
+    sum += held[k];
+    if (held[k] > held[arg]) arg = k;
+  }
+  if (sum <= 0) return {std::nullopt, 0.0};
+  return {arg, sum / tot};
+}
+
 std::map<size_t, std::vector<size_t>> absorb(const std::vector<Signal>& receivers, const std::vector<Signal>& energy,
-                                             const std::vector<size_t>& alive, double cap_s, double pad = 60e-6) {
+                                             const std::vector<size_t>& alive, double cap_s, double pad = 60e-6,
+                                             const Spectrogram* C = nullptr, const dvec* floor_db = nullptr,
+                                             const cfvec* iq = nullptr, double fs = 0.0, double fc = 0.0) {
   std::map<size_t, std::vector<size_t>> taken;
   for (size_t ei : alive) {
     const Signal& e = energy[ei];
@@ -106,15 +257,49 @@ std::map<size_t, std::vector<size_t>> absorb(const std::vector<Signal>& receiver
     // artifact boxes are never absorbed
     const bool edge_cut = e.flags.size() == 1 && e.flags[0] == "truncated_at_capture_edge";
     if (!e.flags.empty() && !edge_cut) continue;
+    double on = 0.0;
+    for (const auto& b : e.bursts) on += b.t1 - b.t0;
     std::optional<size_t> best;
     double best_score = 0.0;
     const bool cont = continuous(e);
     double cov_f = 0.0;
     for (size_t k = 0; k < receivers.size(); ++k) {
       const Signal& r = receivers[k];
-      if (edge_cut && !r.features.value("owns_band", false)) continue;
       const double fov = std::max(0.0, std::min(e.f1, r.f1) - std::max(e.f0, r.f0)) / std::max(e.bw(), 1.0);
-      if (fov <= 0) continue;
+      double cov = 0.0;
+      if (!cont)
+        for (const auto& b : e.bursts)
+          for (const auto& x : r.bursts) cov += std::max(0.0, std::min(b.t1, x.t1 + pad) - std::max(b.t0, x.t0 - pad));
+      if (edge_cut && cont && !r.features.value("owns_band", false)) {
+        // continuous box cut at the capture edge (a Wi-Fi channel the capture cuts, CDRF Anafi 2026-12-20): the
+        // receiver signal's channel occupancy when it lies inside that signal
+        double on_r = 0.0;
+        for (const auto& b : r.bursts) on_r += b.t1 - b.t0;
+        on_r /= cap_s;
+        if (fov >= kEdgeContFov && on_r >= 0.05) {
+          cov_f += fov;
+          if (fov > best_score) {
+            best = k;
+            best_score = fov;
+          }
+        }
+        continue;
+      }
+      if (edge_cut && !r.features.value("owns_band", false)) {
+        // cut at the band edge: explained only by a receiver signal that contains it and covers it in time
+        if (!cont && fov >= 0.8 && on > 0 && cov / on >= 0.6 && fov > best_score) {
+          best = k;
+          best_score = fov;
+        }
+        continue;
+      }
+      if (fov <= 0) {
+        if (!cont && sideband(e, r, on, cov) && kSidebandScore > best_score) {
+          best = k;
+          best_score = kSidebandScore;
+        }
+        continue;
+      }
       double on_r = 0.0;
       for (const auto& b : r.bursts) on_r += b.t1 - b.t0;
       on_r /= cap_s;
@@ -126,20 +311,27 @@ std::map<size_t, std::vector<size_t>> absorb(const std::vector<Signal>& receiver
         cov_f += on_r >= 0.05 ? fov : 0.0;
         score = fov * (on_r >= 0.05 ? 1.0 : 0.0);
       } else {
-        double on = 0.0, cov = 0.0;
-        for (const auto& b : e.bursts) on += b.t1 - b.t0;
-        for (const auto& b : e.bursts)
-          for (const auto& x : r.bursts) cov += std::max(0.0, std::min(b.t1, x.t1 + pad) - std::max(b.t0, x.t0 - pad));
         score = (fov >= 0.5 && on > 0 && cov / on >= 0.3) ? fov : 0.0;
-        if (score == 0.0 && on > 0 && cov / on >= 0.6 && e.f0 <= r.f0 && e.f1 >= r.f1 && r.f0 <= e.fc() &&
-            e.fc() <= r.f1)
-          score = 0.5;  // receiver band inside a wider, time-aligned box
+        if (score == 0.0 && on > 0 && e.f0 <= r.f0 && e.f1 >= r.f1) {
+          // receiver band inside a wider, time-aligned box; or the skirts of a stronger receiver signal (centre
+          // just outside its band, coarse bursts smeared): each strong burst of the box overlaps one of its bursts
+          const bool stronger = e.snr_db <= r.snr_db;
+          if ((cov / on >= 0.6 && r.f0 <= e.fc() && e.fc() <= r.f1) ||
+              (stronger && std::fabs(e.fc() - r.fc()) <= r.bw() + 0.5e6 && skirt_timed(e, r, pad)))
+            score = 0.5;
+        }
+        if (score == 0.0 && sideband(e, r, on, cov)) score = kSidebandScore;
       }
       if (score > best_score) {
         best = k;
         best_score = score;
       }
     }
+    if (!best && !cont && !edge_cut) {
+      const auto [k, share] = energy_share(e, receivers, C, floor_db, pad);
+      if (k && share >= kShareMin && e.snr_db <= receivers[*k].snr_db) best = *k;
+    }
+    if (!best && !cont && iq) best = timed_piece(e, receivers, *iq, fs, fc, pad);
     const bool owned = best && receivers[*best].features.value("owns_band", false);
     if (best && (owned || !cont || std::min(cov_f, 1.0) >= 0.6)) taken[*best].push_back(ei);
   }
@@ -172,7 +364,8 @@ void image_caution(Signal& s, double lo) {
 }
 
 std::string why_not(const Signal& s, const std::vector<std::string>& attempts) {
-  if (s.has_flag("lo_leakage") || s.has_flag("iq_image")) return "receiver artifact, not an emission";
+  if (s.has_flag("lo_leakage") || s.has_flag("iq_image") || s.has_flag("receiver_intermod"))
+    return "receiver artifact, not an emission";
   const std::string& lab = s.label;
   if (lab.rfind("CW", 0) == 0) return "unmodulated carrier: no information content";
   if (s.snr_db < 6) return "insufficient SNR (" + py_float_repr(s.snr_db) + " dB) for demodulation";
@@ -327,7 +520,8 @@ Analysis analyze_once(const Capture& in, const PluginList& plugins, std::optiona
   }
   std::vector<size_t> alive(energy.size());
   for (size_t i = 0; i < alive.size(); ++i) alive[i] = i;
-  const auto absorbed = absorb(out, energy, alive, cap.duration());
+  const auto absorbed = absorb(out, energy, alive, cap.duration(), 60e-6, &A.det.coarse, &A.det.floor_coarse_db,
+                               &cap.iq(), cap.fs, cap.fc);
   std::set<size_t> eaten_all;
   for (size_t k = 0; k < out.size(); ++k) {
     Signal& r = out[k];
@@ -431,6 +625,15 @@ Analysis analyze_once(const Capture& in, const PluginList& plugins, std::optiona
   }
   T["decode_classify_s"] = since(t);
 
+  // receiver copies of much stronger signals (IQ images, 2nd-order products), decoded or not
+  for (size_t i : detect::flag_mirrors_and_products(out, cap.fc, A.det.usable_hz.second - cap.fc)) {
+    Signal& s = out[i];
+    if (s.decoded.status != "not_possible") {
+      s.decoded.status = "not_possible";
+      s.decoded.reason = "receiver artifact, not an emission: its content repeats the stronger signal's";
+    }
+    classify::classify(s);
+  }
   for (auto& s : out) image_caution(s, cap.fc);
   if (A.quality.value("clipping", false))
     for (auto& s : out) s.flags.push_back("adc_clipping_in_capture");
@@ -485,6 +688,95 @@ Analysis analyze(const Capture& cap, const PluginList& plugins, const std::optio
     a.label_check = lc;
   }
   return a;
+}
+
+namespace {
+double since4(Clock::time_point t) { return py_round(std::chrono::duration<double>(Clock::now() - t).count(), 4); }
+}  // namespace
+
+Analysis analyze_box(cfvec x, double fs, double fc, double f_lo, double f_hi, std::optional<UtcTime> t0,
+                     const std::string& name, const PluginList& plugins, std::optional<double> gain_db,
+                     const std::optional<Json>& ppm) {
+  Json T = Json::object();
+  auto t = Clock::now();
+  Analysis A;
+  const int64_t n_pad = py_round_int(kBoxPadS * fs);
+  const size_t n_box = x.size();
+  cfvec padded(n_box + 2 * static_cast<size_t>(n_pad), cf(0, 0));
+  std::copy(x.begin(), x.end(), padded.begin() + n_pad);
+  A.quality = detect::clipping(x);
+  A.cap = Capture::from_iq(std::move(x), fs, fc, t0, name, gain_db, f_hi - f_lo);
+  const Capture cap = Capture::from_iq(std::move(padded), fs, fc, std::nullopt, name, gain_db, f_hi - f_lo);
+  A.det.usable_hz = {f_lo, f_hi};
+  A.det.info = Json{{"mode", "box"}};
+  const bool need_ch = std::any_of(plugins.begin(), plugins.end(),
+                                   [](const std::unique_ptr<Decoder>& p) { return p->box_uses_channelizer(); });
+  static const cfvec kNone(1, cf(0, 0));  // a channelizer no box receiver reads
+  Channelizer ch(need_ch ? cap.iq() : kNone, cap.fs, cap.fc);
+  DecodeContext ctx{cap, ch, &A.det, Cache()};
+  BoxInfo bx;
+  bx.f_lo_hz = f_lo;
+  bx.f_hi_hz = f_hi;
+  bx.pad_s = static_cast<double>(n_pad) / fs;
+  bx.n_pad = n_pad;
+  bx.duration_s = static_cast<double>(n_box) / fs;
+  ctx.cache.set<BoxInfo>("box", bx);
+  if (ppm) ctx.cache.set<Json>("sweep_ppm", *ppm);
+  T["box_setup_s"] = since4(t);
+  t = Clock::now();
+  // the receivers run concurrently, each on its own copy of the cache (no receiver reads another's box results);
+  // results, errors and timings are gathered in plugin order, so the output does not depend on the threads
+  struct Got {
+    std::optional<std::vector<Signal>> sig;
+    std::string err;
+    double secs = 0;
+  };
+  std::vector<Got> got(plugins.size());
+  parallel_for(plugins.size(), [&](size_t i) {
+    const auto t_dec = Clock::now();
+    DecodeContext pctx{cap, ch, &A.det, ctx.cache};
+    try {
+      got[i].sig = plugins[i]->box_signals(pctx);
+    } catch (const std::exception& e) {
+      got[i].err = err_text("", e);
+      got[i].sig = std::vector<Signal>{};
+    }
+    got[i].secs = since4(t_dec);
+  });
+  std::vector<Signal> out;
+  Json unsupported = Json::array();
+  for (size_t i = 0; i < plugins.size(); ++i) {
+    const auto& dec = plugins[i];
+    if (!got[i].err.empty()) T[dec->name() + "_error"] = got[i].err;
+    T["receiver_s"][dec->name()] = got[i].secs;
+    if (!got[i].sig) {
+      unsupported.push_back(dec->name());
+      continue;
+    }
+    for (auto& g : *got[i].sig) out.push_back(std::move(g));
+  }
+  if (!unsupported.empty()) T["box_unsupported"] = unsupported;
+  const double dur = bx.duration_s;
+  for (auto& s : out) {  // receivers report box time; keep it inside the box
+    for (auto& b : s.bursts) {
+      b.t0 = std::min(std::max(b.t0, 0.0), dur);
+      b.t1 = std::min(std::max(b.t1, b.t0), dur);
+    }
+    const Json tm = features::timing(s, dur);
+    for (auto jt = tm.begin(); jt != tm.end(); ++jt)
+      if (!s.features.contains(jt.key()) || jt.key() == "n_bursts" || jt.key() == "burst_period_s")
+        s.features[jt.key()] = jt.value();
+    s.detection["description"] =
+        s.detection.value("description", std::string()) + "; box mode (one detection box, no block front end)";
+    if (A.quality.value("clipping", false)) s.flags.push_back("adc_clipping_in_capture");
+  }
+  std::stable_sort(out.begin(), out.end(),
+                   [](const Signal& a, const Signal& b) { return a.f0 != b.f0 ? a.f0 < b.f0 : a.t0() < b.t0(); });
+  T["receivers_s"] = since4(t);
+  A.signals = std::move(out);
+  A.timings = T;
+  for (const auto& p : plugins) A.plugins.push_back(p.get());
+  return A;
 }
 
 }  // namespace si

@@ -14,6 +14,8 @@ test_det_digital_vtx.py -- evaluation of det_digital_vtx.detect.
   3. Blind CP-OFDM links (blind.py, no protocol receiver): Herelink, DJI Mini 2 (15 kHz),
      Mini 4 Pro (O4, 30 kHz) and the Phantom 4's Lightbridge-like 10.94 kHz link, with their
      numerology, carrier and band; none in noise or in the Wi-Fi + RC-uplink capture.
+  4. Autel EVO II (local CDRF sample): an LTE PSS without SSS is not Herelink; the blind link reads
+     "Autel SkyLink-like".
 
 Usage: python test_det_digital_vtx.py [--quick | --nulls]  (--quick: d in 0,30,50,60,65; --nulls: FA + numerology only)
 """
@@ -33,6 +35,9 @@ NULLS = {
     "DJI_Phantom_4 (2450)": os.path.join(DATA, "DJI_Phantom_4_20251119-182450/D_20251119-182450.sigmf-meta"),
     "D_20260916 Wi-Fi (5770)": os.path.join(DATA, "D_20260916-171343/D_20260916-171343.sigmf-meta"),
 }
+# Autel EVO II (CDRF dataset, CC BY-NC-SA: local only, skipped when absent): an LTE PSS every 5 ms with no SSS.
+# Not Herelink; the blind link carries the PSS evidence and reads "Autel SkyLink-like"
+AUTEL = os.path.join(DATA, "live/CDRF_AUTEL_EVO2_2457MHz_a/CDRF_AUTEL_EVO2_2457MHz_a.sigmf-meta")
 TRUE_CARRIER_MHZ = 2400.6302      # measured on the clean capture (PSS + CP phase)
 TRUE_PCI = 411
 N_CONTROL, N_VIDEO = 7, 6         # complete PSS subframes / 2 ms video bursts in the 32.5 ms capture
@@ -231,10 +236,53 @@ def blind_hops_check():
               f"{time.time() - t:.1f}s")
 
 
+# analog FM video (line period 64 / 63.556 us) looks like CP-OFDM to the blind lag-Tu search: given the
+# analog_vtx bands (plugin: after analog_vtx), digital_vtx must not search or report OFDM links inside them
+PAL = os.path.join(DATA, "live", "LIVE_ANALOG_VTX_PAL_5740MHz", "LIVE_ANALOG_VTX_PAL_5740MHz.sigmf-meta")
+
+
+def analog_video_check():
+    print("\nAnalog video is not searched for OFDM links")
+    from spectrum_intel.receivers.analog_vtx import detector as AD
+    if not os.path.exists(PAL):
+        check("analog video: capture present", False, PAL)
+        return
+    x, fs, fc, _ = C.load_capture(PAL)
+    video = [(e.f_lo_mhz * 1e6 - fc, e.f_hi_mhz * 1e6 - fc) for e in AD.detect(x, fs, fc, {})]
+    check("analog video: analog_vtx finds the PAL video", len(video) == 1, f"{video}")
+    runs = {}
+    for name, ctx in (("without", {"herelink": False}), ("with", {"herelink": False, "analog_video": video})):
+        t = time.time()
+        D.detect(x, fs, fc, ctx)
+        links = ctx["digital_vtx_info"]["generic_links"]
+        inside = [l for l in links for lo, hi in video if lo <= l["carrier_mhz"] * 1e6 - fc <= hi]
+        runs[name] = (inside, time.time() - t)
+    check("analog video: no OFDM link inside the video", not runs["with"][0],
+          f"{[(l['tu_us'], l['carrier_mhz']) for l in runs['with'][0]]} (without bands: "
+          f"{[(l['tu_us'], l['carrier_mhz']) for l in runs['without'][0]]})")
+    check("analog video: faster with the bands", runs["with"][1] < runs["without"][1],
+          f"{runs['without'][1]:.1f} s -> {runs['with'][1]:.1f} s")
+
+
+def autel_check():
+    if not os.path.exists(AUTEL):
+        print("\nAutel EVO II sample not present: skipped")
+        return
+    x, fs, fc, _ = C.load_capture(AUTEL)
+    info = {}
+    em = D.detect(x, fs, fc, {"digital_vtx_info": info})
+    hl = [e for e in em if e.family == "herelink"]
+    check("Autel EVO II: no herelink (PSS without SSS)", not hl, f"{len(hl)} herelink; pss_no_sss "
+          f"{[(p['carrier_mhz'], p['nid2'], p['window_snr_db']) for p in info.get('pss_no_sss', [])]}")
+    like = {e.features.get("system_like") for e in em if e.family == "digital_vtx"} - {None}
+    check("Autel EVO II: blind link Autel SkyLink-like", any(str(v).startswith("Autel SkyLink") for v in like),
+          f"{like}")
+
+
 def main():
     quick = "--quick" in sys.argv
     if "--nulls" in sys.argv:                                     # false-alarm part only
-        blind_links_check(); blind_hops_check(); null_tests()
+        blind_links_check(); blind_hops_check(); analog_video_check(); autel_check(); null_tests()
         for n, st, d in rows:
             print(f"{n:<48}  {st}  {d}")
         return sum(1 for r in rows if r[1] == "FAIL")
@@ -258,6 +306,8 @@ def main():
     check("PCI decoded on clean capture", table[0]["pci"] == TRUE_PCI, f"{table[0]['pci']}")
     blind_links_check()
     blind_hops_check()
+    analog_video_check()
+    autel_check()
     null_tests()
     print("\n================ SUMMARY ================")
     w = max(len(r[0]) for r in rows)

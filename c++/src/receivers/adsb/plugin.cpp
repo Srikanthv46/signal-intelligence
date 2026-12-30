@@ -46,8 +46,7 @@ class AdsbDecoder : public Decoder {
     fvec env(sl.y.size());
     for (size_t i = 0; i < env.size(); ++i) env[i] = np::cabs(sl.y[i]);
     const float noise = np::median(env);
-    const float thr = 6.0f * noise * static_cast<float>(kSpu) / 2.0f * 2.0f;   // pulses ~>6x noise amplitude
-    std::vector<Json> msgs = demod(env, thr);
+    std::vector<Json> msgs = demod_lowsnr(sl.y);
     fields(msgs);
     std::vector<std::pair<double, double>> busy;
     for (const Json& m : msgs) {
@@ -56,9 +55,11 @@ class AdsbDecoder : public Decoder {
     }
     const std::vector<Json> replies = modeac::decode(env, kFs, busy, noise);
     std::vector<std::string> steps = {
-        "channelise 1090 MHz +-2 MHz at 8 MSps, magnitude envelope",
-        "8 us preamble correlation (pulses 0/1/3.5/4.5 us), PPM bit decisions",
-        "CRC-24 (0xFFF409): DF17/18 residual 0; other DFs address/parity",
+        "channelise 1090 MHz +-2 MHz at 8 MSps; envelope through the 0.5 us pulse matched filter",
+        "8 us preamble (pulses 0/1/3.5/4.5 us minus quiet points) over 3 robust deviations; soft PPM bits",
+        "CRC-24 (0xFFF409) by per-bit syndromes: DF17/18 residual 0, or repaired (one bit; 2-4 of the 12 "
+        "least reliable bits when the frame's PPM energy is >= 8 deviations or its address is confirmed); "
+        "DF11 interrogator code; other DFs address/parity for confirmed addresses",
         "fields of every DF/typecode (pyModeS + DO-260B bit layouts): identity, category, altitude, "
         "velocity, intent, integrity, capabilities, Comm-B registers, ACAS and radar reply fields",
         "per-aircraft: CPR position (even/odd global, then local), BDS50/60 disambiguation, "

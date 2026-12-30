@@ -67,7 +67,8 @@ def demod(y: np.ndarray, quarter: int = 0, block_syms: int = 2000) -> tuple[np.n
         if len(v) < 2:
             continue
         dd = v[1:] * np.conj(v[:-1])
-        r = (np.angle(np.mean(dd ** 4)) - np.pi) / 4
+        r = np.angle(-np.mean(dd ** 4)) / 4                  # residual turn per symbol, in (-pi/4, pi/4]: the
+                                                             # block keeps the quarter chosen for the whole carrier
         out.append(dd * np.exp(-1j * r))
     dd = np.concatenate(out) if out else np.zeros(0, complex)
     ph = np.angle(dd)
@@ -100,6 +101,29 @@ def slot_consistent(pos: list[int]) -> int:
     if not pos:
         return 0
     return int(np.bincount(np.asarray(pos) % SLOT_BITS).max())
+
+
+def soft_corr(soft: np.ndarray, seq: np.ndarray) -> np.ndarray:
+    """Soft correlation of the soft bits (+ = 1, scaled to unit rms) with a training sequence, per bit position."""
+    if len(soft) < len(seq):
+        return np.zeros(0)
+    u = soft / (np.sqrt(np.mean(soft ** 2)) + 1e-12)
+    return np.correlate(u, 2 * seq.astype(np.float64) - 1, "valid")
+
+
+def slot_fold(c: np.ndarray) -> tuple[int, float, int]:
+    """Fold a per-bit correlation on the 510-bit slot: (best phase, its z-score against the other phases, slots).
+    A continuous downlink repeats its training sequence at one slot phase, so the fold adds every slot's
+    correlation coherently while the other phases stay noise."""
+    n = len(c) // SLOT_BITS
+    if n < 1:
+        return 0, 0.0, 0
+    f = c[:n * SLOT_BITS].reshape(n, SLOT_BITS).sum(0)
+    k = int(np.argmax(f))
+    mask = np.abs((np.arange(SLOT_BITS) - k + SLOT_BITS // 2) % SLOT_BITS - SLOT_BITS // 2) > 4
+    rest = f[mask]
+    sd = 1.4826 * float(np.median(np.abs(rest - np.median(rest)))) + 1e-12
+    return k, float((f[k] - np.median(rest)) / sd), n
 
 
 # ------------------------------------------------------------------------------------------- BSCH codec
@@ -148,27 +172,28 @@ def _trellis():
 _TR_OUT, _TR_NXT = _trellis()
 
 
+_T = np.arange(16)
+_U, _S0 = _T & 1, _T >> 1
+_S1 = _S0 | 8
+
+
 def viterbi(v: np.ndarray, n: int) -> np.ndarray:
-    """Soft Viterbi of the 16-state rate-1/4 mother code; v: 4n soft values (+ = 1, 0 = erased). Terminated in 0."""
+    """Soft Viterbi of the 16-state rate-1/4 mother code; v: 4n soft values (+ = 1, 0 = erased). Terminated in 0.
+    State t is reached from s = t >> 1 or (t >> 1) | 8 with input t & 1 (ties: the lower state)."""
     pm = np.full(16, -1e9)
     pm[0] = 0.0
     prev = np.zeros((n, 16), np.int16)
-    pbit = np.zeros((n, 16), np.int8)
+    bm = (_TR_OUT @ v[:4 * n].reshape(n, 4).T).transpose(2, 0, 1)       # [k, state, input]
     for k in range(n):
-        m = pm[:, None] + _TR_OUT @ v[4 * k:4 * k + 4]                  # [state, input]
-        new = np.full(16, -1e9)
-        for u in (0, 1):
-            t = _TR_NXT[:, u]
-            for s in range(16):
-                if m[s, u] > new[t[s]]:
-                    new[t[s]] = m[s, u]
-                    prev[k, t[s]] = s
-                    pbit[k, t[s]] = u
-        pm = new
+        m = pm[:, None] + bm[k]
+        m0, m1 = m[_S0, _U], m[_S1, _U]
+        up = m1 > m0
+        prev[k] = np.where(up, _S1, _S0)
+        pm = np.where(up, m1, m0)
     s = 0
     bits = np.zeros(n, np.int8)
     for k in range(n - 1, -1, -1):
-        bits[k] = pbit[k, s]
+        bits[k] = s & 1
         s = prev[k, s]
     return bits
 

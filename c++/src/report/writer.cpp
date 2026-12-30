@@ -1,6 +1,7 @@
 #include "report/writer.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <filesystem>
 #include <set>
 
@@ -84,13 +85,26 @@ Json signal_dict(size_t i, const Signal& s) {
             {"validation", report_validation(s.label, feats, s.decoded.fields)}}}};
 }
 
-bool is_weak(const Json& s) {
+// python EDGE_T_S / EDGE_WEAK_SNR_DB: a burst within 0.3 ms of the capture's start or end is weak below 9 dB (the floor
+// rises ~6 dB in the last 0.5 ms of a Pluto buffer, bench 2026-12-16)
+const double kEdgeTS = 0.3e-3, kEdgeWeakSnrDb = 9.0;
+
+bool is_weak(const Json& s, std::optional<double> duration_s) {
   if (s["decoded"]["status"] != "not_possible") return false;
-  const Json kinds = s["detection"].value("kinds", Json::array());
-  if (std::find(kinds.begin(), kinds.end(), Json("continuous")) != kinds.end()) return false;
   for (const auto& fl : s["flags"])
     if (fl == "lo_leakage" || fl == "receiver_spur") return false;
   const double snr = s["snr_db"].is_number() ? s["snr_db"].get<double>() : 0.0;
+  const Json kinds = s["detection"].value("kinds", Json::array());
+  if (std::find(kinds.begin(), kinds.end(), Json("continuous")) != kinds.end()) {
+    // a weak always-on rise cut by the band edge is the converter's noise shaping, not an emitter
+    bool edge = false;
+    for (const auto& fl : s["flags"]) edge = edge || fl == "truncated_at_capture_edge";
+    return edge && snr < kWeakSnrDb;
+  }
+  if (duration_s && *duration_s != 0.0 &&
+      (s["t_start_s"].get<double>() <= kEdgeTS || s["t_end_s"].get<double>() >= *duration_s - kEdgeTS) &&
+      snr < kEdgeWeakSnrDb)
+    return true;
   return snr < kWeakSnrDb;
 }
 
@@ -98,7 +112,8 @@ void split_weak(Json& rep) {
   Json keep = Json::array();
   Json weak = rep.value("weak_detections", Json::array());
   for (auto& s : rep["signals"]) {
-    if (is_weak(s)) {
+    if (is_weak(s, rep.contains("duration_s") && rep["duration_s"].is_number()
+                         ? std::optional<double>(rep["duration_s"].get<double>()) : std::nullopt)) {
       weak.push_back({{"t_start_s", s["t_start_s"]},
                       {"t_end_s", s["t_end_s"]},
                       {"f_low_hz", s["f_low_hz"]},

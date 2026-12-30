@@ -128,6 +128,30 @@ std::vector<std::pair<double, double>> bands_for(const std::string& key) {
   return out;
 }
 
+double cp_trigger(const Channelizer& ch, double f_lo, double f_hi, double scs) {
+  const double span = std::max(f_hi - f_lo, scs) / scs;
+  const size_t nfft = size_t(1) << static_cast<int>(std::ceil(std::log2(span)));
+  const auto sl = ch.slice((f_lo + f_hi) / 2, (f_hi - f_lo) / 2, static_cast<double>(nfft) * scs);
+  const size_t n = sl.y.size();
+  const int64_t N = py_round_int(sl.fs / scs);
+  constexpr int kSide[4] = {37, 53, -37, -53};
+  if (static_cast<int64_t>(n) <= N + 53) return 0.0;
+  cdvec y(n);
+  for (size_t i = 0; i < n; ++i) y[i] = cd(sl.y[i].real(), sl.y[i].imag());
+  auto v = [&](int64_t L) {
+    cd acc(0, 0);
+    for (size_t i = 0; i + static_cast<size_t>(L) < n; ++i) acc += std::conj(y[i + L]) * y[i];
+    return std::abs(acc);
+  };
+  dvec a(n), p(n - static_cast<size_t>(N));
+  for (size_t i = 0; i < n; ++i) a[i] = std::norm(y[i]);
+  for (size_t i = 0; i + static_cast<size_t>(N) < n; ++i) p[i] = a[i + N] * a[i];
+  const double sd = std::sqrt(np::pairwise_sum(p.data(), p.size())) + 1e-30;
+  double side = 0;
+  for (int d : kSide) side = std::max(side, v(N + d));
+  return (v(N) - side) / sd;
+}
+
 dvec gscn(double lo, double hi) {
   dvec out;
   if (hi > 3000e6) {
@@ -337,6 +361,34 @@ dvec sss_scores(const Mat<cd>& G, int nid2) {
   return out;
 }
 
+dvec sss_coherent(const Mat<cd>& G, int nid2) {
+  static const auto full = [] {
+    std::array<std::vector<dvec>, 3> f;
+    for (int n2 = 0; n2 < 3; ++n2)
+      for (int n1 = 0; n1 < 336; ++n1) f[n2].push_back(sss_seq(3 * n1 + n2));
+    return f;
+  }();
+  const dvec ps = pss_seq(nid2);
+  dvec hr(127), hi(127);
+  for (int i = 0; i < 127; ++i) {
+    const cd h = G(0, 56 + i) * ps[i];
+    hr[i] = h.real();
+    hi[i] = h.imag();
+  }
+  const dvec w(15, 1.0 / 15);
+  const dvec sr = np::convolve(hr, w, np::ConvMode::Same), si_ = np::convolve(hi, w, np::ConvMode::Same);
+  dvec r(127);
+  for (int i = 0; i < 127; ++i) r[i] = np::cmul(G(2, 56 + i), std::conj(cd(sr[i], si_[i]))).real();
+  dvec out(336);
+  for (int n1 = 0; n1 < 336; ++n1) {
+    double s = 0;
+    const dvec& q = full[nid2][n1];
+    for (int i = 0; i < 127; ++i) s += q[i] * r[i];
+    out[n1] = s;
+  }
+  return out;
+}
+
 std::pair<int, dvec> pbch_llr(const Mat<cd>& G, int pci) {
   const int v = pci % 4;
   std::vector<int> k13, k2, d13, d2;
@@ -403,7 +455,20 @@ std::pair<int, dvec> pbch_llr(const Mat<cd>& G, int pci) {
 
 std::pair<std::optional<int>, SsbInfo> decode_ssb_multi(const SSBSlice& sl, const PssBest& b) {
   const dvec m = sl.metric(b.df, b.nid2);
-  const std::vector<int64_t> inst = peaks(m);
+  std::vector<int64_t> inst = peaks(m);
+  {
+    // python: drop instances at the noise level (robust z < kInstZMin), keep the top one
+    dvec buf, sc(m.size());
+    const double med = np::median_buf(m.data(), m.size(), buf);
+    for (size_t i = 0; i < m.size(); ++i) sc[i] = std::fabs(m[i] - med);
+    const double mad = 1.4826 * np::median_inplace(sc.data(), sc.size()) + 1e-12;
+    double top = -std::numeric_limits<double>::infinity();
+    for (int64_t p : inst) top = std::max(top, m[p]);
+    std::vector<int64_t> keep;
+    for (int64_t p : inst)
+      if ((m[p] - med) / mad >= kInstZMin || m[p] == top) keep.push_back(p);
+    inst = std::move(keep);
+  }
   const cdvec sy = sl.shifted(b.df);
   std::vector<std::pair<int64_t, Mat<cd>>> grids;
   for (int64_t p : inst) {
@@ -438,6 +503,27 @@ std::pair<std::optional<int>, SsbInfo> decode_ssb_multi(const SSBSlice& sl, cons
     cells.push_back({n2, o[0], (acc[o[0]] - med) / mad, (acc[o[1]] - med) / mad});
   }
   std::stable_sort(cells.begin(), cells.end(), [](const C& a, const C& c) { return -a.z < -c.z; });
+  if (cells[0].z < kSssZMin || cells[0].z / std::max(cells[0].z2, 1e-3) < kSssRatioMin) {
+    // python: weak SSB, the differential metric squares the noise; coherent metric on the PSS's N_ID2
+    dvec acc(336, 0.0);
+    for (const auto& [p, G] : grids) {
+      const dvec s = sss_coherent(G, b.nid2);
+      for (int i = 0; i < 336; ++i) acc[i] += s[i];
+    }
+    std::vector<int> o(336);
+    for (int i = 0; i < 336; ++i) o[i] = i;
+    std::partial_sort(o.begin(), o.begin() + 2, o.end(),
+                      [&](int a, int c) { return acc[a] != acc[c] ? acc[a] > acc[c] : a > c; });
+    scratch.assign(acc.begin(), acc.end());
+    const double med = np::median_inplace(scratch.data(), scratch.size());
+    for (int i = 0; i < 336; ++i) scratch[i] = std::fabs(acc[i] - med);
+    const double mad = 1.4826 * np::median_inplace(scratch.data(), scratch.size()) + 1e-12;
+    const double z = (acc[o[0]] - med) / mad, z2 = (acc[o[1]] - med) / mad;
+    if (z >= kSssZMin && z / std::max(z2, 1e-3) >= kSssRatioMin) {
+      cells = {C{b.nid2, o[0], z, z2}};
+      info.sss_method = "coherent";
+    }
+  }
   const C& bc = cells[0];
   info.nid1 = bc.nid1;
   info.nid2 = bc.nid2;

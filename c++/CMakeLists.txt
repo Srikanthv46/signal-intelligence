@@ -41,7 +41,12 @@ endif()
 find_package(Threads REQUIRED)
 
 set(SI_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
-set(SI_REPO ${CMAKE_CURRENT_SOURCE_DIR}/..)
+# the repository root (schema/, testdata/); a vendored copy carries schema/ inside the library folder
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/schema/response.schema.json)
+  set(SI_REPO ${CMAKE_CURRENT_SOURCE_DIR})
+else()
+  set(SI_REPO ${CMAKE_CURRENT_SOURCE_DIR}/..)
+endif()
 
 # ---------------------------------------------------------------- shared contract (schema/)
 # The JSON files in <repo>/schema are compiled into the library, so a deployed binary

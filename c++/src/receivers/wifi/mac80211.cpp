@@ -4,7 +4,10 @@
 #include "receivers/wifi/mac80211.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <optional>
 #include <map>
@@ -300,6 +303,52 @@ std::optional<Json> py_number(const std::string& v) {
     if (!std::isdigit(static_cast<unsigned char>(t[k]))) return std::nullopt;
   return Json(std::stoll(t));
 }
+// python _vison: Vison "macrochip" Wi-Fi camera SDK (Holy Stone HS GPS app family), measured on a Holy Stone
+// HS110G capture (bench/cdrf). UDP 8080 frames 5A 55 | n | type | n-1 bytes | XOR(bytes 2..end-1); type 01 = phone
+// GPS (big-endian lat / lon x1e7, accuracy m, heading 0.1 deg, follow-me). TCP 8888: 12-byte keepalive 00..09 k k.
+Json vison(const Bytes& d, int proto, int sp, int dp) {
+  const size_t n = d.size();
+  if (proto == 17 && (sp == 8080 || dp == 8080) && n >= 6 && n <= 64 && d[0] == 0x5A && d[1] == 0x55 &&
+      static_cast<size_t>(d[2]) + 4 == n) {
+    int x = 0;
+    for (size_t i = 2; i + 1 < n; ++i) x ^= d[i];
+    if (x != d[n - 1]) return nullptr;
+    Json out = Json::object();
+    out["protocol"] = "Vison macrochip app frame";
+    out["port"] = 8080;
+    out["type"] = d[3];
+    out["direction"] = dp == 8080 ? "to drone" : "from drone";
+    if (d[3] == 1 && d[2] == 15) {
+      auto be32 = [&](size_t i) {
+        return static_cast<int32_t>((static_cast<uint32_t>(d[i]) << 24) | (static_cast<uint32_t>(d[i + 1]) << 16) |
+                                    (static_cast<uint32_t>(d[i + 2]) << 8) | static_cast<uint32_t>(d[i + 3]));
+      };
+      const double lat = be32(4) / 1e7, lon = be32(8) / 1e7;
+      if (std::fabs(lat) <= 90 && std::fabs(lon) <= 180) {
+        Json g = Json::object();
+        g["lat"] = lat;
+        g["lon"] = lon;
+        g["accuracy_m"] = be16(d, 12);
+        g["heading_deg"] = static_cast<int16_t>(be16(d, 14)) / 10.0;
+        g["follow_me"] = d[16] == 0xFF && d[17] == 0xFF;
+        out["phone_gps"] = g;
+      }
+    }
+    return out;
+  }
+  if (proto == 6 && (sp == 8888 || dp == 8888) && n == 12 && d[10] == d[11]) {
+    for (size_t i = 0; i < 10; ++i)
+      if (d[i] != static_cast<int>(i)) return nullptr;
+    Json out = Json::object();
+    out["protocol"] = "Vison macrochip video keepalive";
+    out["port"] = 8888;
+    out["type"] = d[10];
+    out["direction"] = dp == 8888 ? "to drone" : "from drone";
+    return out;
+  }
+  return nullptr;
+}
+
 Json udp_app(const Bytes& d, int sp, int dp) {
   Json out = Json::object();
   if ((sp == 8889 || dp == 8889) && !d.empty() && d.size() <= 128) {
@@ -928,6 +977,8 @@ Json llc(const Bytes& body) {
           const Json app = udp_app(p.from(off), sp, dp);
           for (auto it = app.begin(); it != app.end(); ++it) ip[it.key()] = it.value();
         }
+        const Json vs = vison(p.from(off), proto, sp, dp);
+        if (!vs.is_null()) ip["vison"] = vs;
       }
       out["ipv4"] = ip;
     } else if (et == 0x86DD && p.size() >= 40) {
@@ -1054,6 +1105,27 @@ void drone(Json& info) {
       d["confidence"] = st ? 0.9 : 0.8;
       d["evidence"] = st ? "state: battery " + pstr(jget(te, "battery_pct")) + " %, height " + pstr(jget(te, "height_cm")) + " cm"
                          : "command '" + pstr(te["text"]) + "' (" + pstr(te["direction"]) + ")";
+      info["drone"] = d;
+      return;
+    }
+  }
+  {  // Vison macrochip app protocol over open Wi-Fi
+    const Json& vs = jget(jget(info, "ipv4"), "vison");
+    if (truthy(vs)) {
+      const bool ctl = vs["port"].get<int>() == 8080;
+      Json d = Json::object();
+      d["platform"] = "Vison macrochip Wi-Fi FPV drone (Holy Stone HS GPS app family)";
+      d["source"] = "drone app protocol over open Wi-Fi";
+      d["confidence"] = ctl ? 0.9 : 0.8;
+      char t[8];
+      std::snprintf(t, sizeof t, "%#04x", vs["type"].get<int>());
+      d["evidence"] = ctl ? "app frame type " + std::string(t) + " (" + pstr(vs["direction"]) + ", XOR-valid)"
+                          : "video keepalive (" + pstr(vs["direction"]) + ")";
+      if (vs.contains("phone_gps")) {
+        Json pp = vs["phone_gps"];
+        pp["source"] = "pilot phone GPS sent to the drone (follow-me)";
+        d["pilot_position"] = pp;
+      }
       info["drone"] = d;
       return;
     }
@@ -1198,6 +1270,55 @@ std::string summary(const Json& info) {
 
 // ------------------------------------------------------------------------------- frame
 Json parse(const std::vector<uint8_t>& mpdu) { return parse(mpdu.data(), mpdu.size()); }
+
+std::optional<Json> header_only(const uint8_t* b, size_t n) {
+  static const int kValid[] = {2, 4, 11, 22, 12, 18, 24, 36, 48, 72, 96, 108};
+  if (n < kHeaderOnlyMinBytes) return std::nullopt;
+  const uint8_t fc0 = b[0];
+  const int sub = (fc0 >> 4) & 0xF;
+  if ((fc0 & 3) != 0 || ((fc0 >> 2) & 3) != 0 || (sub != 8 && sub != 5)) return std::nullopt;
+  const bool beacon = sub == 8;
+  if (std::memcmp(b + 10, b + 16, 6) != 0 || (b[10] & 1)) return std::nullopt;
+  if (beacon)
+    for (int i = 4; i < 10; ++i)
+      if (b[i] != 0xFF) return std::nullopt;
+  const int interval = b[32] | (b[33] << 8);
+  if (interval < 16 || interval > 2048) return std::nullopt;
+  if (b[36] != 0 || b[37] > 32) return std::nullopt;  // SSID element first
+  const size_t k = 38 + b[37];
+  const bool rates_in = k + 2 <= n;
+  if (rates_in) {  // Supported Rates next, when it fits
+    if (b[k] != 1 || b[k + 1] < 1 || b[k + 1] > 8) return std::nullopt;
+    for (size_t i = k + 2; i < std::min(n, k + 2 + b[k + 1]); ++i) {
+      const int r = b[i] & 0x7F;
+      if (r < 120 && std::find(std::begin(kValid), std::end(kValid), r) == std::end(kValid)) return std::nullopt;
+    }
+  }
+  Json info = parse(b, n);
+  const bool trunc = (info.contains("elements_truncated") && info["elements_truncated"].is_boolean() &&
+                      info["elements_truncated"].get<bool>()) ||
+                     n <= 38 + static_cast<size_t>(b[37]);
+  if (trunc) {
+    auto truthy = [&](const char* key) {
+      if (!info.contains(key)) return false;
+      const Json& v = info[key];
+      return !(v.is_null() || (v.is_boolean() && !v.get<bool>()) || (v.is_object() && v.empty()) ||
+               (v.is_array() && v.empty()) || (v.is_string() && v.get<std::string>().empty()));
+    };
+    if (!(truthy("rsn") || truthy("wpa"))) info.erase("security");
+    info.erase("phy");
+    info["summary"] = summary(info);
+  }
+  info["header_only"] = true;
+  Json checks = Json::array({"protocol version 0", "beacon / probe response", "address 2 = address 3 (BSSID)",
+                             "unicast BSSID"});
+  if (beacon) checks.push_back("to broadcast");
+  checks.push_back("beacon interval " + std::to_string(interval) + " TU");
+  checks.push_back("SSID element first");
+  if (rates_in) checks.push_back("Supported Rates valid");
+  info["header_checks"] = checks;
+  return info;
+}
 
 Json parse(const uint8_t* p, size_t n) {
   const Bytes m(p, n);

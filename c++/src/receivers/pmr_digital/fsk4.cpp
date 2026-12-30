@@ -17,6 +17,10 @@ namespace {
 constexpr int kSyncErrCoarse = 6;
 constexpr int kSyncErr = 4;
 constexpr double kSyncCorrMin = 0.9;
+constexpr double kSoftTrig = 0.75;       // soft sync search: correlation of 24 symbols that is tried ...
+constexpr double kSyncCorrWeak = 0.8;    // ... accepted at >= this when another burst is on its 30 ms grid ...
+constexpr int kSyncErrWeak = 10;         // ... with up to this many of the 48 sync bits wrong
+constexpr double kGridS = 0.03, kGridTolSym = 1.5;
 constexpr double kDmrDevUnit = 648.0;
 constexpr double kGainLo = 0.5, kGainHi = 1.5;
 constexpr uint64_t kNxdnFsw = 0xCDF59;
@@ -341,6 +345,46 @@ std::pair<std::optional<double>, double> symbol_line(const fvec& d, double fs) {
   return {rate, best};
 }
 
+// python _soft_hits: normalised correlation (mean removed) of 24 symbol-spaced samples of z with each SYNC's ideal
+// symbols at every sample; local maxima (+-sps/2) >= kSoftTrig -> sample positions per pattern
+std::vector<std::vector<int64_t>> soft_hits(const dvec& z, double sps) {
+  std::vector<std::vector<int64_t>> out(9);
+  const int64_t n = static_cast<int64_t>(z.size()) - static_cast<int64_t>(std::ceil(23 * sps)) - 1;
+  if (n <= 0) return out;
+  int64_t idx[24];
+  for (int k = 0; k < 24; ++k) idx[k] = static_cast<int64_t>(std::nearbyint(static_cast<double>(k) * sps));
+  const int64_t h = std::max<int64_t>(1, static_cast<int64_t>(std::floor(sps / 2)));
+  for (int j = 0; j < 9; ++j) {
+    const fvec r = symbols(kDmrSync[j].v, 48);
+    float rn2 = 0;
+    for (float v : r) rn2 += v * v;
+    const float rn = std::sqrt(rn2);
+    dvec C(static_cast<size_t>(n));
+    for (int64_t t = 0; t < n; ++t) {
+      double w[24], mu = 0;
+      for (int k = 0; k < 24; ++k) mu += (w[k] = z[t + idx[k]]);
+      mu /= 24;
+      double dot = 0, nw = 0;
+      for (int k = 0; k < 24; ++k) {
+        const double v = w[k] - mu;
+        dot += v * static_cast<double>(r[k] / rn);
+        nw += v * v;
+      }
+      C[t] = dot / (std::sqrt(nw) + 1e-9);
+    }
+    for (int64_t t = 0; t < n; ++t) {
+      if (!(C[t] >= kSoftTrig)) continue;
+      bool mx = true;
+      for (int64_t k = 1; k <= h && mx; ++k) {
+        if (t >= k && !(C[t] >= C[t - k])) mx = false;
+        if (t + k < n && !(C[t] > C[t + k])) mx = false;
+      }
+      if (mx) out[j].push_back(t);
+    }
+  }
+  return out;
+}
+
 std::vector<Json> dmr(const fvec& d, double fs, double sr) {
   const double sps = fs / sr;
   const auto [bits, ph0] = coarse_bits(d, sps);
@@ -348,10 +392,12 @@ std::vector<Json> dmr(const fvec& d, double fs, double sr) {
   dvec dd(d.begin(), d.end());
   const dvec z = np::convolve(dd, rrc(0.2, sps), np::ConvMode::Same);
   const int64_t nz = static_cast<int64_t>(z.size());
+  const auto soft = soft_hits(z, sps);
   std::vector<Json> out;
   std::vector<int64_t> seen;
   const dvec dts = np::arange<double>(-1.5 * sps, 1.5 * sps, sps / 20);
-  for (const SyncPat& sp : kDmrSync) {
+  for (size_t jp = 0; jp < 9; ++jp) {
+    const SyncPat& sp = kDmrSync[jp];
     const fvec ref = symbols(sp.v, 48);
     double nref2 = 0;
     {
@@ -363,9 +409,15 @@ std::vector<Json> dmr(const fvec& d, double fs, double sr) {
     const auto pat_bits = bits_of(sp.v, 48);
     const std::string name = sp.name;
     const bool is_data = name.size() >= 4 && name.compare(name.size() - 4, 4, "data") == 0;
-    for (const auto& [h, herr] : find(bits, sp.v, 48, kSyncErrCoarse)) {
-      (void)herr;
-      const double s0 = static_cast<double>(h / 2) * sps;
+    dvec starts;
+    for (const auto& [h, herr] : find(bits, sp.v, 48, kSyncErrCoarse)) starts.push_back(static_cast<double>(h / 2) * sps);
+    const size_t n_hard = starts.size();
+    for (int64_t p : soft[jp]) {
+      bool far = true;
+      for (size_t q = 0; q < n_hard; ++q) far = far && std::fabs(static_cast<double>(p) - starts[q]) > sps;
+      if (far) starts.push_back(static_cast<double>(p));
+    }
+    for (const double s0 : starts) {
       bool have = false;
       double bc = 0, bdt = 0;
       for (double dt : dts) {
@@ -392,7 +444,8 @@ std::vector<Json> dmr(const fvec& d, double fs, double sr) {
           bdt = dt;
         }
       }
-      if (!have || bc < kSyncCorrMin) continue;
+      if (!have || bc < kSyncCorrWeak) continue;
+      const bool weak = bc < kSyncCorrMin;
       const double t_sync = s0 + bdt;
       const int64_t key = py_round_int(t_sync / sps);
       bool dup = false;
@@ -430,7 +483,7 @@ std::vector<Json> dmr(const fvec& d, double fs, double sr) {
         int errs = 0;
         for (int i = 0; i < 48; ++i) errs += bb[108 + i] != pat_bits[i];
         rec["sync_bit_errors"] = errs;
-        if (errs > kSyncErr) continue;
+        if (errs > (weak ? kSyncErrWeak : kSyncErr)) continue;
         rec["symbol_mse"] = py_round(mse, 3);
         if (is_data || name == "ms_rc") data_burst(bb, rec);
       } else if (is_data) {
@@ -442,7 +495,39 @@ std::vector<Json> dmr(const fvec& d, double fs, double sr) {
         }
       }
       seen.push_back(key);
+      if (weak) rec["weak_sync"] = true;
       out.push_back(std::move(rec));
+    }
+  }
+  // a weak sync counts only on the 30 ms grid of another burst (repeated until nothing changes)
+  const double tol = kGridTolSym / sr;
+  for (bool changed = true; changed;) {
+    changed = false;
+    std::vector<const Json*> weak_now;
+    for (const Json& r : out)
+      if (r.contains("weak_sync")) weak_now.push_back(&r);
+    std::vector<std::string> weak_keys;   // identify by (sync, t_s): pointers move on erase
+    for (const Json* r : weak_now) weak_keys.push_back((*r)["sync"].get<std::string>() + "@" + (*r)["t_s"].dump());
+    for (const std::string& wk : weak_keys) {
+      size_t ri = out.size();
+      for (size_t i = 0; i < out.size(); ++i)
+        if (out[i].contains("weak_sync") && out[i]["sync"].get<std::string>() + "@" + out[i]["t_s"].dump() == wk) {
+          ri = i;
+          break;
+        }
+      if (ri == out.size()) continue;
+      const double tr = out[ri]["t_s"].get<double>();
+      bool on_grid = false;
+      for (size_t i = 0; i < out.size() && !on_grid; ++i) {
+        if (i == ri) continue;
+        const double t = out[i]["t_s"].get<double>();
+        const double q = (tr - t) / kGridS;
+        on_grid = std::fabs(q - std::nearbyint(q)) * kGridS <= tol && std::fabs(tr - t) > kGridS / 2;
+      }
+      if (!on_grid) {
+        out.erase(out.begin() + static_cast<ptrdiff_t>(ri));
+        changed = true;
+      }
     }
   }
   std::stable_sort(out.begin(), out.end(),

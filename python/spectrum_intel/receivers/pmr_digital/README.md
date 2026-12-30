@@ -72,3 +72,22 @@ bursts = fsk4.dmr(fsk4.discriminator(y48k, 48e3), 48e3)
 `owns_band` (its energy detections are absorbed), and `arbitrate` (drops voice_fm's reading of a verified digital
 carrier). Technologies: `tetra`, `dmr`, `nxdn` (schema/technologies.json); identifiers `mcc`, `mnc`,
 `colour_code`.
+
+## Low SNR (2026-12-23, `research/lowsnr/notes_misc.md`)
+SNR is in-band (signal power over its on-windows / noise floor in its band, `bench/lowsnr/sweep.py`); a threshold is the lowest level passing in ≥ 2 of 3 noise seeds.
+- **TETRA carrier residual fixed:** per block r = angle(−mean(dd^4)) / 4 in (−π/4, π/4]; before, a positive residual
+  wrapped to r − π/2 and the block was demodulated a quarter turn per symbol off.
+- **TETRA soft framing:** soft training-sequence correlation folded on the 510-bit slot (`soft_corr`, `slot_fold`),
+  framing verified by z ≥ 8; BSCH also tried where the soft sync correlation ≥ 0.55 and at the folded sync phase in
+  every slot. Viterbi vectorised over states (0.49 vs 2.2 ms per BSCH, identical output).
+- **Weak candidates:** the 1 kHz spectrum smoothed over the channel (19 kHz TETRA, 9 kHz 4FSK) ≥ floor + 1 dB, at most
+  4 per family, verified by training folds / sync words; a weak 4FSK candidate needs ≥ 2 NXDN frame syncs on the
+  frame grid.
+- **4FSK envelope gate:** when the raw CV fails, the CV after removing the noise's share (at ≤ 6 dB noise alone
+  pushes the raw CV over 0.35).
+- **DMR soft sync:** normalised correlation of 24 symbol-spaced matched-filter samples with each SYNC; 0.8–0.9 is kept
+  only when another kept burst lies on its 30 ms grid (≤ 10 of 48 bits wrong); soft trigger 0.75.
+- **Results** (live captures + noise): TETRA detect and BSCH decode 6 → 3 dB (0 dB: 1 of 3 seeds); DMR detect
+  6 → 0 dB (CSBK CRC fails even clean on this capture: decode not assessed); no emission on 8 noise blocks. Python
+  slower: TETRA 0.66 → 1.02 s, DMR 0.27 → 0.48 s per 1.75 s capture (not yet profiled).
+- **Tests:** `tests/test_pmr_lowsnr.py`.

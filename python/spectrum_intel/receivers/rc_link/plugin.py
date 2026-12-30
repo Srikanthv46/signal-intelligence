@@ -1,4 +1,4 @@
-"""Pipeline plugin: LoRa/ELRS, FSK RC links, BLE adverts and 2 Mb/s ESB-like links (wraps .detector)."""
+"""Pipeline plugin: LoRa/ELRS, FSK RC links, BLE adverts, 2 Mb/s ESB-like and 1.3 Mb/s FLRC links (wraps .detector)."""
 from __future__ import annotations
 
 
@@ -23,17 +23,38 @@ def _add_roles(f: dict, ds) -> None:
         f["roles"] = {r: rs.count(r) for r in ("control", "telemetry", "unknown") if r in rs}
 
 
+def flrc_link_summary(link: dict) -> dict:
+    """Link summary of an FLRC link with per-node role hints. Two nodes on one link: the node sending fewer, shorter
+    frames per dwell is "control-like" (fixed-size frames every dwell, as RC uplinks send), the other
+    "telemetry/video-like" (long frames, several per dwell, retransmitted). Inferred from the frame schedule only
+    (bench 2026-12-15): the payload is not decoded, so the direction is not proven."""
+    f = {k: v for k, v in link.items() if k != "nodes"}
+    nodes = [dict(n) for n in link["nodes"]]
+    if len(nodes) == 2 and all(n.get("crc_span_bits") for n in nodes):
+        a, b = sorted(nodes, key=lambda n: (n.get("packets_per_dwell") or 0, n["crc_span_bits"]))
+        if a["crc_span_bits"] < b["crc_span_bits"]:
+            basis = "inferred from the frame schedule (payload not decoded)"
+            a.update(role_hint="control-like", role_basis="short fixed frames, one per dwell; " + basis)
+            b.update(role_hint="telemetry/video-like",
+                     role_basis="long frames, several per dwell, retransmitted; " + basis)
+    f["nodes"] = nodes
+    return f
+
+
 def _lora_overlap(lo, hi):
     return lo < LORA_HZ[1] and hi > LORA_HZ[0]
 ESB_LABEL = "2.4 GHz GFSK link (ESB-like, 2 Mb/s)"
+FLRC_LABEL = "Semtech FLRC link (1.3 Mb/s, SX1280-class)"          # CRC-32 0xF4ACFB13 verified
+FLRC_LIKE_LABEL = "Semtech FLRC-like link (1.3 Mb/s)"               # rate / preamble only
 ADV_TOL_HZ = 0.35e6          # BLE advertising channel centre +- (receiver ppm + carrier offset), channels 2 MHz apart
 
 
 class RcLinkDecoder(EmissionReceiver):
     name = "rc_link"
-    protocol = "LoRa/FSK/BLE/ESB"
+    protocol = "LoRa/FSK/BLE/ESB/FLRC"
     key = "rc_link"
     bands = RC_BANDS
+    box_mode = True                  # box mode: detect() on the padded box (analyze_box)
     method = "receivers.rc_link (research receiver)"
     steps = ["LoRa: blind dechirp scan per sub-band (critically sampled, K-symbol coherent FFT), 2.25-downchirp "
              "SFD verification, symbol walk -> SF/BW/preamble/payload length, ELRS channel-grid match",
@@ -41,7 +62,10 @@ class RcLinkDecoder(EmissionReceiver):
              "inst.-frequency clusters (deviation), symbol rate from transition timing",
              "1 Mb/s h~0.5 bursts: BLE preamble + access address 0x8E89BED6, de-whitening, CRC-24",
              "2.4 GHz 0.5-3 MHz bursts: 2 Mb/s GFSK slicing, >= 16-bit 0101 preamble -> ESB-like packet; packets "
-             "sharing a sync word: CRC-16/CCITT end and init found jointly (>= 3 distinct packets on one CRC)"]
+             "sharing a sync word: CRC-16/CCITT end and init found jointly (>= 3 distinct packets on one CRC)",
+             "2.4 GHz 1.2-1.4 Mbaud bursts: FHSS dwell re-cut at +6 dB, 1.3 Mb/s slicing behind a >= 16-bit 0xAA "
+             "preamble -> Semtech FLRC packet; packets sharing a sync word: CRC-32 0xF4ACFB13 span and seeds found "
+             "jointly (a packet is verified when another distinct packet shares its seed)"]
 
     def _rc_capture(self, ctx):
         return super().in_range(ctx.cap.fc - ctx.cap.fs / 2, ctx.cap.fc + ctx.cap.fs / 2)
@@ -55,6 +79,27 @@ class RcLinkDecoder(EmissionReceiver):
         lo, hi = ctx.cap.fc - ctx.cap.fs / 2, ctx.cap.fc + ctx.cap.fs / 2
         return _lora_overlap(lo, hi) and _lora_overlap(sig.f0, sig.f1)
 
+    def box_signals(self, ctx):
+        """Box mode: detect() on the box with noise at its own floor around it (core.boxnoise; the burst measures
+        need the noise before and after a burst), the box as the FSK candidate; bursts in box time."""
+        from spectrum_intel.core.boxnoise import noise_padded
+        from .detector import detect
+        bx = ctx.cache["box"]
+        n = bx["n_pad"]
+        x = ctx.cap.iq[n:len(ctx.cap.iq) - n]
+        fs, fc = ctx.cap.fs, ctx.cap.fc
+        y, floor = noise_padded(x, fs, fc, bx["f_lo_hz"], bx["f_hi_hz"], n)
+        lo_, hi_ = fc - fs / 2, fc + fs / 2
+        if not self.in_range(lo_, hi_):
+            return []
+        box = {"t0_us": n / fs * 1e6, "t1_us": (n + len(x)) / fs * 1e6, "f_lo": bx["f_lo_hz"], "f_hi": bx["f_hi_hz"]}
+        opts = {"box": box}
+        if not self._rc_capture(ctx):
+            opts["lora_only"] = (LORA_HZ[0] - fc, LORA_HZ[1] - fc)
+        ctx.cache[self.key] = detect(y, fs, fc, opts)
+        ctx.cache["box_floor"] = floor
+        return super().box_signals(ctx)
+
     def run_detector(self, ctx):
         from .detector import detect
         fc = ctx.cap.fc
@@ -64,14 +109,22 @@ class RcLinkDecoder(EmissionReceiver):
     def group_key(self, e):
         if e.family == "esb_link":                   # ESB channels sit on the 1 MHz raster (2400 + k MHz)
             return e.label, round(e.center_mhz)
+        if e.family == "flrc_link" or e.label.startswith("flrc_1m3"):   # one signal per hop channel (0.5 MHz bins)
+            return "flrc", round(2 * e.center_mhz)
+        if e.label == "ble_connection":              # one signal per BLE data channel (2 MHz raster)
+            return e.label, round((e.center_mhz - 2402.0) / 2.0)
         return super().group_key(e)
 
     def pretty(self, top, em):
         if any(e.family == "esb_link" for e in em):
             return ESB_LABEL
+        if any(e.family == "flrc_link" or e.label.startswith("flrc_1m3") for e in em):
+            return FLRC_LABEL if any((e.decoded or {}).get("crc_ok") for e in em) else FLRC_LIKE_LABEL
         # by family, not substring: "lora_preamble" contains "ble"
         if any(e.family == "bluetooth" for e in em) or any((e.decoded or {}).get("aa") for e in em):
             d = next((e.decoded for e in em if (e.decoded or {}).get("crc_ok")), None)
+            if d and d.get("data_channel"):              # verified connection packets (ble_conn, 2026-12-17)
+                return f"Bluetooth LE connection (AA {d['aa']})"
             if d:
                 lr = " Long Range" if str(d.get("phy", "")).startswith("LE Coded") else ""
                 if any(((e.decoded or {}).get("ad") or {}).get("remote_id") for e in em):
@@ -104,9 +157,9 @@ class RcLinkDecoder(EmissionReceiver):
         ty = [e.decoded for e in em if e.label == "toy_drone" and e.decoded]
         if ty:
             return f"Toy drone RC link: {ty[0]['protocol']}"
-        xn = [e.decoded for e in em if e.label in ("bayang", "xn297_like") and e.decoded]
+        xn = [e.decoded for e in em if e.label in ("bayang", "xn297", "xn297_like") and e.decoded]
         if xn:
-            return next((d for d in xn if d.get("checksum_ok")), xn[0])["protocol"]
+            return next((d for d in xn if d.get("checksum_ok")), next((d for d in xn if d.get("crc_ok")), xn[0]))["protocol"]
         af = [e.decoded for e in em if e.label.startswith(("afhds2a", "afhds1")) and e.decoded]
         if af:
             return next((d for d in af if d.get("crc_ok")), af[0])["protocol"]
@@ -118,6 +171,8 @@ class RcLinkDecoder(EmissionReceiver):
         hb = [e.decoded for e in em if e.label == "hubsan" and e.decoded]
         if hb:
             return "Hubsan (A7105)"
+        if any(e.label == "pelikan" and e.decoded for e in em):
+            return "Pelikan RC (A7105)"
         cc = [e.decoded for e in em if e.label in ("hott", "hitec", "sfhss") and e.decoded]
         if cc:
             return cc[0]["protocol"].replace(" receiver telemetry", "")
@@ -135,6 +190,13 @@ class RcLinkDecoder(EmissionReceiver):
             return "FLARM-like (868 MHz collision-avoidance beacon)"
         if any(e.label == "crossfire_sync" for e in em):
             return "TBS Crossfire-like (150 Hz FSK, sync 0x3E6B3E)"
+        from .detector import CHIP_CLASS_NAMES      # radio-chip rate classes (rate only, several chips named)
+        if top in CHIP_CLASS_NAMES:
+            # catch-all for unknown links: a published sync word / ID code found on the packets names the protocol
+            # family as a "-like" candidate (a sync word alone verifies nothing)
+            ks = {e.features["frame"]["known_sync"]["name"] for e in em
+                  if (e.features.get("frame") or {}).get("known_sync")}
+            return CHIP_CLASS_NAMES[top] + (f", sync word {ks.pop()}" if len(ks) == 1 else "")
         if "mlrs" in top:
             return top.replace("_", " ").replace("mlrs", "mLRS").replace("lora", "LoRa")
         if "lora" in top or "elrs" in top:
@@ -166,6 +228,12 @@ class RcLinkDecoder(EmissionReceiver):
                     "uid5_bit0": int(v) if b is None else b, "iq_inverted": v, "packets": len(elrs),
                     "sign": "unmeasured (firmware: inverted <=> 1)" if b is None else "measured (bench 2026-12-08)",
                     "note": "binding phrase UID[5] bit 0 from the LoRa IQ polarity (inverted also while binding)"}
+            gem = [e for e in elrs if "gemini_pair_channel" in e.features]
+            if gem and "elrs_identity" in out["fields"]:
+                # Gemini (bench 2026-12-09, bench/elrs_gemini): the same packet on channel i and i + N/2 at once
+                out["fields"]["elrs_identity"]["gemini"] = {
+                    "pairs": len(gem), "payload_match": sum(bool(e.features["gemini_payload_match"]) for e in gem),
+                    "meaning": "two-radio transmitter in Gemini mode (each packet sent twice, half the band apart)"}
         syncs = [e.decoded for e in em if (e.decoded or {}).get("protocol") == "ExpressLRS"
                  and e.decoded.get("packet_type") == "SYNC" and e.decoded.get("crc_ok")]
         if syncs:
@@ -176,7 +244,7 @@ class RcLinkDecoder(EmissionReceiver):
             if d.get("hop_recovery"):                    # research, PLAN R2d
                 f["hop_recovery"] = d["hop_recovery"]
             out["fields"]["elrs_sync"] = f
-        links = [e.decoded for e in em if (e.decoded or {}).get("crc_basis") in ("link", "single")]
+        links = [e.decoded for e in em if (e.decoded or {}).get("crc_basis") in ("link", "single", "unverified")]
         if links:
             # ExpressLRS RC data / telemetry packets verified as a link (bench 2026-12-08): one shared CRC seed, nonces
             # walking with the slots; the summary covers the whole link (all channels), the packets this signal holds
@@ -185,8 +253,16 @@ class RcLinkDecoder(EmissionReceiver):
                                       role_certainty=d["role_certainty"], direction=d["direction"],
                                       crc_basis=d["crc_basis"], role_basis=d.get("role_basis"),
                                       packet_type=d["packet_type"], payload_hex=d["payload_hex"],
-                                      fields=d.get("fields")) for d in links]
+                                      fields=d.get("fields"), gemini=d.get("gemini")) for d in links]
             out["fields"]["elrs_link"] = f
+        fl = [e.decoded for e in em if e.family == "flrc_link" and (e.decoded or {}).get("link")]
+        if fl:
+            # Semtech FLRC link (bench 2026-12-15, bench/flrc_1m3): the summary covers the whole link (all channels,
+            # both nodes), the packets this signal holds
+            out["fields"]["flrc_link"] = flrc_link_summary(fl[0]["link"])
+            out["fields"]["flrc_link"]["packets_here"] = [
+                dict(sync_hex=d["sync_hex"], crc_ok=d["crc_ok"], crc_init_hex=d.get("crc_init_hex"),
+                     frame_hex=d.get("frame_hex")) for d in fl]
         og = [e.decoded for e in em if e.label == "ogn_like" and e.decoded]
         if og:
             # OGN tracker (research, PLAN G10): addresses, aircraft type (13 = UAV), last position; no LDPC check
@@ -232,6 +308,8 @@ class RcLinkDecoder(EmissionReceiver):
             gaps = [b - a for a, b in zip(st[:-1], st[1:]) if b - a > 300.0]
             iv = min(gaps) / 1e3 if len(st) >= 3 and gaps else None
             pc = candidates(R, float(np.median(dv)) if dv else None, float(np.median([e.center_mhz for e in fsk])), iv)
+            if iv is not None:                            # catch-all for unknown links: the measured packet period
+                out["fields"]["packet_interval_ms"] = round(iv, 3)
             if pc:
                 out["fields"]["protocol_candidates"] = pc
         rids = [((e.decoded or {}).get("ad") or {}).get("remote_id") for e in em if (e.decoded or {}).get("crc_ok")]
@@ -260,14 +338,37 @@ class RcLinkDecoder(EmissionReceiver):
             # SiK telemetry (research): radio facts + the vehicle state from the CRC-valid MAVLink frames
             from spectrum_intel.core import mavlink as MAV
             frames = [f for d in sik for f in d.get("mavlink_frames", [])]
-            out["fields"]["sik"] = {"netid": sik[0]["netid"], "air_rate_bps": sik[0]["air_rate_bps"],
-                                    "whitening": sik[0]["whitening"], "hw_crc_variant": sik[0]["hw_crc_variant"],
-                                    "packets": len(sik), "mavlink_frames_crc_ok": sum(d["mavlink_crc_ok"] for d in sik)}
+            # radio facts from a packet whose own CRC passed (frames-only packets: header bytes unverified)
+            ref = next((d for d in sik if d.get("hw_crc_ok") or d.get("sik_crc_ok")), sik[0])
+            out["fields"]["sik"] = {"netid": ref["netid"], "air_rate_bps": ref["air_rate_bps"],
+                                    "whitening": ref["whitening"], "hw_crc_variant": ref.get("hw_crc_variant"),
+                                    "ecc_golay": bool(ref.get("ecc")), "packets": len(sik),
+                                    "packets_radio_crc_ok": sum(1 for d in sik if d.get("hw_crc_ok") or d.get("sik_crc_ok")),
+                                    "packets_frames_only": sum(1 for d in sik if d.get("frames_only")),
+                                    "mavlink_frames_crc_ok": sum(d["mavlink_crc_ok"] for d in sik)}
             mv = MAV.summary(frames)
             if mv:
                 out["fields"]["mavlink"] = mv
                 out["evidence"] = (out.get("evidence") or "") + (
-                    f"; SiK NETID {sik[0]['netid']}, MAVLink {', '.join(mv.get('messages', []))}")
+                    f"; SiK NETID {ref['netid']}, MAVLink {', '.join(mv.get('messages', []))}")
+        if "mavlink" not in out["fields"]:
+            # MAVLink carried by ExpressLRS in MAVLink link mode (stream messages) or split over LoRa packets
+            from spectrum_intel.core import mavlink as MAV
+            mframes, seen = [], set()
+            for e in em:
+                lk = (e.decoded or {}).get("link")
+                if isinstance(lk, dict) and id(lk) not in seen:
+                    seen.add(id(lk))
+                    for st in lk.get("streams") or []:
+                        mframes += (st.get("mavlink_mode") or {}).get("mavlink_frames", [])
+            mv = MAV.summary(mframes) if mframes else None
+            if mv:
+                out["fields"]["mavlink"] = dict(mv, carrier="ExpressLRS MAVLink link mode")
+                out["evidence"] = (out.get("evidence") or "") + f"; ExpressLRS MAVLink mode: {', '.join(mv.get('messages', []))}"
+            else:
+                ls = next(((e.decoded or {}).get("mavlink_stream") for e in em if (e.decoded or {}).get("mavlink_stream")), None)
+                if ls:
+                    out["fields"]["mavlink"] = dict(ls, carrier="LoRa transparent serial link (frames joined over packets)")
         ads = [(e.decoded or {}).get("ad") for e in em if (e.decoded or {}).get("ad")]
         if ads:
             keep = {}
@@ -291,6 +392,17 @@ class RcLinkDecoder(EmissionReceiver):
                 trk = sorted({d["label"] for d in devs if d["tracker"]})
                 if trk:
                     out["evidence"] = (out.get("evidence") or "") + f"; item tracker(s) in the adverts: {', '.join(trk)}"
+        bc = [e.decoded for e in em if e.label == "ble_connection" and (e.decoded or {}).get("crc_ok")]
+        if bc:
+            # Bluetooth LE connection (2026-12-17): access address + CRCInit shared by packets of distinct content
+            out["fields"]["ble_connection"] = {
+                "access_addresses": sorted({d["aa"] for d in bc}), "crc_inits": sorted({d["crc_init_hex"] for d in bc}),
+                "channel_indices": sorted({d["channel_index"] for d in bc}), "packets": len(bc),
+                "empty_pdus": sum(d["pdu_len"] == 0 for d in bc)}
+            out["evidence"] = (out.get("evidence") or "") + (
+                f"; {len(bc)} BLE data-channel packet(s) sharing access address "
+                f"{', '.join(out['fields']['ble_connection']['access_addresses'])} and CRCInit "
+                f"{', '.join(out['fields']['ble_connection']['crc_inits'])} (recovered per packet)")
         br = [e.decoded for e in em if e.label == "bluetooth_bredr" and e.decoded]
         if br:
             # Bluetooth BR/EDR (research, signal gaps S7): LAPs of the BCH-verified access codes; UAP / NAP not on air
@@ -328,6 +440,9 @@ class RcLinkDecoder(EmissionReceiver):
                 "rx_ids": sorted({d["rx_id"] for d in ok}), "packet_types": sorted({d["packet_type"] for d in ok}),
                 "binding": any(d["binding"] for d in ok),
                 "convention": ok[0]["convention"] if ok else None}
+            st = [d for d in ok if d.get("channels_us")]
+            if st:                                    # the sticks / switches of the last control packet here (us)
+                out["fields"]["afhds2a"]["channels_us"] = st[-1]["channels_us"]
             _add_roles(out["fields"]["afhds2a"], af)
         a1 = [e.decoded for e in em if e.label.startswith("afhds1") and e.decoded]
         if a1:
@@ -342,10 +457,13 @@ class RcLinkDecoder(EmissionReceiver):
         eg = [e.decoded for e in em if e.label == "elrs_gfsk" and e.decoded]
         if eg:
             # ExpressLRS LR1121 GFSK (research, PLAN G3): verified SYNC packets -> UID bytes, OTA version, whitening
+            # 2.4 GHz FSK modes (bench 2026-12-23): every packet type decoded, UID from the sync word, roles per packet
             out["fields"]["elrs_gfsk"] = {
-                "sync_packets": len(eg), "uid4": eg[0]["uid4"], "uid5": eg[0]["uid5"],
+                "sync_packets": sum(1 for d in eg if d.get("packet_type") == "SYNC"), "packets": len(eg),
+                "uid4": eg[0]["uid4"], "uid5": eg[0]["uid5"],
                 "sync_word": eg[0]["sync_word"], "ota": eg[0]["ota"], "ota_version": eg[0]["ota_version"],
                 "whitening": sorted({d["whitening"] for d in eg}), "binding": any(d["binding"] for d in eg)}
+            _add_roles(out["fields"]["elrs_gfsk"], eg)
         rl = [e.decoded for e in em if e.label == "radiolink" and e.decoded]
         if rl:
             # RadioLink (research, PLAN G4): sub-protocol, TX IDs, hop-table check, telemetry
@@ -377,6 +495,24 @@ class RcLinkDecoder(EmissionReceiver):
                 "packet_kinds": sorted({d["packet_name"] for d in hb}),
                 "channel_checks": sorted({d["channel_check"] for d in hb if d.get("channel_check")})}
             _add_roles(out["fields"]["hubsan"], hb)
+        pk = [e.decoded for e in em if e.label == "pelikan" and e.decoded]
+        if pk:
+            # Pelikan RC (A7105, bench 2026-12-19): TX ID, variant, hop indices, last channel values
+            ch, pct = {}, {}
+            for d in pk:
+                ch.update(d.get("channels") or {}); pct.update(d.get("channels_pct") or {})
+            data = [d for d in pk if d["packet_name"] == "channels"]
+            var = sorted({d["variant"] for d in pk})
+            if var == ["Pro / Lite"] and any(d["packet_counter"] > 0 for d in data):
+                var = ["Pro (packet counter > 0: hops every 5 packets; Lite hops every packet)"]
+            out["fields"]["pelikan"] = {
+                "packets": len(pk), "tx_ids": sorted({d["tx_id"] for d in pk}), "variants": var,
+                "packet_kinds": sorted({d["packet_name"] for d in pk}),
+                "hop_indices": sorted({d["hop_index"] for d in data}),
+                "a7105_channels": sorted({d["a7105_channel"] for d in pk if d.get("a7105_channel") is not None}),
+                "channels": dict(sorted(ch.items(), key=lambda kv: int(kv[0][2:]))),
+                "channels_pct": dict(sorted(pct.items(), key=lambda kv: int(kv[0][2:])))}
+            _add_roles(out["fields"]["pelikan"], pk)
         ty = [e.decoded for e in em if e.label == "toy_drone" and e.decoded]
         if ty:
             # toy-drone protocols on nRF24 / XN297 (research, PLAN G6): protocol, addresses, TX IDs
@@ -384,7 +520,7 @@ class RcLinkDecoder(EmissionReceiver):
                 "packets": len(ty), "protocols": sorted({d["protocol"] for d in ty}),
                 "addresses": sorted({d["address"] for d in ty}), "tx_ids": sorted({d["tx_id"] for d in ty}),
                 "checksum_ok": sum(bool(d.get("checksum_ok")) for d in ty)}
-        xn = [e.decoded for e in em if e.label in ("bayang", "xn297_like") and e.decoded]
+        xn = [e.decoded for e in em if e.label in ("bayang", "xn297", "xn297_like") and e.decoded]
         if xn:
             # XN297 / Bayang (research, PLAN R8): addresses, Bayang TX IDs, packet kinds, CRC residuals
             ok = [d for d in xn if d.get("checksum_ok")]
@@ -392,7 +528,9 @@ class RcLinkDecoder(EmissionReceiver):
                 "packets": len(xn), "bayang_checksum_ok": len(ok), "addresses": sorted({d["address"] for d in xn}),
                 "tx_ids": sorted({d["tx_id"] for d in ok if d.get("tx_id")}),
                 "packet_kinds": sorted({d["packet_name"] for d in ok}),
-                "crc_residuals": sorted({d["crc_residual"] for d in ok})}
+                "crc_residuals": sorted({d["crc_residual"] for d in ok}),
+                "crc_ok": sum(bool(d.get("crc_ok")) for d in xn),
+                "payloads": [d["payload_hex"] for d in xn if d.get("crc_ok")][:8]}
             _add_roles(out["fields"]["xn297"], xn)
         zb = [e.decoded for e in em if e.label.startswith("ieee802154") and e.decoded]
         if zb:

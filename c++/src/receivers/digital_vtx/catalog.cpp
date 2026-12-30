@@ -24,6 +24,7 @@ struct System {
   int antennas;  // 0 = None
   double frame_ms;  // 0 = None
   const char* src;
+  const char* lte_sync = nullptr;  // "pss_sss" (LTE cell) / "pss_no_sss" (LTE-like sync, no cell id) / None
 };
 
 std::vector<double> cat(std::vector<double> a, const std::vector<double>& b) { a.insert(a.end(), b.begin(), b.end()); return a; }
@@ -58,11 +59,12 @@ const std::vector<System>& systems() {
       {"DJI OcuSync 1 (Mavic Pro)", 66.67, {0.0703}, {1.3, 9.0, 18.0}, {ism24}, 2, {}, 0, 0,
        "DJI SDK (1.4 / 10 / 20 MHz), 1 MHz raster"},
       {"Herelink (CubePilot)", 66.67, {0.0703}, {18.0, 9.0}, {ism24}, 0, {}, 0, 5.0,
-       "M-lib (LTE PSS/SSS; the herelink path names it when its PSS is found)"},
+       "M-lib (LTE PSS/SSS; the herelink path names it when its PSS is found)", "pss_sss"},
       {"Autel SkyLink (EVO II / Lite+ / Nano / Max)", 66.67, {0.0703}, {9.0, 13.5, 18.0}, {ism24, ism58, {900, 930}}, 0, {},
-       0, 0,
+       0, 5.0,
        "vendor C-UAS white paper (600 sc); measured 18 / 13.6 / 9 MHz (EVO II Pro / Nano / Lite, "
-       "research/drone_transmitters/20_non_dji_links.md)"},
+       "research/drone_transmitters/20_non_dji_links.md); CDRF EVO II 2457 MHz (2026-12-20): LTE PSS (N_ID2 2) "
+       "every 5 ms with no SSS, one ~3.9 ms burst per 5.004 ms frame, carrier hops 2448-2465 MHz", "pss_no_sss"},
       {"Walksnail Avatar HD (dual-antenna air unit: Pro / V2 / Moonlight / GT)", 91.43, {0.125}, {18.9}, {ism58, u51}, 3,
        cat(djifpv, race), 2, 7.163, "waveshark #226 (802.16e 20 MHz, 1729 sc, STBC matrix A, frame 7.163 ms)"},
       {"Walksnail Avatar HD (single-antenna air unit: Mini 1S / Mini 1S Lite / Nano)", 91.43, {0.125}, {18.9},
@@ -70,8 +72,10 @@ const std::vector<System>& systems() {
       {"Artosyn AR8030 link (Walksnail Ascent, BETAFPV ArtLynk, HGLRC Draco, Skyzone SteadyDigital, StartRC VT5)", 91.43,
        {0.125}, {4.7, 9.4, 18.9}, {ism58}, 3, cat(race, ar_extra), 0, 0,
        "waveshark #228 / fpvwiki (5 / 10 / 20 MHz, 19 centres)"},
-      {"DJI Lightbridge 2 (Phantom 4 / Inspire 2 / M600)", 91.43, {0.125}, {9.2, 9.6}, {ism24, ism58}, 0, {}, 0, 0,
-       "M-lib (one Phantom 4 capture)"},
+      {kLightbridge, 91.43, {0.125}, {9.46, 9.6}, {ism24, ism58}, 0, {}, 0, 0,
+       "confirmed live: user's Phantom capture 2026-01-30 (LIVE_DJI_LIGHTBRIDGE_PHANTOM_2425MHz, ground truth "
+       "Lightbridge, generation unknown): 1024 @ 11.2 MSps, 864 sc + DC null, CP 1/8, comb-2 preamble every 14 ms; "
+       "the same preamble in testdata DJI_Phantom_4"},
       {"HDZero / Shark Byte (Divimath)", 37.926, {0.03125}, {23.44, 17.0}, {ism58, u58l}, 3,
        cat(cat(race, {5760, 5800, 5705, 5740}), hdz_l), 1, 16.67,
        "measured on an HDZero Freestyle V2 (27 MHz mode: 1024 FFT at 27 MSps, CP 32, 889 sc, 60 fps frame); "
@@ -97,7 +101,8 @@ std::string num(double v) { return py_str(Json(v)); }  // python str(float)
 }  // namespace
 
 Json candidates(double tu_us, std::optional<double> cp_frac, std::optional<double> bw_mhz, std::optional<double> carrier_mhz,
-                std::optional<int> tx_antennas, std::optional<double> frame_ms, size_t top) {
+                std::optional<int> tx_antennas, std::optional<double> frame_ms, size_t top,
+                std::optional<std::string> lte_sync) {
   struct C { Json j; int score; size_t nconf; };
   std::vector<C> out;
   for (const auto& s : systems()) {
@@ -129,6 +134,8 @@ Json candidates(double tu_us, std::optional<double> cp_frac, std::optional<doubl
     }
     if (frame_ms && s.frame_ms != 0 && std::fabs(*frame_ms - s.frame_ms) <= 0.05 * s.frame_ms)
       m.push_back("frame " + num(s.frame_ms) + " ms");
+    if (lte_sync && *lte_sync == "pss_no_sss" && s.lte_sync)
+      (std::string(s.lte_sync) == "pss_no_sss" ? m : c).push_back(kLtePssNoSss);
     if (s.tu == 0 && m.size() < 2) continue;
     const int score = static_cast<int>(m.size()) - static_cast<int>(c.size());
     out.push_back({Json{{"system", s.name}, {"score", score}, {"matched", m}, {"conflicts", c}, {"source", s.src}}, score, c.size()});
@@ -163,7 +170,9 @@ const std::vector<ModelEntry>& model_table() {
        {"Mini 1S", "Mini 1S Lite", "Nano V3", "Avatar HD V2 (single antenna)", "Avatar GT2"}},
       {"Artosyn AR8030 link (Walksnail Ascent, BETAFPV ArtLynk, HGLRC Draco, Skyzone SteadyDigital, StartRC VT5)",
        "Artosyn AR8030", {"Walksnail Ascent", "BETAFPV ArtLynk", "HGLRC Draco", "Skyzone SteadyDigital", "StartRC VT5"}},
-      {"DJI Lightbridge 2 (Phantom 4 / Inspire 2 / M600)", "DJI Lightbridge 2", {"Phantom 4 Pro", "Inspire 2", "Matrice 600"}},
+      {kLightbridge, "DJI Lightbridge",
+       {"Phantom 3 Professional / Advanced", "Phantom 4", "Phantom 4 Pro / Advanced", "Inspire 1 / 2", "Matrice 600",
+        "Lightbridge / Lightbridge 2 (standalone)"}},
       {"HDZero / Shark Byte (Divimath)", "HDZero / Shark Byte",
        {"HDZero VTX (any: Race / Freestyle / Whoop / ECO / AIO)", "Shark Byte TX5S.1 / TX5M.1"}},
       {"DJI O1 (DJI FPV system, Air Unit, Caddx Vista, Polar, Runcam Link)", "DJI O1 (DJI FPV system)",
@@ -176,6 +185,12 @@ const ModelEntry* find_model(const std::string& sys) {
   return nullptr;
 }
 }  // namespace
+
+std::optional<std::pair<std::string, std::vector<std::string>>> system_models(const std::string& system) {
+  const ModelEntry* m = find_model(system);
+  if (!m) return std::nullopt;
+  return std::make_pair(std::string(m->family), std::vector<std::string>(m->models.begin(), m->models.end()));
+}
 
 Json model_candidates(const Json& system_candidates, std::optional<double> carrier_mhz, std::optional<double> bw_mhz,
                       std::optional<int> tx_antennas) {
@@ -261,6 +276,8 @@ Json hop_model(std::optional<double> hop_bw_mhz, std::optional<double> hop_us, s
       {"DJI Mini 5 Pro (O4+)", "DJI", 4.39, 0.80, 5.0},
       {"DJI OcuSync 2 aircraft (Mini 2-class; model unresolved)", "DJI", 1.1, 0.51, 0.0},
       {"Herelink", "Herelink", 2.96, 0.52, 5.16},
+      // measured 2026-12-22 (LIVE_WALKSNAIL_UPLINK_5770MHz alone, LIVE_OFDM_VTX_5805MHz beside the video; python catalog.py)
+      {"Walksnail Avatar HD goggles / VRX (uplink to the air unit)", "Walksnail", 4.73, 0.94, 7.163},
       // RFUAV; the FCC filings state ~1.5 MHz FHSS for the same models (rows below), unresolved (python catalog.py)
       {"Skydroid H12", "Skydroid", 6.06, 0.25, 2.97},
       {"Skydroid T10", "Skydroid", 5.27, 0.27, 2.91},
@@ -355,6 +372,25 @@ std::string seq_name(const Json& q) {
   return "ZC-" + py_str(q["length"]) + " root " + py_str(q["root"]) + " (" + q["mapping"].get<std::string>() + ")";
 }
 }  // namespace
+
+Json preamble_sid(const std::string& key, const std::vector<std::string>& evidence) {
+  // python PREAMBLE_SYSTEMS["lightbridge"] (the only row)
+  if (key != "lightbridge") return nullptr;
+  const std::string sys = "DJI Lightbridge";
+  const std::string pre = "1 fixed comb-2 symbol (even subcarriers, two identical 512-sample halves), no CP";
+  std::vector<std::string> ev = evidence;
+  ev.push_back("confirmed live: LIVE_DJI_LIGHTBRIDGE_PHANTOM_2425MHz (user ground truth: DJI Phantom, Lightbridge, "
+               "generation unknown); the same preamble in testdata DJI_Phantom_4_20251119-182450");
+  const std::vector<std::string> models = system_models(kLightbridge)->second;   // python LIGHTBRIDGE_MODELS
+  Json sid = Json::object();
+  sid["system"] = sys;
+  sid["label"] = "DJI Lightbridge-like video downlink (Phantom; generation not identified)";
+  sid["sequence"] = sys + " preamble (" + pre + ", every 14.0 ms)";
+  sid["model"] = drone_models::model_block(sys, models, ev, "inferred",
+                                           "the Lightbridge generation (Phantom 3 / Phantom 4 / Lightbridge 2) is not "
+                                           "identified: no generation-labelled capture yet");
+  return sid;
+}
 
 Json sync_match(const Json& sequences, double scs_khz) {
   if (!sequences.is_array() || sequences.empty()) return nullptr;

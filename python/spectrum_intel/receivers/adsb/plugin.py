@@ -7,7 +7,7 @@ import numpy as np
 from spectrum_intel.decode.base import Decoder, receiver_signal, result
 from . import modeac
 from .messages import fields
-from .modes import FS, F_ADSB, SPU, demod
+from .modes import FS, F_ADSB, demod_lowsnr
 from .tracks import tracks
 
 
@@ -33,12 +33,13 @@ class AdsbDecoder(Decoder):
         y, ofs = ctx.ch.slice(F_ADSB, 2e6, FS)
         env = np.abs(y)
         noise = np.median(env)
-        thr = 6 * noise * SPU / 2 * 2            # preamble correlation for pulses ~>6x noise amplitude
-        msgs = fields(demod(env, thr))
+        msgs = fields(demod_lowsnr(y))
         replies = modeac.decode(env, FS, [(m["t_s"], m["t_s"] + (8 + m["bits"]) * 1e-6) for m in msgs], noise)
-        steps = ["channelise 1090 MHz +-2 MHz at 8 MSps, magnitude envelope",
-                 "8 us preamble correlation (pulses 0/1/3.5/4.5 us), PPM bit decisions",
-                 "CRC-24 (0xFFF409): DF17/18 residual 0; other DFs address/parity",
+        steps = ["channelise 1090 MHz +-2 MHz at 8 MSps; envelope through the 0.5 us pulse matched filter",
+                 "8 us preamble (pulses 0/1/3.5/4.5 us minus quiet points) over 3 robust deviations; soft PPM bits",
+                 "CRC-24 (0xFFF409) by per-bit syndromes: DF17/18 residual 0, or repaired (one bit; 2-4 of the 12 "
+                 "least reliable bits when the frame's PPM energy is >= 8 deviations or its address is confirmed); "
+                 "DF11 interrogator code; other DFs address/parity for confirmed addresses",
                  "fields of every DF/typecode (pyModeS + DO-260B bit layouts): identity, category, altitude, "
                  "velocity, intent, integrity, capabilities, Comm-B registers, ACAS and radar reply fields",
                  "per-aircraft: CPR position (even/odd global, then local), BDS50/60 disambiguation, "

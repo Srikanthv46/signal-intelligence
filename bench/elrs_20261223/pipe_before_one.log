@@ -1,0 +1,28 @@
+[slot heavy0] start
+EXPRESSELRS_100HZ_CONTROL_20261223_131645_772-Ch0.sigmf-data
+    8.465 ms  2438.416 elrs_lora_sf8_bw812.5k       snr  -4.7 syms 18 {'ota': 'OTA4', 'packet_type': 'RCDATA / LINKSTATS', 'crc_ok': None, 'crc_basis': 'single', 'role': 'control', 'role_certainty': 'high'}
+  link: {"mode": "2g4_50hz", "interval_us": 20000, "ota": "OTA4", "packets": 1, "verified_by": null, "crc_seed_uid4_xor_version": "0x27 (low 6 bits, unverified)", "role_basis": "single packets (fewer than 3 in the block, CRC not checkable alone): slot parity from the CRC seed and UID5 bit 0 from the IQ polarity, then the packet's content", "packets_here": [{"nonce_offset": null, "nonce": null, "role": "co
+EXPRESSELRS_100HZ_20261223_130854_947-Ch0.sigmf-data
+    0.568 ms  2457.416 elrs_lora_sf7_bw812.5k       snr   9.9 syms 32 {'ota': 'OTA8', 'packet_type': 'RCDATA / LINKSTATS', 'crc_ok': True, 'crc_basis': 'link', 'role': 'control', 'role_certainty': 'certain'}
+    0.568 ms  2417.417 elrs_lora_sf7_bw812.5k       snr   9.3 syms 32 {'ota': 'OTA8', 'packet_type': 'RCDATA / LINKSTATS', 'crc_ok': True, 'crc_basis': 'link', 'role': 'control', 'role_certainty': 'certain'}
+    8.709 ms  2417.415 elrs_lora_sf7_bw812.5k       snr  11.2 syms 32 {'ota': 'OTA8', 'packet_type': 'DATA', 'crc_ok': True, 'crc_basis': 'link', 'role': 'telemetry', 'role_certainty': 'high'}
+    8.719 ms  2457.415 elrs_lora_sf7_bw812.5k       snr   1.3 syms 32 {'ota': 'OTA8', 'packet_type': 'DATA', 'crc_ok': True, 'crc_basis': 'link', 'role': 'telemetry', 'role_certainty': 'high'}
+   20.568 ms  2457.416 elrs_lora_sf7_bw812.5k       snr  11.0 syms 28 {'ota': 'OTA8', 'packet_type': 'RCDATA / LINKSTATS', 'crc_ok': True, 'crc_basis': 'link', 'role': 'control', 'role_certainty': 'certain'}
+   20.568 ms  2417.417 elrs_lora_sf7_bw812.5k       snr   8.7 syms 32 {'ota': 'OTA8', 'packet_type': 'RCDATA / LINKSTATS', 'crc_ok': True, 'crc_basis': 'link', 'role': 'control', 'role_certainty': 'certain'}
+   28.757 ms  2449.415 elrs_lora_sf7_bw812.5k       snr   8.3 syms 7 {}
+  link: {"mode": "2g4_100hz_8ch", "interval_us": 10000, "ota": "OTA8", "packets": 6, "verified_by": "6 packets share the CRC seed's UID byte and their nonces step with the slots", "crc_seed_uid4_xor_version": "0x27", "nonce_span": 2, "tlm_ratio": ["off", "1:2", "1:4", "1:8", "1:16", "1:32", "1:64", "1:128"], "role_basis": "slot schedule: the receiver transmits only in slots N % TlmDenom == 0 and the hands
+EXPRESSELRS_150HZ_20261223_130828_767-Ch0.sigmf-data
+    0.134 ms  2461.415 elrs_lora_sf7_bw812.5k       snr  -2.0 syms 20 {'ota': 'OTA4', 'packet_type': 'DATA', 'crc_ok': True, 'crc_basis': 'link', 'role': 'telemetry', 'role_certainty': 'certain'}
+    0.142 ms  2421.415 elrs_lora_sf7_bw812.5k       snr   8.7 syms 20 {'ota': 'OTA4', 'packet_type': 'DATA', 'crc_ok': True, 'crc_basis': 'link', 'role': 'telemetry', 'role_certainty': 'certain'}
+    7.070 ms  2461.417 elrs_lora_sf7_bw812.5k       snr  -8.1 syms 21 {'ota': 'OTA4', 'packet_type': 'RCDATA / LINKSTATS', 'crc_ok': True, 'crc_basis': 'link', 'role': 'control', 'role_certainty': 'certain'}
+   13.519 ms  2441.415 elrs_lora_sf7_bw812.5k       snr  11.6 syms 21 {'ota': 'OTA4', 'packet_type': 'DATA', 'crc_ok': True, 'crc_basis': 'link', 'role': 'telemetry', 'role_certainty': 'certain'}
+   20.406 ms  2441.417 elrs_lora_sf7_bw812.5k       snr   5.6 syms 16 {'ota': 'OTA4', 'packet_type': 'RCDATA / LINKSTATS', 'crc_ok': True, 'crc_basis': 'link', 'role': 'control', 'role_certainty': 'certain'}
+   26.802 ms  2441.415 elrs_lora_sf7_bw812.5k       snr   9.1 syms 20 {'ota': 'OTA4', 'packet_type': 'DATA', 'crc_ok': True, 'crc_basis': 'link', 'role': 'telemetry', 'role_certainty': 'certain'}
+  link: {"mode": "dual_150hz_2g4", "interval_us": 6666, "ota": "OTA4", "packets": 6, "verified_by": "6 packets share the CRC seed's UID byte and their nonces step with the slots", "crc_seed_uid4_xor_version": "0x27 (low 6 bits)", "nonce_span": 4, "tlm_ratio": ["1:2"], "role_basis": "slot schedule: the receiver transmits only in slots N % TlmDenom == 0 and the handset is silent then; every UID5 / TlmDenom 
+EXPRESSELRS_250HZ_20261223_130751_277-Ch0.sigmf-data
+    1.305 ms  2459.417 elrs_lora_sf6_bw812.5k       snr   1.1 syms 24 {'ota': 'OTA4', 'packet_type': 'RCDATA / LINKSTATS', 'crc_ok': True, 'crc_basis': 'link', 'role': 'control', 'role_certainty': 'certain'}
+    1.305 ms  2419.416 elrs_lora_sf6_bw812.5k       snr   2.9 syms 24 {'ota': 'OTA4', 'packet_type': 'RCDATA / LINKSTATS', 'crc_ok': True, 'crc_basis': 'link', 'role': 'control', 'role_certainty': 'certain'}
+Traceback (most recent call last):
+  File "/Users/srikanth/Documents/modules/spectrum_intelligence/bench/elrs_sx1280/pipe.py", line 13, in <module>
+    print(f"  {e.start_us/1e3:7.3f} ms {e.center_mhz:9.3f} {e.label:28s} snr {e.snr_db:5.1f} syms {e.features.get('payload_syms')}",
+TypeError: unsupported format string passed to NoneType.__format__

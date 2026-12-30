@@ -35,5 +35,7 @@ std::optional<Json> scan_vendor_ies(const std::vector<uint8_t>& tlv);
 // vendor_name / ssid: nullopt = None
 std::optional<Json> signature(const std::optional<std::string>& vendor_name, const std::optional<std::string>& ssid);
 std::string summary(const Json& rid);
+// python remote_id_macs: addresses (lower case, sorted) of the dissected frames that carry Remote ID / DroneID
+std::vector<std::string> remote_id_macs(const std::vector<const Json*>& macs);
 
 }  // namespace si::rx::wifi::droneid

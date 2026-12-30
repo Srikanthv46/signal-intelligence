@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <set>
 #include <stdexcept>
 
 #include "analyze.hpp"
@@ -70,6 +71,28 @@ std::string validate(const IQBlock& b, const cfvec* x) {
     return std::to_string(b.n_samples) + " samples is below the minimum of " + std::to_string(need) +
            " for analysis (recommended " + std::to_string(p.at("recommended_samples").get<int64_t>()) +
            "); accumulate blocks with StreamAnalyzer";
+  if (x)
+    for (const auto& v : *x)
+      if (!std::isfinite(v.real()) || !std::isfinite(v.imag())) return "iq contains NaN or Inf";
+  return "";
+}
+
+// Why a box cannot be analysed ("" if it can). python api.engine.validate_box (no minimum length)
+std::string validate_box(const IQBlock& b, double lo, double hi, const cfvec* x) {
+  if (!std::isfinite(b.sample_rate_hz)) return "sample_rate_hz must be a finite number";
+  if (!std::isfinite(b.center_frequency_hz)) return "center_frequency_hz must be a finite number";
+  if (!std::isfinite(lo)) return "span_low_hz must be a finite number";
+  if (!std::isfinite(hi)) return "span_high_hz must be a finite number";
+  const double fs = b.sample_rate_hz, fc = b.center_frequency_hz;
+  if (fs <= 0) return "sample_rate_hz must be > 0, got " + std::to_string(fs);
+  if (!(lo < hi)) return "span_low_hz must be below span_high_hz";
+  if (hi <= fc - fs / 2 || lo >= fc + fs / 2) return "the box span lies outside the sampled band";
+  if (b.receiver_ppm && !(std::isfinite(*b.receiver_ppm) && std::fabs(*b.receiver_ppm) < 1000))
+    return "receiver_ppm must be a finite number of ppm (|x| < 1000)";
+  if (b.start_time_utc && !UtcTime::parse(*b.start_time_utc))
+    return "start_time_utc is not an ISO 8601 time: " + *b.start_time_utc;
+  if (!b.data && b.n_samples) return "iq: data is null";
+  if (b.n_samples < 1) return "the box holds no samples";
   if (x)
     for (const auto& v : *x)
       if (!std::isfinite(v.real()) || !std::isfinite(v.imag())) return "iq contains NaN or Inf";
@@ -147,6 +170,59 @@ Json Engine::analyze(const IQBlock& b) const {
   } catch (...) {
     return api::failure_response(meta, info(), "error", "ANALYSIS_FAILED", "unknown exception", seconds_since(t));
   }
+}
+
+Json Engine::analyze_box(const IQBlock& b, double span_low_hz, double span_high_hz) const {
+  const auto t = Clock::now();
+  IQBlock bb = b;
+  bb.bandwidth_hz.reset();
+  api::BlockMeta meta = meta_of(bb);
+  std::string why = validate_box(bb, span_low_hz, span_high_hz, nullptr);
+  if (!why.empty()) return api::failure_response(meta, info(), "insufficient_input", "INVALID_INPUT", why, seconds_since(t));
+  try {
+    cfvec x = convert_iq(b.data, b.n_samples, datatype(b.format));
+    why = validate_box(bb, span_low_hz, span_high_hz, &x);
+    if (!why.empty())
+      return api::failure_response(meta, info(), "insufficient_input", "INVALID_INPUT", why, seconds_since(t));
+    const double fs = b.sample_rate_hz, fc = b.center_frequency_hz;
+    const double req_lo = span_low_hz, req_hi = span_high_hz;
+    const double lo = std::max(req_lo, fc - fs / 2), hi = std::min(req_hi, fc + fs / 2);  // no wider than sampled
+    meta.bandwidth_hz = hi - lo;
+    std::optional<Json> ppm;
+    if (b.receiver_ppm) ppm = Json{{"ppm", *b.receiver_ppm}, {"source", "caller (receiver_ppm)"}};
+    Analysis a = si::analyze_box(std::move(x), fs, fc, lo, hi, meta.start, b.source_id.value_or("box"),
+                                 impl_->plugins, b.gain_db, ppm);
+    std::set<std::string> skipped;
+    if (a.timings.contains("box_unsupported"))
+      for (const auto& n : a.timings["box_unsupported"]) skipped.insert(n.get<std::string>());
+    api::Packages pk;  // the packages with a box-capable receiver
+    for (const auto& [pkg, names] : impl_->packages)
+      if (std::any_of(names.begin(), names.end(), [&](const std::string& n) { return !skipped.count(n); }))
+        pk.push_back({pkg, names});
+    Json rep = build_report(a);
+    Json resp = api::build_response(rep, a, meta, info(), pk, seconds_since(t), impl_->cfg.compact);
+    resp["input"]["box"] = Json{{"span_low_hz", lo},
+                                {"span_high_hz", hi},
+                                {"span_requested_hz", Json::array({req_lo, req_hi})},
+                                {"receivers_skipped", Json(std::vector<std::string>(skipped.begin(), skipped.end()))}};
+    // a box is short and as narrow as its detection by design: the block-size and block-bandwidth warnings do not
+    // apply (each receiver reports what fits in the box)
+    Json w = Json::array();
+    for (const auto& x_ : resp["warnings"]) {
+      const std::string c = x_.value("code", std::string());
+      if (c != "SHORT_BLOCK" && c != "BLOCK_TOO_SHORT_FOR_RECEIVER" && c != "SAMPLE_RATE_TOO_LOW") w.push_back(x_);
+    }
+    resp["warnings"] = w;
+    return resp;
+  } catch (const std::exception& e) {
+    return api::failure_response(meta, info(), "error", "ANALYSIS_FAILED", e.what(), seconds_since(t));
+  } catch (...) {
+    return api::failure_response(meta, info(), "error", "ANALYSIS_FAILED", "unknown exception", seconds_since(t));
+  }
+}
+
+std::string Engine::analyze_box_json(const IQBlock& b, double lo, double hi, int indent) const {
+  return analyze_box(b, lo, hi).dump(indent, ' ', false, Json::error_handler_t::replace);
 }
 
 std::string Engine::analyze_json(const IQBlock& b, int indent) const {

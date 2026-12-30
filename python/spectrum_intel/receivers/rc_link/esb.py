@@ -44,12 +44,14 @@ def _two_means(v, it=20):
     return min(a, b), max(a, b)
 
 
-def slice_packet(y, ofs):
+def slice_packet(y, ofs, rate=RATE, min_preamble=MIN_PREAMBLE, preamble_start=PREAMBLE_START,
+                 min_after=MIN_SPAN + 16):
     """Bits of one burst (y: complex baseband at ofs, centred within +-0.3 MHz of the carrier) from the sync word
     (the alternating preamble's last bit) to the end of the burst. Returns dict(bits, preamble_bits,
     dev_hz, f_off_hz: the carrier relative to y's centre, from the discriminator's two levels) or None when there
-    is no >= MIN_PREAMBLE-bit preamble starting in the first PREAMBLE_START bits."""
-    sps = ofs / RATE
+    is no >= min_preamble-bit preamble starting in the first preamble_start bits, or fewer than min_after bits
+    follow it. The defaults are the 2 Mb/s ESB slicer; flrc.py slices 1.3 Mb/s FLRC with its own values."""
+    sps = ofs / rate
     if len(y) < 48 * sps:
         return None
     ifr = np.angle(y[1:] * np.conj(y[:-1]))
@@ -72,16 +74,16 @@ def slice_packet(y, ofs):
     bits = (v > 0).astype(np.uint8)
     alt = bits[1:] != bits[:-1]                             # alt[j]: bits j and j + 1 differ
     start = None
-    for s0 in range(min(PREAMBLE_START, len(alt))):
+    for s0 in range(min(preamble_start, len(alt))):
         if s0 > 0 and alt[s0 - 1]:
             continue                                        # inside a run, not its first bit
         k = s0
         while k < len(alt) and alt[k]:
             k += 1
-        if k - s0 + 1 >= MIN_PREAMBLE:                      # bits s0..k alternate
+        if k - s0 + 1 >= min_preamble:                      # bits s0..k alternate
             start = k                                       # the run's last bit begins the sync word
             break
-    if start is None or len(bits) - start < MIN_SPAN + 16:
+    if start is None or len(bits) - start < min_after:
         return None
     return dict(bits=bits[start:], preamble_bits=start, dev_hz=float((hi - lo) / 2 * ofs / (2 * np.pi)),
                 f_off_hz=float(thr * ofs / (2 * np.pi)))

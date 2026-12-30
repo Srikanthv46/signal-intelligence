@@ -245,11 +245,15 @@ def decode(llr, L: int, rate, iters: int = 60, alpha: float = 0.8):
 
 
 # ------------------------------------------------------------------ PPDU encoding (19.3.11.7.5)
-def params(length_bytes: int, ncbps: int, rate, m_stbc: int = 1) -> dict:
-    """Codeword count and size, shortening, puncturing and repetition for an HT/VHT LDPC PSDU."""
+def params(length_bytes: int, ncbps: int, rate, m_stbc: int = 1, npld: int | None = None) -> dict:
+    """Codeword count and size, shortening, puncturing and repetition for an HT/VHT LDPC PSDU.
+
+    HT: N_pld = 8 * LENGTH + 16. VHT (802.11-2020 21.3.10.5.4) passes npld = N_SYM_init * N_DBPS: the
+    PSDU fills whole symbols, so the encoder works from the symbol count, not from the byte count."""
     p, q = rate
     R = p / q
-    npld = 8 * length_bytes + 16
+    if npld is None:
+        npld = 8 * length_bytes + 16
     navbits = ncbps * m_stbc * int(np.ceil(npld / (ncbps * R * m_stbc)))
     if navbits <= 648:
         ncw, L = 1, (1296 if navbits >= npld + 912 * (1 - R) else 648)

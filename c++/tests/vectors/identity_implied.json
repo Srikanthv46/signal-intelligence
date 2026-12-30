@@ -1,0 +1,1496 @@
+[
+ {
+  "name": "elrs sync + verified OTA4 link",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "partial_ids": [
+     "elrs.seed6:27"
+    ],
+    "implied_ids": {
+     "elrs.uid:23f0": [
+      "elrs.seed6:27",
+      "elrs.seed8:27"
+     ]
+    }
+   }
+  },
+  "token": "elrs.uid:23f0",
+  "implies": [
+   "elrs.seed6:27",
+   "elrs.seed8:27"
+  ]
+ },
+ {
+  "name": "elrs sync + verified OTA4 link",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "partial_ids": [
+     "elrs.seed6:27"
+    ],
+    "implied_ids": {
+     "elrs.uid:23f0": [
+      "elrs.seed6:27",
+      "elrs.seed8:27"
+     ]
+    }
+   }
+  },
+  "token": "elrs.seed6:27",
+  "implies": []
+ },
+ {
+  "name": "elrs sync + verified OTA4 link",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "partial_ids": [
+     "elrs.seed6:27"
+    ],
+    "implied_ids": {
+     "elrs.uid:23f0": [
+      "elrs.seed6:27",
+      "elrs.seed8:27"
+     ]
+    }
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs sync + verified OTA4 link",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "partial_ids": [
+     "elrs.seed6:27"
+    ],
+    "implied_ids": {
+     "elrs.uid:23f0": [
+      "elrs.seed6:27",
+      "elrs.seed8:27"
+     ]
+    }
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "elrs SYNC without a decoded OTA version: implies nothing",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ]
+   }
+  },
+  "token": "elrs.uid:23f0",
+  "implies": []
+ },
+ {
+  "name": "elrs SYNC without a decoded OTA version: implies nothing",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs SYNC without a decoded OTA version: implies nothing",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "elrs SYNC OTA 3 + FSK OTA 4 (mixed versions): implies nothing",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "elrs.uid:23f0",
+  "implies": []
+ },
+ {
+  "name": "elrs SYNC OTA 3 + FSK OTA 4 (mixed versions): implies nothing",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "elrs.seed6:27",
+  "implies": []
+ },
+ {
+  "name": "elrs SYNC OTA 3 + FSK OTA 4 (mixed versions): implies nothing",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs SYNC OTA 3 + FSK OTA 4 (mixed versions): implies nothing",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "elrs SYNC OTA version 3",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "implied_ids": {
+     "elrs.uid:23f0": [
+      "elrs.seed6:20",
+      "elrs.seed8:20"
+     ]
+    }
+   }
+  },
+  "token": "elrs.uid:23f0",
+  "implies": [
+   "elrs.seed6:20",
+   "elrs.seed8:20"
+  ]
+ },
+ {
+  "name": "elrs SYNC OTA version 3",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "implied_ids": {
+     "elrs.uid:23f0": [
+      "elrs.seed6:20",
+      "elrs.seed8:20"
+     ]
+    }
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs SYNC OTA version 3",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ],
+    "implied_ids": {
+     "elrs.uid:23f0": [
+      "elrs.seed6:20",
+      "elrs.seed8:20"
+     ]
+    }
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "elrs OTA8 link",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed8:27"
+    ]
+   }
+  },
+  "token": "elrs.seed8:27",
+  "implies": []
+ },
+ {
+  "name": "elrs OTA8 link",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed8:27"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs OTA8 link",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed8:27"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "elrs fsk link + gfsk",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ]
+   }
+  },
+  "token": "elrs.uid:23f0",
+  "implies": []
+ },
+ {
+  "name": "elrs fsk link + gfsk",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs fsk link + gfsk",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "link_ids": [
+     "elrs.uid:23f0"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "elrs single LoRa packets: seed from FEC-clean bits (partial)",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "elrs.seed6:27",
+  "implies": []
+ },
+ {
+  "name": "elrs single LoRa packets: seed from FEC-clean bits (partial)",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs single LoRa packets: seed from FEC-clean bits (partial)",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "elrs OTA8 single packet (partial)",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed8:27"
+    ]
+   }
+  },
+  "token": "elrs.seed8:27",
+  "implies": []
+ },
+ {
+  "name": "elrs OTA8 single packet (partial)",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed8:27"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs OTA8 single packet (partial)",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed8:27"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "elrs FSK packet without SYNC: seed6 from the sync word UID4 (partial)",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "elrs.seed6:27",
+  "implies": []
+ },
+ {
+  "name": "elrs FSK packet without SYNC: seed6 from the sync word UID4 (partial)",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs FSK packet without SYNC: seed6 from the sync word UID4 (partial)",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {
+    "partial_ids": [
+     "elrs.seed6:27"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "elrs seed strings that are not seeds",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {}
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "elrs seed strings that are not seeds",
+  "signal": {
+   "technology": "elrs",
+   "identifiers": {}
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "afhds1.tx:01020304",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "afhds2a.tx:1bb24477",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "bayang.tx:c0ffee",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "cc2500rc.tx:0102030405",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "frsky.tx:1a2b",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "hubsan.id:12345678",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "mlrs.sync:beef",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "pelikan.tx:11223344",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "radiolink.tx:a1b2c3",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "rc tx ids",
+  "signal": {
+   "technology": "rc",
+   "identifiers": {
+    "link_ids": [
+     "afhds1.tx:01020304",
+     "afhds2a.tx:1bb24477",
+     "bayang.tx:c0ffee",
+     "cc2500rc.tx:0102030405",
+     "frsky.tx:1a2b",
+     "hubsan.id:12345678",
+     "mlrs.sync:beef",
+     "pelikan.tx:11223344",
+     "radiolink.tx:a1b2c3"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "bluetooth",
+  "signal": {
+   "technology": "bluetooth",
+   "identifiers": {
+    "unit_ids": [
+     "ble.addr:00:04:ea:73:e7:cf"
+    ],
+    "link_ids": [
+     "ble.aa:50654a2c",
+     "ble.addr:d6:93:77:a2:fb:3d",
+     "bt.lap:da7476"
+    ]
+   }
+  },
+  "token": "ble.addr:00:04:ea:73:e7:cf",
+  "implies": []
+ },
+ {
+  "name": "bluetooth",
+  "signal": {
+   "technology": "bluetooth",
+   "identifiers": {
+    "unit_ids": [
+     "ble.addr:00:04:ea:73:e7:cf"
+    ],
+    "link_ids": [
+     "ble.aa:50654a2c",
+     "ble.addr:d6:93:77:a2:fb:3d",
+     "bt.lap:da7476"
+    ]
+   }
+  },
+  "token": "ble.aa:50654a2c",
+  "implies": []
+ },
+ {
+  "name": "bluetooth",
+  "signal": {
+   "technology": "bluetooth",
+   "identifiers": {
+    "unit_ids": [
+     "ble.addr:00:04:ea:73:e7:cf"
+    ],
+    "link_ids": [
+     "ble.aa:50654a2c",
+     "ble.addr:d6:93:77:a2:fb:3d",
+     "bt.lap:da7476"
+    ]
+   }
+  },
+  "token": "ble.addr:d6:93:77:a2:fb:3d",
+  "implies": []
+ },
+ {
+  "name": "bluetooth",
+  "signal": {
+   "technology": "bluetooth",
+   "identifiers": {
+    "unit_ids": [
+     "ble.addr:00:04:ea:73:e7:cf"
+    ],
+    "link_ids": [
+     "ble.aa:50654a2c",
+     "ble.addr:d6:93:77:a2:fb:3d",
+     "bt.lap:da7476"
+    ]
+   }
+  },
+  "token": "bt.lap:da7476",
+  "implies": []
+ },
+ {
+  "name": "bluetooth",
+  "signal": {
+   "technology": "bluetooth",
+   "identifiers": {
+    "unit_ids": [
+     "ble.addr:00:04:ea:73:e7:cf"
+    ],
+    "link_ids": [
+     "ble.aa:50654a2c",
+     "ble.addr:d6:93:77:a2:fb:3d",
+     "bt.lap:da7476"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "bluetooth",
+  "signal": {
+   "technology": "bluetooth",
+   "identifiers": {
+    "unit_ids": [
+     "ble.addr:00:04:ea:73:e7:cf"
+    ],
+    "link_ids": [
+     "ble.aa:50654a2c",
+     "ble.addr:d6:93:77:a2:fb:3d",
+     "bt.lap:da7476"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "ble bursts ignored for other decoders",
+  "signal": {
+   "technology": "wlan",
+   "identifiers": {}
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "ble bursts ignored for other decoders",
+  "signal": {
+   "technology": "wlan",
+   "identifiers": {}
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "ADS-L signal: nothing (excluded by design)",
+  "signal": {
+   "technology": "adsl",
+   "identifiers": {
+    "identity_excluded": [
+     "*"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "ADS-L signal: nothing (excluded by design)",
+  "signal": {
+   "technology": "adsl",
+   "identifiers": {
+    "identity_excluded": [
+     "*"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "FANET signal: nothing (excluded by design)",
+  "signal": {
+   "technology": "fanet",
+   "identifiers": {
+    "identity_excluded": [
+     "*"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "FANET signal: nothing (excluded by design)",
+  "signal": {
+   "technology": "fanet",
+   "identifiers": {
+    "identity_excluded": [
+     "*"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "802.15.4 + configured",
+  "signal": {
+   "technology": "x",
+   "identifiers": {
+    "link_ids": [
+     "802154.ext:0011223344556677"
+    ],
+    "configured_ids": [
+     "802154.pan:1a62",
+     "flrc.link:12345678/0000abcd",
+     "mavlink.sysid:1",
+     "sik.netid:25"
+    ]
+   }
+  },
+  "token": "802154.ext:0011223344556677",
+  "implies": []
+ },
+ {
+  "name": "802.15.4 + configured",
+  "signal": {
+   "technology": "x",
+   "identifiers": {
+    "link_ids": [
+     "802154.ext:0011223344556677"
+    ],
+    "configured_ids": [
+     "802154.pan:1a62",
+     "flrc.link:12345678/0000abcd",
+     "mavlink.sysid:1",
+     "sik.netid:25"
+    ]
+   }
+  },
+  "token": "802154.pan:1a62",
+  "implies": []
+ },
+ {
+  "name": "802.15.4 + configured",
+  "signal": {
+   "technology": "x",
+   "identifiers": {
+    "link_ids": [
+     "802154.ext:0011223344556677"
+    ],
+    "configured_ids": [
+     "802154.pan:1a62",
+     "flrc.link:12345678/0000abcd",
+     "mavlink.sysid:1",
+     "sik.netid:25"
+    ]
+   }
+  },
+  "token": "flrc.link:12345678/0000abcd",
+  "implies": []
+ },
+ {
+  "name": "802.15.4 + configured",
+  "signal": {
+   "technology": "x",
+   "identifiers": {
+    "link_ids": [
+     "802154.ext:0011223344556677"
+    ],
+    "configured_ids": [
+     "802154.pan:1a62",
+     "flrc.link:12345678/0000abcd",
+     "mavlink.sysid:1",
+     "sik.netid:25"
+    ]
+   }
+  },
+  "token": "mavlink.sysid:1",
+  "implies": []
+ },
+ {
+  "name": "802.15.4 + configured",
+  "signal": {
+   "technology": "x",
+   "identifiers": {
+    "link_ids": [
+     "802154.ext:0011223344556677"
+    ],
+    "configured_ids": [
+     "802154.pan:1a62",
+     "flrc.link:12345678/0000abcd",
+     "mavlink.sysid:1",
+     "sik.netid:25"
+    ]
+   }
+  },
+  "token": "sik.netid:25",
+  "implies": []
+ },
+ {
+  "name": "802.15.4 + configured",
+  "signal": {
+   "technology": "x",
+   "identifiers": {
+    "link_ids": [
+     "802154.ext:0011223344556677"
+    ],
+    "configured_ids": [
+     "802154.pan:1a62",
+     "flrc.link:12345678/0000abcd",
+     "mavlink.sysid:1",
+     "sik.netid:25"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "802.15.4 + configured",
+  "signal": {
+   "technology": "x",
+   "identifiers": {
+    "link_ids": [
+     "802154.ext:0011223344556677"
+    ],
+    "configured_ids": [
+     "802154.pan:1a62",
+     "flrc.link:12345678/0000abcd",
+     "mavlink.sysid:1",
+     "sik.netid:25"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "dji o2 roots",
+  "signal": {
+   "technology": "dji_ocusync",
+   "identifiers": {
+    "partial_ids": [
+     "dji.o2.uplink_root:6",
+     "dji.o2.video_root:365"
+    ]
+   }
+  },
+  "token": "dji.o2.uplink_root:6",
+  "implies": []
+ },
+ {
+  "name": "dji o2 roots",
+  "signal": {
+   "technology": "dji_ocusync",
+   "identifiers": {
+    "partial_ids": [
+     "dji.o2.uplink_root:6",
+     "dji.o2.video_root:365"
+    ]
+   }
+  },
+  "token": "dji.o2.video_root:365",
+  "implies": []
+ },
+ {
+  "name": "dji o2 roots",
+  "signal": {
+   "technology": "dji_ocusync",
+   "identifiers": {
+    "partial_ids": [
+     "dji.o2.uplink_root:6",
+     "dji.o2.video_root:365"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "dji o2 roots",
+  "signal": {
+   "technology": "dji_ocusync",
+   "identifiers": {
+    "partial_ids": [
+     "dji.o2.uplink_root:6",
+     "dji.o2.video_root:365"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "wifi beacon with Remote ID: its transmitter gives no token",
+  "signal": {
+   "technology": "wlan",
+   "identifiers": {
+    "bssids": [
+     "60:60:1f:aa:bb:cc",
+     "70:70:70:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1F:AA:BB:CC",
+     "70:70:70:00:00:01"
+    ],
+    "identity_excluded": [
+     "60:60:1f:aa:bb:cc"
+    ]
+   }
+  },
+  "token": "wifi.bssid:70:70:70:00:00:01",
+  "implies": []
+ },
+ {
+  "name": "wifi beacon with Remote ID: its transmitter gives no token",
+  "signal": {
+   "technology": "wlan",
+   "identifiers": {
+    "bssids": [
+     "60:60:1f:aa:bb:cc",
+     "70:70:70:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1F:AA:BB:CC",
+     "70:70:70:00:00:01"
+    ],
+    "identity_excluded": [
+     "60:60:1f:aa:bb:cc"
+    ]
+   }
+  },
+  "token": "wifi.mac:70:70:70:00:00:01",
+  "implies": []
+ },
+ {
+  "name": "wifi beacon with Remote ID: its transmitter gives no token",
+  "signal": {
+   "technology": "wlan",
+   "identifiers": {
+    "bssids": [
+     "60:60:1f:aa:bb:cc",
+     "70:70:70:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1F:AA:BB:CC",
+     "70:70:70:00:00:01"
+    ],
+    "identity_excluded": [
+     "60:60:1f:aa:bb:cc"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "wifi beacon with Remote ID: its transmitter gives no token",
+  "signal": {
+   "technology": "wlan",
+   "identifiers": {
+    "bssids": [
+     "60:60:1f:aa:bb:cc",
+     "70:70:70:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1F:AA:BB:CC",
+     "70:70:70:00:00:01"
+    ],
+    "identity_excluded": [
+     "60:60:1f:aa:bb:cc"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "wifi: Remote ID beacon after 200 ppdus (receiver remote_id_macs)",
+  "signal": {
+   "technology": "wlan",
+   "identifiers": {
+    "bssids": [
+     "60:60:1f:aa:bb:dd",
+     "70:70:70:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1F:AA:BB:DD"
+    ],
+    "identity_excluded": [
+     "60:60:1f:aa:bb:dd"
+    ]
+   }
+  },
+  "token": "wifi.bssid:70:70:70:00:00:01",
+  "implies": []
+ },
+ {
+  "name": "wifi: Remote ID beacon after 200 ppdus (receiver remote_id_macs)",
+  "signal": {
+   "technology": "wlan",
+   "identifiers": {
+    "bssids": [
+     "60:60:1f:aa:bb:dd",
+     "70:70:70:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1F:AA:BB:DD"
+    ],
+    "identity_excluded": [
+     "60:60:1f:aa:bb:dd"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "wifi: Remote ID beacon after 200 ppdus (receiver remote_id_macs)",
+  "signal": {
+   "technology": "wlan",
+   "identifiers": {
+    "bssids": [
+     "60:60:1f:aa:bb:dd",
+     "70:70:70:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1F:AA:BB:DD"
+    ],
+    "identity_excluded": [
+     "60:60:1f:aa:bb:dd"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "signal with Remote ID fields: nothing",
+  "signal": {
+   "technology": "remote_id",
+   "identifiers": {
+    "bssids": [
+     "60:60:1f:00:00:09"
+    ],
+    "uas_id": "X",
+    "identity_excluded": [
+     "*"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "signal with Remote ID fields: nothing",
+  "signal": {
+   "technology": "remote_id",
+   "identifiers": {
+    "bssids": [
+     "60:60:1f:00:00:09"
+    ],
+    "uas_id": "X",
+    "identity_excluded": [
+     "*"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "DJI DroneID signal: nothing",
+  "signal": {
+   "technology": "dji_droneid",
+   "identifiers": {
+    "serial": "F6CDC2448003K673",
+    "identity_excluded": [
+     "*"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "DJI DroneID signal: nothing",
+  "signal": {
+   "technology": "dji_droneid",
+   "identifiers": {
+    "serial": "F6CDC2448003K673",
+    "identity_excluded": [
+     "*"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "BLE: ADV_EXT_IND without AdvData, group-bit public, RID advert address",
+  "signal": {
+   "technology": "bluetooth",
+   "identifiers": {
+    "unit_ids": [
+     "ble.addr:00:11:22:33:44:66"
+    ],
+    "identity_excluded": [
+     "00:aa:bb:cc:dd:ee"
+    ]
+   }
+  },
+  "token": "ble.addr:00:11:22:33:44:66",
+  "implies": []
+ },
+ {
+  "name": "BLE: ADV_EXT_IND without AdvData, group-bit public, RID advert address",
+  "signal": {
+   "technology": "bluetooth",
+   "identifiers": {
+    "unit_ids": [
+     "ble.addr:00:11:22:33:44:66"
+    ],
+    "identity_excluded": [
+     "00:aa:bb:cc:dd:ee"
+    ]
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "BLE: ADV_EXT_IND without AdvData, group-bit public, RID advert address",
+  "signal": {
+   "technology": "bluetooth",
+   "identifiers": {
+    "unit_ids": [
+     "ble.addr:00:11:22:33:44:66"
+    ],
+    "identity_excluded": [
+     "00:aa:bb:cc:dd:ee"
+    ]
+   }
+  },
+  "token": "",
+  "implies": []
+ },
+ {
+  "name": "wifi + aviation + cellular plain identifiers",
+  "signal": {
+   "technology": "lte",
+   "identifiers": {
+    "bssids": [
+     "60:60:1F:00:00:01",
+     "02:11:22:33:44:55",
+     "01:00:5e:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1f:00:00:01"
+    ],
+    "icao": [
+     "4CA123"
+    ],
+    "serial": "F6CDC2448003K673",
+    "uas_id": "X",
+    "earfcn": 1650,
+    "pci": 101
+   }
+  },
+  "token": "icao:4ca123",
+  "implies": []
+ },
+ {
+  "name": "wifi + aviation + cellular plain identifiers",
+  "signal": {
+   "technology": "lte",
+   "identifiers": {
+    "bssids": [
+     "60:60:1F:00:00:01",
+     "02:11:22:33:44:55",
+     "01:00:5e:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1f:00:00:01"
+    ],
+    "icao": [
+     "4CA123"
+    ],
+    "serial": "F6CDC2448003K673",
+    "uas_id": "X",
+    "earfcn": 1650,
+    "pci": 101
+   }
+  },
+  "token": "wifi.bssid:60:60:1f:00:00:01",
+  "implies": []
+ },
+ {
+  "name": "wifi + aviation + cellular plain identifiers",
+  "signal": {
+   "technology": "lte",
+   "identifiers": {
+    "bssids": [
+     "60:60:1F:00:00:01",
+     "02:11:22:33:44:55",
+     "01:00:5e:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1f:00:00:01"
+    ],
+    "icao": [
+     "4CA123"
+    ],
+    "serial": "F6CDC2448003K673",
+    "uas_id": "X",
+    "earfcn": 1650,
+    "pci": 101
+   }
+  },
+  "token": "wifi.mac:60:60:1f:00:00:01",
+  "implies": []
+ },
+ {
+  "name": "wifi + aviation + cellular plain identifiers",
+  "signal": {
+   "technology": "lte",
+   "identifiers": {
+    "bssids": [
+     "60:60:1F:00:00:01",
+     "02:11:22:33:44:55",
+     "01:00:5e:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1f:00:00:01"
+    ],
+    "icao": [
+     "4CA123"
+    ],
+    "serial": "F6CDC2448003K673",
+    "uas_id": "X",
+    "earfcn": 1650,
+    "pci": 101
+   }
+  },
+  "token": "wifi.bssid:02:11:22:33:44:55",
+  "implies": []
+ },
+ {
+  "name": "wifi + aviation + cellular plain identifiers",
+  "signal": {
+   "technology": "lte",
+   "identifiers": {
+    "bssids": [
+     "60:60:1F:00:00:01",
+     "02:11:22:33:44:55",
+     "01:00:5e:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1f:00:00:01"
+    ],
+    "icao": [
+     "4CA123"
+    ],
+    "serial": "F6CDC2448003K673",
+    "uas_id": "X",
+    "earfcn": 1650,
+    "pci": 101
+   }
+  },
+  "token": "lte.cell:1650/101",
+  "implies": []
+ },
+ {
+  "name": "wifi + aviation + cellular plain identifiers",
+  "signal": {
+   "technology": "lte",
+   "identifiers": {
+    "bssids": [
+     "60:60:1F:00:00:01",
+     "02:11:22:33:44:55",
+     "01:00:5e:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1f:00:00:01"
+    ],
+    "icao": [
+     "4CA123"
+    ],
+    "serial": "F6CDC2448003K673",
+    "uas_id": "X",
+    "earfcn": 1650,
+    "pci": 101
+   }
+  },
+  "token": "elrs.uid:ffff",
+  "implies": []
+ },
+ {
+  "name": "wifi + aviation + cellular plain identifiers",
+  "signal": {
+   "technology": "lte",
+   "identifiers": {
+    "bssids": [
+     "60:60:1F:00:00:01",
+     "02:11:22:33:44:55",
+     "01:00:5e:00:00:01"
+    ],
+    "device_macs": [
+     "60:60:1f:00:00:01"
+    ],
+    "icao": [
+     "4CA123"
+    ],
+    "serial": "F6CDC2448003K673",
+    "uas_id": "X",
+    "earfcn": 1650,
+    "pci": 101
+   }
+  },
+  "token": "",
+  "implies": []
+ }
+]

@@ -58,6 +58,8 @@ class DjiDecoder(EmissionReceiver):
                 "DJI", cands, [f"DroneID {out['fields']['droneid_frame']}"], "inferred",
                 "the 8-symbol frame is sent by the Mavic Pro / Mavic 2 family and by O4 aircraft (Mini 4 Pro measured; "
                 "other O4 models not measured)" if legacy else
+                "DroneID too weak to tell the 9- from the 8-symbol frame (no generation)"
+                if out["fields"]["droneid_frame"].startswith("undetermined") else
                 "the DroneID frame layout gives the generation only (payload not decoded)")
         return out
 

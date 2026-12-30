@@ -57,6 +57,7 @@ Json Numerology::json() const {
   j["cp_corr"] = cp_corr;
   j["cp_corr_over_median"] = cp_corr_over_median;
   j["symbol_line_over_median"] = symbol_line_over_median;
+  if (clock_from) j["clock_from"] = *clock_from;
   if (clock_hz) j["clock_hz"] = *clock_hz;
   if (clock_measured_hz) j["clock_measured_hz"] = *clock_measured_hz;
   if (occupied_over_clock) j["occupied_over_clock"] = *occupied_over_clock;
@@ -184,12 +185,13 @@ std::pair<std::vector<Band>, std::vector<Band>> find_bands(const cfvec& x, doubl
 }
 
 // ------------------------------------------------------------------ numerology
-std::optional<Numerology> numerology(const cfvec& x, double fs, double fc, const Band& band) {
+std::optional<Numerology> numerology(const cfvec& x, double fs, double fc, const Band& band, bool box) {
   double cen = (band.f_lo + band.f_hi) / 2;
   double bw = band.f_hi - band.f_lo;
   const int64_t dec = std::max<int64_t>(1, static_cast<int64_t>(py_floordiv(fs, 1.6 * bw)));
   const double fsd = fs / static_cast<double>(dec);
-  const dvec h = sig::firwin(129, 0.55 * bw, fs);
+  // a band as wide as the capture (a union of bands, a 20 MHz link at 20 MSps) keeps the whole band
+  const dvec h = sig::firwin(129, std::min(0.55 * bw, 0.49 * fs), fs);
   const double b = (-2.0 * kPi * (cen - fc)) / fs;
   cdvec mixed(x.size());
   for (size_t i = 0; i < x.size(); ++i)
@@ -223,7 +225,7 @@ std::optional<Numerology> numerology(const cfvec& x, double fs, double fc, const
   cdvec on;
   for (size_t i = 0; i < ny; ++i)
     if (cabs(y[i]) > 0) on.push_back(y[i]);
-  if (on.size() >= 4 * nseg) {
+  if (!box && on.size() >= 4 * nseg) {
     const size_t rows = on.size() / nseg;
     const dvec hw = np::hanning(nseg);
     Mat<cd> S(rows, nseg);
@@ -327,11 +329,16 @@ std::optional<Numerology> numerology(const cfvec& x, double fs, double fc, const
   out.cp_corr = py_round(peak, 3);
   out.cp_corr_over_median = py_round(peak / std::max(base, 1e-9), 1);
   out.symbol_line_over_median = py_round(line, 1);
+  double g = gi;
   if (!(0.2 <= gi && gi <= 0.3 && line > 3)) {
-    out.reject = fmt("guard %.3f of the symbol (802.11 long guard is 0.25)", gi);
-    return out;
+    if (!box) {
+      out.reject = fmt("guard %.3f of the symbol (802.11 long guard is 0.25)", gi);
+      return out;
+    }
+    out.clock_from = "T_u";  // box: T_s unresolved; T_u gives the clock, the decode decides
+    g = 0.0;
   }
-  const double clock = std::fabs(gi - 0.25) < 0.02 ? 80 / ts : 64 / tu;
+  const double clock = std::fabs(g - 0.25) < 0.02 ? 80 / ts : 64 / tu;
   out.clock_hz = snap(clock);
   out.clock_measured_hz = clock;
   const double ratio = bw / *out.clock_hz;
@@ -349,20 +356,22 @@ struct Decoded {
   size_t n_rejects = 0;
 };
 
-Decoded decode(const cfvec& x, const cfvec& xc, double fs, double fc, double center_hz, double clock_hz, bool inverted) {
+Decoded decode(const cfvec& x, const cfvec& xc, double fs, double fc, double center_hz, double clock_hz, bool inverted,
+               const ScanOpts& opts) {
   const double k = 20e6 / clock_hz;
   const double fsv = fs * k;
   const double off = (center_hz - fc) * k * (inverted ? -1 : 1);
+  // python: box mode erases only what lies beyond the box's cutoff (ofdm_rx keeps |f| <= usable_half - 0.4 MHz)
+  const double uh = opts.half_hz ? std::min(fsv / 2, *opts.half_hz * k + 0.4e6) : fsv / 2;
   std::vector<ofdm::Channel> chans;
-  for (double d : {-1.0e6, 0.0, 1.0e6}) chans.push_back({"scaled", std::nullopt, off + d, off + d, fsv / 2, false});
+  for (double d : {-1.0e6, 0.0, 1.0e6}) chans.push_back({"scaled", std::nullopt, off + d, off + d, uh, false});
   ofdm::DetectorConfig cfg;
   cfg.usable_bw = fsv;
-  cfg.stf_thresh = 0.6;
-  cfg.power_margin_db = 2.5;
-  cfg.min_plateau = 40;
+  cfg.min_plateau = 40;  // python: the standard low-SNR L-STF trigger (was 0.6 / 2.5 dB here)
+  cfg.gate_power = opts.gate_power;
   ofdm::WifiDetector det(fsv, 0.0, cfg, chans);
   Decoded out;
-  out.pk = det.run(inverted ? xc : x, 1);
+  out.pk = det.run(inverted ? xc : x, 1, nullptr, opts.valid_end);
   out.n_rejects = det.n_rejects();
   return out;
 }
@@ -400,14 +409,38 @@ bool standard(double clock_hz, double center_hz) {
 }  // namespace
 
 std::vector<Link> scan(const cfvec& x, double fs, double fc, size_t max_bands, size_t max_unions) {
-  std::vector<Link> links;
-  if (fs < 4e6) return links;
+  if (fs < 4e6) return {};
   auto [bands, unions] = find_bands(x, fs, fc);
+  std::vector<Band> cand;
+  for (size_t i = 0; i < std::min(max_bands, bands.size()); ++i) cand.push_back(std::move(bands[i]));
+  for (size_t i = 0; i < std::min(max_unions, unions.size()); ++i) cand.push_back(std::move(unions[i]));
+  return scan_bands(x, fs, fc, cand);
+}
+
+size_t spectrogram_len(double fs) {
+  size_t n = size_t(1) << static_cast<int>(std::nearbyint(std::log2(fs / 60e3)));
+  return std::max<size_t>(64, std::min<size_t>(n, 4096));
+}
+
+Band box_band(size_t n, double fs, double f_lo, double f_hi) {
+  Band b;
+  b.f_lo = f_lo;
+  b.f_hi = f_hi;
+  b.frame_len = spectrogram_len(fs);
+  const size_t m = std::max<size_t>(1, (n + b.frame_len - 1) / b.frame_len);  // the gate covers every sample
+  b.n_frames = static_cast<int64_t>(m);
+  b.frames.assign(m, 1);
+  return b;
+}
+
+std::vector<Link> scan_bands(const cfvec& x, double fs, double fc, const std::vector<Band>& bands,
+                             const ScanOpts& opts) {
+  std::vector<Link> links;
   std::vector<const Band*> cand;
-  for (size_t i = 0; i < std::min(max_bands, bands.size()); ++i) cand.push_back(&bands[i]);
-  for (size_t i = 0; i < std::min(max_unions, unions.size()); ++i) cand.push_back(&unions[i]);
+  for (const auto& b : bands) cand.push_back(&b);
   // numerology of every candidate (independent; two at a time: each holds a few large FFTs)
-  const auto nms = pmap(cand, [&](const Band* b) { return numerology(x, fs, fc, *b); }, std::min(2, threads()));
+  const auto nms =
+      pmap(cand, [&](const Band* b) { return numerology(x, fs, fc, *b, opts.box); }, std::min(2, threads()));
   cfvec xc;  // the mirrored capture, made once when needed
   std::vector<std::pair<double, double>> seen;
   for (size_t bi = 0; bi < cand.size(); ++bi) {
@@ -439,7 +472,7 @@ std::vector<Link> scan(const cfvec& x, double fs, double fc, size_t max_bands, s
     for (double c : clocks)
       for (bool inv : {false, true}) trials.push_back({c, inv});
     const auto res = pmap(trials, [&](const std::pair<double, bool>& t) {
-      return decode(x, xc, fs, fc, nm.center_hz, t.first, t.second);
+      return decode(x, xc, fs, fc, nm.center_hz, t.first, t.second, opts);
     });
     int best = -1;
     for (size_t t = 0; t < trials.size(); ++t)
@@ -461,7 +494,9 @@ std::vector<Link> scan(const cfvec& x, double fs, double fc, size_t max_bands, s
     ln.center_hz = np::median(cens) * 1e6;
     Link* dup = nullptr;
     for (auto& o : links)
-      if (std::fabs(o.center_hz - ln.center_hz) < 0.25 * ln.clock_hz && o.clock_hz == ln.clock_hz) {
+      // python: one link at two clock candidates (round value and measurement, within 1.5 %)
+      if (std::fabs(o.center_hz - ln.center_hz) < 0.25 * ln.clock_hz &&
+          std::fabs(o.clock_hz - ln.clock_hz) <= 0.015 * ln.clock_hz) {
         dup = &o;
         break;
       }

@@ -4,6 +4,8 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
+#include <tuple>
 #include <optional>
 #include <vector>
 
@@ -40,6 +42,8 @@ struct SliceOut {
   double f_act = 0;  // exact offset k0*fs/L
 };
 
+// round(f_off / fs * L): the centre bin of a slice; a slice depends on f_off only through it
+int64_t slice_k0(int64_t L, double fs, FOff f_off);
 // python _slice(X, fs, f_off, half_bw, out_fs, t_adv): FFT-domain slice with signed bin indexing
 SliceOut slice(const cfvec& X, double fs, FOff f_off, double half_bw, double out_fs, double t_adv = 0.0);
 
@@ -73,9 +77,28 @@ struct SymSpec {
   }
 };
 std::optional<SymSpec> sym_spec(const cfvec& z, int64_t start, int64_t N, int pad = 8);
+// python _sym_spec(..., memo): one refinement scores the same symbols of the same stream
+// several times (hypothesis score, then the first CFO/timing step); results are identical.
+// Keyed by the stream's data pointer: the streams must outlive the memo.
+struct SpecMemo {
+  std::map<std::tuple<const cf*, int64_t, int64_t>, std::optional<SymSpec>> m;
+};
+const SymSpec* sym_spec(const cfvec& z, int64_t start, int64_t N, SpecMemo* memo);
 
-// python _local_fft(x, fs, t0_us, t1_us, margin_us): fft of the segment and its start (us)
+// python _local_fft(x, fs, t0_us, t1_us, margin_us): fft of the segment and its start (us). Within a
+// LocalFftScope on x the transform of each segment is computed once and reused (the same values: a pure cache)
 std::pair<cfvec, double> local_fft(const cfvec& x, double fs, double t0_us, double t1_us, double margin_us);
+// While alive, local_fft calls on x share their transforms (one detect() run; x must outlive the scope)
+class LocalFftScope {
+ public:
+  explicit LocalFftScope(const cfvec& x);
+  ~LocalFftScope();
+  LocalFftScope(const LocalFftScope&) = delete;
+  LocalFftScope& operator=(const LocalFftScope&) = delete;
+
+ private:
+  const cfvec* x_;
+};
 
 // python _kmeans2(v) on float32 values
 std::pair<float, float> kmeans2(const fvec& v, int it = 20);

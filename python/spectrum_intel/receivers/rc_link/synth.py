@@ -327,6 +327,26 @@ def ble_adv_bits(adv_addr: bytes, adv_data: bytes, pdu_type=2, ch=37, tx_random=
     return pre + aa + _ble_whiten(pdu + _ble_crc_bits(pdu), ch)
 
 
+def ble_conn_bits(aa: int, crc_init: int, ch: int, llid=1, nesn=0, sn=0, md=0, payload: bytes = b""):
+    """Air bits of an LE 1M data-channel packet: preamble, access address aa, whitened header + payload + CRC-24 with
+    the connection's CRCInit (ble_conn.py; Core spec Vol 6 Part B 2.4)."""
+    def lsb(by):
+        return [(v >> i) & 1 for v in by for i in range(8)]
+    hdr = bytes([llid | (nesn << 2) | (sn << 3) | (md << 4), len(payload)])
+    pdu = lsb(hdr) + lsb(payload)
+    a = [(aa >> i) & 1 for i in range(32)]
+    pre = [a[0] ^ (i % 2 == 1) for i in range(8)]           # 0xAA / 0x55: alternates into the AA's first bit
+    return pre + a + _ble_whiten(pdu + _ble_crc_bits(pdu, crc_init), ch)
+
+
+def ble_conn_burst(aa: int, crc_init: int, ch: int, cfo_hz=0.0, fs=FS, rng=None, tail_bits=4, **pdu):
+    """GFSK 1 Mb/s, h 0.5, BT 0.5 connection packet (ble_conn_bits), the carrier held tail_bits after the CRC (the
+    ramp-down follows the packet)."""
+    b = ble_conn_bits(aa, crc_init, ch, **pdu)
+    return gfsk_burst(1e6, 250e3, bits=np.array(b + [b[-1]] * tail_bits, np.uint8), bt=0.5, cfo_hz=cfo_hz, fs=fs,
+                      rng=rng)
+
+
 def ble_adv_burst(adv_addr: bytes, adv_data: bytes, ch=37, cfo_hz=0.0, fs=FS, rng=None):
     """GFSK 1 Mb/s, h 0.5 (deviation 250 kHz), BT 0.5 advertising packet."""
     return gfsk_burst(1e6, 250e3, bits=np.array(ble_adv_bits(adv_addr, adv_data, ch=ch), np.uint8), bt=0.5,
@@ -408,11 +428,11 @@ def bayang_payload(kind="data", tx=b"\x11\x22\x33\x44\x55", sticks=(512, 512, 0,
     return bytes(p + [sum(p) & 0xFF])
 
 
-def xn297_burst(addr: bytes, payload: bytes, cfo_hz=0.0, fs=FS, rng=None, tail_bits=8):
+def xn297_burst(addr: bytes, payload: bytes, cfo_hz=0.0, fs=FS, rng=None, tail_bits=8, crc_xor=0):
     """XN297 packet (research, file 10): nRF-style 0x55 preamble, prefix 0x710F55, scrambled address / payload, CRC
     (length constant 0: unknown); GFSK 1 Mb/s, +-160 kHz [U], BT 0.5."""
     from .xn297 import PREFIX, encode
-    by = bytes([0x55, PREFIX >> 16, (PREFIX >> 8) & 0xFF, PREFIX & 0xFF]) + encode(addr, payload)
+    by = bytes([0x55, PREFIX >> 16, (PREFIX >> 8) & 0xFF, PREFIX & 0xFF]) + encode(addr, payload, crc_xor)
     bits = np.r_[np.array([(v >> (7 - i)) & 1 for v in by for i in range(8)], np.uint8), np.zeros(tail_bits, np.uint8)]
     return gfsk_burst(1e6, 160e3, bits=bits, bt=0.5, cfo_hz=cfo_hz, fs=fs, rng=rng)
 
@@ -485,9 +505,28 @@ def sik_packet_bits(netid: int, data: bytes, whitening="pn9_lsb_first", crc="ibm
     return np.array(pre + sync + list(np.unpackbits(w)), np.uint8)
 
 
-def sik_burst(netid: int, data: bytes, rate=64e3, dev_hz=63.75e3, cfo_hz=0.0, fs=FS, rng=None, **kw):
+def sik_golay_packet_bits(netid: int, data: bytes, whitening="pn9_lsb_first", preamble_nibbles=16):
+    """Air bits of a SiK ECC=1 packet (radio_transmit_golay): 1010 preamble, sync 0x2DD4, whitened [elen,
+    Golay{netid lo, netid hi, len}, Golay{crc lo, crc hi, len}, Golay(data padded to 3 bytes)], SiK crc16."""
+    from . import sik as SIK, sik_lowsnr as SL
+    data = bytes(data)
+    L = len(data)
+    rlen = (L + 2) // 3 * 3
+    crc = SL.crc16_sik(data)
+    pay = data + bytes(rlen - L)
+    body = (bytes([2 * (rlen + 6)]) + SL.golay_encode(bytes([netid & 0xFF, netid >> 8, L]))
+            + SL.golay_encode(bytes([crc & 0xFF, crc >> 8, L]))
+            + b"".join(SL.golay_encode(pay[i:i + 3]) for i in range(0, rlen, 3)))
+    w = np.frombuffer(body, np.uint8) ^ SIK.WHITEN[whitening][:len(body)]
+    pre = [1, 0] * (2 * preamble_nibbles)
+    sync = [(SIK.SYNC >> (15 - i)) & 1 for i in range(16)]
+    return np.array(pre + sync + list(np.unpackbits(w)), np.uint8)
+
+
+def sik_burst(netid: int, data: bytes, rate=64e3, dev_hz=63.75e3, cfo_hz=0.0, fs=FS, rng=None, ecc=False, **kw):
     """GFSK SiK packet (Si443x GFSK, BT 0.5, deviation = 625 Hz x reg 0x72)."""
-    return gfsk_burst(rate, dev_hz, bits=sik_packet_bits(netid, data, **kw), bt=0.5, cfo_hz=cfo_hz, fs=fs, rng=rng)
+    bits = sik_golay_packet_bits(netid, data, **kw) if ecc else sik_packet_bits(netid, data, **kw)
+    return gfsk_burst(rate, dev_hz, bits=bits, bt=0.5, cfo_hz=cfo_hz, fs=fs, rng=rng)
 
 
 # ---------------------------------------------------------------- links

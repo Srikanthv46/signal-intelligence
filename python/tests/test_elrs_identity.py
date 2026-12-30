@@ -1,5 +1,6 @@
 """ExpressLRS identity bit (research, PLAN R2a; research/drone_transmitters/07_elrs_details.md): on 2.4 GHz the SX1280
-inverts IQ when UID[5] bit 0 = 1 -> plugin field elrs_identity."""
+inverts IQ by UID[5] bit 0 -> plugin field elrs_identity. Sign measured on the bench (LR1121 34 links, SX1280 38
+receiver packets, 2026-12-21): iq_inverted <=> bit 0 = 0, at every 2.4 GHz LoRa rate (elrs.UID5_BIT0_WHEN_INVERTED)."""
 import numpy as np
 import pytest
 
@@ -18,4 +19,4 @@ def test_uid5_bit0_from_iq_polarity(inv):
     em = [e for e in D.detect(y, FS, FC) if "elrs" in e.label]
     assert em
     f = PLUGINS[0].summarise(em, None)["fields"]
-    assert f["elrs_identity"]["uid5_bit0"] == int(inv) and f["elrs_identity"]["packets"] == len(em)
+    assert f["elrs_identity"]["uid5_bit0"] == 1 - int(inv) and f["elrs_identity"]["packets"] == len(em)

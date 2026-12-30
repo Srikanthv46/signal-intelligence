@@ -9,8 +9,9 @@
     the ZC pair is tested at the CP peak and one symbol either side. A CP-correlated OFDM symbol in the 9-symbol
     layout's first slot means 9 symbols; none means 8. Field `droneid_frame`; 8-symbol frames are not
     payload-decoded.
-  - **Carrier fix:** the integer bin now comes from the DC dip summed over all the frame's symbols, re-sliced up to
-    3 times on the carrier. Bursts between the 3 MHz search slices were up to 35 bins (0.5 MHz) off.
+  - **Carrier (2026-12-23):** from the low-SNR verifier's bin (integer + half-bin) and the CP-phase fraction
+    nearest to it (see "Low SNR" below). The older DC-dip + re-slice estimate was 1–25 bins off below ~0 dB and is gone.
+  - Below CP score 0.45 the variant is not decided: `droneid_frame` = "undetermined (...; 9-symbol extent reported)".
   - Tests: `tests/test_droneid_frames.py` (10 / 3 dB, both variants).
 
 **Decodes** DroneID payloads (serial, GPS) through the external `droneid-decoder-reference` (`droneid_api`, a
@@ -114,3 +115,49 @@ Missed links found and fixed on 2026-10-10 (`tmpdata/`, not in testdata):
   tv_2p4_122710 10 MHz video to +30 dB added noise (it was lost from +15 dB). tv_5p8_125115 (Mini 2 at 1 m):
   at +10 dB one labelled video burst (14.9–16.1 ms) is now detected, but about 5 MHz high (5775.5 MHz) — a
   single weak burst lets the ZC test pass at a shifted carrier; at 0 dB its video is still not found.
+
+## Low SNR (2026-12-23, `research/lowsnr/notes_dji.md`)
+SNR is in-band (signal power over its on-windows / noise floor in its band, `bench/lowsnr/sweep.py`); a threshold is the lowest level passing in ≥ 2 of 3 noise seeds.
+- **DroneID trigger: ZC matched filter.** The old 9-symbol CP schedule score ≥ 0.2 sat at its own noise maximum
+  (~0.19–0.20), so bursts below about −5 dB never became candidates. Now, on each 15.36 MSps slice (every 3 MHz), a
+  matched filter on the root-600 ZC symbol body (1024 samples, ~30 dB gain) is computed from the slice spectrum;
+  greatest-of CFAR over 8192-sample blocks, peaks ≥ 13, at most 12 per slice. The 3 MHz grid loses ≤ 1.6 dB.
+- **Verifier:** both ZC symbols (roots 600 and 147, 2192 samples apart) over every integer bin |k| ≤ 110 and half-bin
+  offsets 0 / 0.5, ±6 samples of timing. Accept when the weaker root ≥ 0.15, the sum ≥ 0.34 and weaker ≥ 0.6 ×
+  stronger (noise ~0.17 each; a one-root interferer next to O2 video is rejected).
+- **Frame start** = verifier ZC body − 3368 samples, refined to the CP schedule's peak (±8) where its score ≥ 0.2;
+  the whole frame must lie in the block. **Variant** (9 / 8 symbols) only when the CP score ≥ 0.45, else
+  undetermined. **Decode** runs for 9-symbol frames, and for undetermined ones when the mean ZC correlation ≥ 0.3.
+- **New features:** `sync` (`zc_pair` = the classic ZC test also passes; `zc_matched_filter` = below it, confidence
+  0.75; classic 0.85, decoded 0.99), `zc_mf` (verifier correlations). The plugin gives the model-block reason for an
+  undetermined frame.
+- **Video segmentation from the TDD frame template:** when the per-symbol CP test finds no run (below about −3 dB),
+  the per-symbol evidence is summed over the frames of the block (2.5 / 5 ms), the best contiguous frame region is
+  found (region z ≥ 6.5; 0/200 false on Gaussian noise), and every frame where its own z ≥ 2.5 is a burst. Feature
+  `segmentation` = "frame_template (...)".
+- **Slot-repetition ZC evidence (O2 / O3, 15 kHz):** `_rep_evidence` correlates each slot position with the same
+  position 1, 2, 3, 5 and 10 slots later; the strongest position gives the ZC symbol and the residual CFO; all copies
+  are de-rotated and averaged, then the exact ZC test runs on the average (carrier shifts −5 / 0 / +5 bins). Needs
+  ≥ 4 pairs. Used when the classic evidence fails, and for 15 kHz scan candidates with fold z 6–8 (`Z_WEAK` 6). It
+  reports a link only when the exact ZC test passes.
+- **Coarse-to-fine scan (speed):** every 3rd scan centre first; the full 1 / 2 MHz grid only within 3 centres of a
+  coarse centre with fold z ≥ 0.65 × the scan threshold.
+- **Results.** DroneID detect −3 → −13 dB (X4 capture, 2/3 seeds), decode 0 dB kept; synthetic DroneID 6/6 at
+  −12 dB, 5/6 at −13 / −14, 0/6 at −16, no false on noise, carrier error < 2.2 kHz. Synthetic O2 20 MHz (root 1025)
+  −9 dB (was > −6). Real video unchanged: O2 −3 dB, O4 0 dB; RC uplink 6 dB. Python ~10–13 s per block (2–3× faster),
+  C++ 3–7 s.
+- **Limits:** not milliseconds; video below −3 dB on real captures needs a coherent slot-repetition scan as the
+  trigger (and O4 frame-start ZC-601 evidence); RC uplink unchanged (core `ofdm15k` gates); DroneID payloads below
+  0 dB fail in the external decoder. Tests: `tests/test_dji_lowsnr.py`, `tests/test_droneid_frames.py`.
+
+## ZC roots are not a link identity (2026-12-28)
+
+The video ZC root and the RC uplink ZC root are `partial` identity tokens (`dji.o2.video_root`, `dji.o2.uplink_root`
+in `identifiers.partial_ids`, see `receivers/rc_link/README.md` "Identity"): they may split two links, but they never
+group detections into one link.
+- The video root of one drone changes with its video bandwidth mode. On the 2026-12-23 fmcomms5 flights (61 of 61
+  blocks): flight 1 at 20 MHz root 122, at 10 MHz root 502; flight 2 423 / 214; flight 3 154 / 399.
+- Root values repeat across pairings: 502 and 399 also appear on the 2026-12-05 four-drone testdata
+  (`LIVE_DJI_O2_MINI2SE_X4_2437MHz`), and re-pairing one drone gave 375, 399, 399, 375.
+- The root is a correlation result, not a CRC. The uplink root has only 72 values.
+Signals with DroneID content (`droneid_frame`, `serial`) give no identity token at all (by design).

@@ -2579,10 +2579,30 @@
   {
    "mode": "2g4_500hz",
    "inv": true,
-   "out": null
+   "out": 0
   },
   {
    "mode": "2g4_500hz",
+   "inv": false,
+   "out": 1
+  },
+  {
+   "mode": "2g4_100hz_8ch",
+   "inv": true,
+   "out": 0
+  },
+  {
+   "mode": "2g4_100hz_8ch",
+   "inv": false,
+   "out": 1
+  },
+  {
+   "mode": "900_100hz",
+   "inv": true,
+   "out": null
+  },
+  {
+   "mode": "900_100hz",
    "inv": false,
    "out": null
   }
@@ -2807,6 +2827,1886 @@
   "labels": [
    "elrs_lora_sf7_bw812.5k",
    "elrs_lora_sf7_bw812.5k"
+  ]
+ },
+ "capture_gemini": {
+  "fs": 46080000.0,
+  "fc": 2439400000.0,
+  "decoded": [
+   {
+    "protocol": "ExpressLRS",
+    "ota": "OTA4",
+    "packet_type": "RCDATA / LINKSTATS",
+    "payload_hex": "340002f83f8078ab",
+    "crc_ok": null,
+    "crc_basis": "single",
+    "cr": "4/8 LI",
+    "ldro": false,
+    "sync_word": null,
+    "implicit_header": true,
+    "fec_corrected": 0,
+    "fec_detected_errors": 0,
+    "nonce_offset": null,
+    "nonce": null,
+    "role": "control",
+    "role_certainty": "high",
+    "role_basis": "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot",
+    "direction": "uplink",
+    "air_mode": "2g4_50hz",
+    "link": {
+     "mode": "2g4_50hz",
+     "interval_us": 20000,
+     "ota": "OTA4",
+     "packets": 2,
+     "verified_by": null,
+     "crc_seed_uid4_xor_version": "0x27 (low 6 bits, unverified)",
+     "role_basis": "single packets (fewer than 3 in the block, CRC not checkable alone): slot parity from the CRC seed and UID5 bit 0 from the IQ polarity, then the packet's content"
+    },
+    "fields": {
+     "kind": "RC data",
+     "channels_10bit": [
+      512,
+      512,
+      1023,
+      512
+     ],
+     "channels_us": [
+      1500,
+      1500,
+      2012,
+      1500
+     ],
+     "switches": 120,
+     "armed": false
+    },
+    "gemini": {
+     "pair_channel": 59,
+     "pair_mhz": 2459.4162,
+     "payload_match": true,
+     "note": "the same packet sent at the same instant half the band away: a two-radio (Gemini) transmitter"
+    }
+   },
+   {
+    "protocol": "ExpressLRS",
+    "ota": "OTA4",
+    "packet_type": "RCDATA / LINKSTATS",
+    "payload_hex": "340002f83f8078ab",
+    "crc_ok": null,
+    "crc_basis": "single",
+    "cr": "4/8 LI",
+    "ldro": false,
+    "sync_word": null,
+    "implicit_header": true,
+    "fec_corrected": 0,
+    "fec_detected_errors": 0,
+    "nonce_offset": null,
+    "nonce": null,
+    "role": "control",
+    "role_certainty": "high",
+    "role_basis": "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot",
+    "direction": "uplink",
+    "air_mode": "2g4_50hz",
+    "link": {
+     "mode": "2g4_50hz",
+     "interval_us": 20000,
+     "ota": "OTA4",
+     "packets": 2,
+     "verified_by": null,
+     "crc_seed_uid4_xor_version": "0x27 (low 6 bits, unverified)",
+     "role_basis": "single packets (fewer than 3 in the block, CRC not checkable alone): slot parity from the CRC seed and UID5 bit 0 from the IQ polarity, then the packet's content"
+    },
+    "fields": {
+     "kind": "RC data",
+     "channels_10bit": [
+      512,
+      512,
+      1023,
+      512
+     ],
+     "channels_us": [
+      1500,
+      1500,
+      2012,
+      1500
+     ],
+     "switches": 120,
+     "armed": false
+    },
+    "gemini": {
+     "pair_channel": 19,
+     "pair_mhz": 2419.416,
+     "payload_match": true,
+     "note": "the same packet sent at the same instant half the band away: a two-radio (Gemini) transmitter"
+    }
+   }
+  ],
+  "labels": [
+   "elrs_lora_sf8_bw812.5k",
+   "elrs_lora_sf8_bw812.5k"
+  ]
+ },
+ "li_partial": [
+  {
+   "vals": [
+    45,
+    53,
+    77,
+    121,
+    21,
+    109,
+    89,
+    61,
+    34,
+    10,
+    72,
+    5,
+    124,
+    33,
+    62,
+    28,
+    52
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 13,
+   "out": null
+  },
+  {
+   "vals": [
+    45,
+    53,
+    85,
+    121,
+    21,
+    109,
+    89,
+    61,
+    34,
+    10,
+    72,
+    5,
+    124,
+    33,
+    62,
+    28,
+    52
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 13,
+   "out": null
+  },
+  {
+   "vals": [
+    45,
+    53,
+    77,
+    121,
+    21,
+    109,
+    89,
+    61,
+    34,
+    10,
+    72,
+    5,
+    124,
+    33,
+    62,
+    28,
+    52,
+    115
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "4dc7629b77b558164ba19efb3e",
+    "errs": 0,
+    "checked": 6,
+    "unchecked": 86,
+    "weak": 26,
+    "present": 18,
+    "needed": 32
+   }
+  },
+  {
+   "vals": [
+    45,
+    53,
+    85,
+    121,
+    21,
+    109,
+    89,
+    61,
+    34,
+    10,
+    72,
+    5,
+    124,
+    33,
+    62,
+    28,
+    52,
+    115
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "4dc7629b77b459164ba19efb3e",
+    "errs": 0,
+    "checked": 6,
+    "unchecked": 86,
+    "weak": 26,
+    "present": 18,
+    "needed": 32
+   }
+  },
+  {
+   "vals": [
+    45,
+    53,
+    77,
+    121,
+    21,
+    109,
+    89,
+    61,
+    34,
+    10,
+    72,
+    5,
+    124,
+    33,
+    62,
+    28,
+    52,
+    115,
+    104,
+    26,
+    111,
+    44,
+    76,
+    7,
+    42,
+    97,
+    4,
+    44,
+    62
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "4dc7629b77b558164ba19efb3e",
+    "errs": 0,
+    "checked": 78,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 29,
+    "needed": 32
+   }
+  },
+  {
+   "vals": [
+    45,
+    53,
+    85,
+    121,
+    21,
+    109,
+    89,
+    61,
+    34,
+    10,
+    72,
+    5,
+    124,
+    33,
+    62,
+    28,
+    52,
+    115,
+    104,
+    26,
+    111,
+    44,
+    76,
+    7,
+    42,
+    97,
+    4,
+    44,
+    62
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "4dc7629b77b459164ba19efb3e",
+    "errs": 4,
+    "checked": 78,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 29,
+    "needed": 32
+   }
+  },
+  {
+   "vals": [
+    45,
+    53,
+    77,
+    121,
+    21,
+    109,
+    89,
+    61,
+    34,
+    10,
+    72,
+    5,
+    124,
+    33,
+    62,
+    28,
+    52,
+    115,
+    104,
+    26,
+    111,
+    44,
+    76,
+    7,
+    42,
+    97,
+    4,
+    44,
+    62,
+    37,
+    71,
+    100
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "4dc7629b77b558164ba19efb3e",
+    "errs": 0,
+    "checked": 78,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 32,
+    "needed": 32
+   }
+  },
+  {
+   "vals": [
+    45,
+    53,
+    85,
+    121,
+    21,
+    109,
+    89,
+    61,
+    34,
+    10,
+    72,
+    5,
+    124,
+    33,
+    62,
+    28,
+    52,
+    115,
+    104,
+    26,
+    111,
+    44,
+    76,
+    7,
+    42,
+    97,
+    4,
+    44,
+    62,
+    37,
+    71,
+    100
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "4dc7629b77b459164ba19efb3e",
+    "errs": 4,
+    "checked": 78,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 32,
+    "needed": 32
+   }
+  },
+  {
+   "vals": [
+    9,
+    49,
+    101,
+    13,
+    17,
+    77,
+    113,
+    97,
+    34,
+    119,
+    98
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 8,
+   "out": null
+  },
+  {
+   "vals": [
+    9,
+    49,
+    109,
+    13,
+    17,
+    77,
+    113,
+    97,
+    34,
+    119,
+    98
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 8,
+   "out": null
+  },
+  {
+   "vals": [
+    9,
+    49,
+    101,
+    13,
+    17,
+    77,
+    113,
+    97,
+    34,
+    119,
+    98,
+    33
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 8,
+   "out": {
+    "payload": "6cf21cb3f5eaade4",
+    "errs": 0,
+    "checked": 4,
+    "unchecked": 52,
+    "weak": 16,
+    "present": 12,
+    "needed": 21
+   }
+  },
+  {
+   "vals": [
+    9,
+    49,
+    109,
+    13,
+    17,
+    77,
+    113,
+    97,
+    34,
+    119,
+    98,
+    33
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 8,
+   "out": {
+    "payload": "6cf21cb3f5fbade4",
+    "errs": 0,
+    "checked": 4,
+    "unchecked": 52,
+    "weak": 16,
+    "present": 12,
+    "needed": 21
+   }
+  },
+  {
+   "vals": [
+    9,
+    49,
+    101,
+    13,
+    17,
+    77,
+    113,
+    97,
+    34,
+    119,
+    98,
+    33,
+    16,
+    77,
+    80,
+    16,
+    121,
+    77
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 8,
+   "out": {
+    "payload": "6cf21cb3f5eaade4",
+    "errs": 0,
+    "checked": 46,
+    "unchecked": 0,
+    "weak": 2,
+    "present": 18,
+    "needed": 21
+   }
+  },
+  {
+   "vals": [
+    9,
+    49,
+    109,
+    13,
+    17,
+    77,
+    113,
+    97,
+    34,
+    119,
+    98,
+    33,
+    16,
+    77,
+    80,
+    16,
+    121,
+    77
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 8,
+   "out": {
+    "payload": "6cf21cb3f5fbade4",
+    "errs": 4,
+    "checked": 46,
+    "unchecked": 0,
+    "weak": 2,
+    "present": 18,
+    "needed": 21
+   }
+  },
+  {
+   "vals": [
+    9,
+    49,
+    101,
+    13,
+    17,
+    77,
+    113,
+    97,
+    34,
+    119,
+    98,
+    33,
+    16,
+    77,
+    80,
+    16,
+    121,
+    77,
+    6,
+    8,
+    11
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 8,
+   "out": {
+    "payload": "6cf21cb3f5eaade4",
+    "errs": 0,
+    "checked": 48,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 21,
+    "needed": 21
+   }
+  },
+  {
+   "vals": [
+    9,
+    49,
+    109,
+    13,
+    17,
+    77,
+    113,
+    97,
+    34,
+    119,
+    98,
+    33,
+    16,
+    77,
+    80,
+    16,
+    121,
+    77,
+    6,
+    8,
+    11
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 8,
+   "out": {
+    "payload": "6cf21cb3f5fbade4",
+    "errs": 4,
+    "checked": 48,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 21,
+    "needed": 21
+   }
+  },
+  {
+   "vals": [
+    37,
+    21,
+    41,
+    69,
+    65,
+    93,
+    85,
+    97,
+    95,
+    11,
+    26
+   ],
+   "sf": 7,
+   "cw": 6,
+   "n": 8,
+   "out": null
+  },
+  {
+   "vals": [
+    37,
+    21,
+    49,
+    69,
+    65,
+    93,
+    85,
+    97,
+    95,
+    11,
+    26
+   ],
+   "sf": 7,
+   "cw": 6,
+   "n": 8,
+   "out": null
+  },
+  {
+   "vals": [
+    37,
+    21,
+    41,
+    69,
+    65,
+    93,
+    85,
+    97,
+    95,
+    11,
+    26,
+    35
+   ],
+   "sf": 7,
+   "cw": 6,
+   "n": 8,
+   "out": {
+    "payload": "32c1ac81fed835fb",
+    "errs": 0,
+    "checked": 4,
+    "unchecked": 52,
+    "weak": 16,
+    "present": 12,
+    "needed": 16
+   }
+  },
+  {
+   "vals": [
+    37,
+    21,
+    49,
+    69,
+    65,
+    93,
+    85,
+    97,
+    95,
+    11,
+    26,
+    35
+   ],
+   "sf": 7,
+   "cw": 6,
+   "n": 8,
+   "out": {
+    "payload": "32c1ac81fed934fb",
+    "errs": 0,
+    "checked": 4,
+    "unchecked": 52,
+    "weak": 16,
+    "present": 12,
+    "needed": 16
+   }
+  },
+  {
+   "vals": [
+    37,
+    21,
+    41,
+    69,
+    65,
+    93,
+    85,
+    97,
+    95,
+    11,
+    26,
+    35,
+    120
+   ],
+   "sf": 7,
+   "cw": 6,
+   "n": 8,
+   "out": {
+    "payload": "32c1ac81fed835fb",
+    "errs": 0,
+    "checked": 11,
+    "unchecked": 31,
+    "weak": 16,
+    "present": 13,
+    "needed": 16
+   }
+  },
+  {
+   "vals": [
+    37,
+    21,
+    49,
+    69,
+    65,
+    93,
+    85,
+    97,
+    95,
+    11,
+    26,
+    35,
+    120
+   ],
+   "sf": 7,
+   "cw": 6,
+   "n": 8,
+   "out": {
+    "payload": "32c1ac81fed934fb",
+    "errs": 1,
+    "checked": 11,
+    "unchecked": 31,
+    "weak": 16,
+    "present": 13,
+    "needed": 16
+   }
+  },
+  {
+   "vals": [
+    37,
+    21,
+    41,
+    69,
+    65,
+    93,
+    85,
+    97,
+    95,
+    11,
+    26,
+    35,
+    120,
+    28,
+    110,
+    37
+   ],
+   "sf": 7,
+   "cw": 6,
+   "n": 8,
+   "out": {
+    "payload": "32c1ac81fed835fb",
+    "errs": 0,
+    "checked": 32,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 16,
+    "needed": 16
+   }
+  },
+  {
+   "vals": [
+    37,
+    21,
+    49,
+    69,
+    65,
+    93,
+    85,
+    97,
+    95,
+    11,
+    26,
+    35,
+    120,
+    28,
+    110,
+    37
+   ],
+   "sf": 7,
+   "cw": 6,
+   "n": 8,
+   "out": {
+    "payload": "32c1ac81fed934fb",
+    "errs": 2,
+    "checked": 32,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 16,
+    "needed": 16
+   }
+  },
+  {
+   "vals": [
+    1,
+    1,
+    7,
+    8,
+    26,
+    27,
+    13,
+    25,
+    15,
+    28,
+    11,
+    23,
+    8,
+    5,
+    29,
+    23,
+    14,
+    5,
+    5,
+    28,
+    19,
+    15
+   ],
+   "sf": 5,
+   "cw": 8,
+   "n": 13,
+   "out": null
+  },
+  {
+   "vals": [
+    1,
+    1,
+    15,
+    8,
+    26,
+    27,
+    13,
+    25,
+    15,
+    28,
+    11,
+    23,
+    8,
+    5,
+    29,
+    23,
+    14,
+    5,
+    5,
+    28,
+    19,
+    15
+   ],
+   "sf": 5,
+   "cw": 8,
+   "n": 13,
+   "out": null
+  },
+  {
+   "vals": [
+    1,
+    1,
+    7,
+    8,
+    26,
+    27,
+    13,
+    25,
+    15,
+    28,
+    11,
+    23,
+    8,
+    5,
+    29,
+    23,
+    14,
+    5,
+    5,
+    28,
+    19,
+    15,
+    12
+   ],
+   "sf": 5,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "da5fb2c838422f76f46357ec70",
+    "errs": 0,
+    "checked": 1,
+    "unchecked": 101,
+    "weak": 26,
+    "present": 23,
+    "needed": 44
+   }
+  },
+  {
+   "vals": [
+    1,
+    1,
+    15,
+    8,
+    26,
+    27,
+    13,
+    25,
+    15,
+    28,
+    11,
+    23,
+    8,
+    5,
+    29,
+    23,
+    14,
+    5,
+    5,
+    28,
+    19,
+    15,
+    12
+   ],
+   "sf": 5,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "da4eb2c838422f76f46357ec70",
+    "errs": 0,
+    "checked": 1,
+    "unchecked": 101,
+    "weak": 26,
+    "present": 23,
+    "needed": 44
+   }
+  },
+  {
+   "vals": [
+    1,
+    1,
+    7,
+    8,
+    26,
+    27,
+    13,
+    25,
+    15,
+    28,
+    11,
+    23,
+    8,
+    5,
+    29,
+    23,
+    14,
+    5,
+    5,
+    28,
+    19,
+    15,
+    12,
+    27,
+    16,
+    31,
+    11,
+    19,
+    30,
+    10,
+    18,
+    11,
+    7,
+    12,
+    0,
+    2,
+    12,
+    20,
+    30,
+    26,
+    23
+   ],
+   "sf": 5,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "da5fb2c838422f76f46357ec70",
+    "errs": 0,
+    "checked": 78,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 41,
+    "needed": 44
+   }
+  },
+  {
+   "vals": [
+    1,
+    1,
+    15,
+    8,
+    26,
+    27,
+    13,
+    25,
+    15,
+    28,
+    11,
+    23,
+    8,
+    5,
+    29,
+    23,
+    14,
+    5,
+    5,
+    28,
+    19,
+    15,
+    12,
+    27,
+    16,
+    31,
+    11,
+    19,
+    30,
+    10,
+    18,
+    11,
+    7,
+    12,
+    0,
+    2,
+    12,
+    20,
+    30,
+    26,
+    23
+   ],
+   "sf": 5,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "da4eb2c838422f76f46357ec70",
+    "errs": 4,
+    "checked": 78,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 41,
+    "needed": 44
+   }
+  },
+  {
+   "vals": [
+    1,
+    1,
+    7,
+    8,
+    26,
+    27,
+    13,
+    25,
+    15,
+    28,
+    11,
+    23,
+    8,
+    5,
+    29,
+    23,
+    14,
+    5,
+    5,
+    28,
+    19,
+    15,
+    12,
+    27,
+    16,
+    31,
+    11,
+    19,
+    30,
+    10,
+    18,
+    11,
+    7,
+    12,
+    0,
+    2,
+    12,
+    20,
+    30,
+    26,
+    23,
+    21,
+    7,
+    1
+   ],
+   "sf": 5,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "da5fb2c838422f76f46357ec70",
+    "errs": 0,
+    "checked": 78,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 44,
+    "needed": 44
+   }
+  },
+  {
+   "vals": [
+    1,
+    1,
+    15,
+    8,
+    26,
+    27,
+    13,
+    25,
+    15,
+    28,
+    11,
+    23,
+    8,
+    5,
+    29,
+    23,
+    14,
+    5,
+    5,
+    28,
+    19,
+    15,
+    12,
+    27,
+    16,
+    31,
+    11,
+    19,
+    30,
+    10,
+    18,
+    11,
+    7,
+    12,
+    0,
+    2,
+    12,
+    20,
+    30,
+    26,
+    23,
+    21,
+    7,
+    1
+   ],
+   "sf": 5,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "da4eb2c838422f76f46357ec70",
+    "errs": 4,
+    "checked": 78,
+    "unchecked": 0,
+    "weak": 0,
+    "present": 44,
+    "needed": 44
+   }
+  },
+  {
+   "vals": [
+    17,
+    101,
+    121,
+    77,
+    121,
+    85,
+    49,
+    37,
+    104,
+    66,
+    55,
+    39,
+    25,
+    93,
+    54,
+    39,
+    8,
+    88,
+    109,
+    66,
+    62,
+    94
+   ],
+   "sf": 7,
+   "cw": 8,
+   "n": 13,
+   "out": {
+    "payload": "09510000000000000000005ea9",
+    "errs": 0,
+    "checked": 34,
+    "unchecked": 18,
+    "weak": 26,
+    "present": 22,
+    "needed": 32
+   }
+  }
+ ],
+ "ota8": [
+  {
+   "hex": "e0895b011f7cf0c1071f7c301a",
+   "typ": 0,
+   "body": "895b011f7cf0c1071f7c",
+   "hi": 56,
+   "nonce": 44,
+   "init": 10160,
+   "up": {
+    "kind": "RC data",
+    "stubborn_ack": 0,
+    "uplink_power_level": 5,
+    "is_high_aux": true,
+    "armed": true,
+    "channels_10bit_low": [
+     905,
+     86,
+     496,
+     496
+    ],
+    "channels_10bit_high": [
+     496,
+     496,
+     496,
+     496
+    ],
+    "channels_us_low": [
+     2011,
+     988,
+     1500,
+     1500
+    ],
+    "channels_us_high": [
+     1500,
+     1500,
+     1500,
+     1500
+    ],
+    "channel_blocks": "CH1-4 + CH9-12 (12-channel mode) or CH9-12 + CH13-16 (16-channel mode)"
+   },
+   "down": {
+    "kind": "link statistics",
+    "package_index": 28,
+    "stubborn_ack": 0,
+    "uplink_rssi1_dbm": -9,
+    "antenna": 1,
+    "uplink_rssi2_dbm": -91,
+    "model_match": false,
+    "uplink_lq": 1,
+    "true_diversity": false,
+    "snr_raw": 31,
+    "payload_hex": "7cf0c1071f7c"
+   },
+   "role": [
+    [
+     "unknown",
+     "type 0 in an even slot: RC data from the handset (telemetry ratio sparser than 1:2) or link statistics from the receiver; one OTA8 packet cannot tell them apart"
+    ],
+    [
+     "control",
+     "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot"
+    ]
+   ]
+  },
+  {
+   "hex": "e0895b011f7cf0c1071f7ca321",
+   "typ": 0,
+   "body": "895b011f7cf0c1071f7c",
+   "hi": 56,
+   "nonce": 45,
+   "init": 10161,
+   "up": {
+    "kind": "RC data",
+    "stubborn_ack": 0,
+    "uplink_power_level": 5,
+    "is_high_aux": true,
+    "armed": true,
+    "channels_10bit_low": [
+     905,
+     86,
+     496,
+     496
+    ],
+    "channels_10bit_high": [
+     496,
+     496,
+     496,
+     496
+    ],
+    "channels_us_low": [
+     2011,
+     988,
+     1500,
+     1500
+    ],
+    "channels_us_high": [
+     1500,
+     1500,
+     1500,
+     1500
+    ],
+    "channel_blocks": "CH1-4 + CH9-12 (12-channel mode) or CH9-12 + CH13-16 (16-channel mode)"
+   },
+   "down": {
+    "kind": "link statistics",
+    "package_index": 28,
+    "stubborn_ack": 0,
+    "uplink_rssi1_dbm": -9,
+    "antenna": 1,
+    "uplink_rssi2_dbm": -91,
+    "model_match": false,
+    "uplink_lq": 1,
+    "true_diversity": false,
+    "snr_raw": 31,
+    "payload_hex": "7cf0c1071f7c"
+   },
+   "role": [
+    [
+     "control",
+     "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot"
+    ],
+    [
+     "unknown",
+     "type 0 in an even slot: RC data from the handset (telemetry ratio sparser than 1:2) or link statistics from the receiver; one OTA8 packet cannot tell them apart"
+    ]
+   ]
+  },
+  {
+   "hex": "a0f0c1c71e7c89276e45e2811a",
+   "typ": 0,
+   "body": "f0c1c71e7c89276e45e2",
+   "hi": 40,
+   "nonce": 44,
+   "init": 10160,
+   "up": {
+    "kind": "RC data",
+    "stubborn_ack": 0,
+    "uplink_power_level": 5,
+    "is_high_aux": false,
+    "armed": true,
+    "channels_10bit_low": [
+     496,
+     496,
+     492,
+     496
+    ],
+    "channels_10bit_high": [
+     905,
+     905,
+     86,
+     905
+    ],
+    "channels_us_low": [
+     1500,
+     1500,
+     1495,
+     1500
+    ],
+    "channels_us_high": [
+     2011,
+     2011,
+     988,
+     2011
+    ],
+    "channel_blocks": "CH1-4 + CH5-8"
+   },
+   "down": {
+    "kind": "link statistics",
+    "package_index": 20,
+    "stubborn_ack": 0,
+    "uplink_rssi1_dbm": -112,
+    "antenna": 1,
+    "uplink_rssi2_dbm": -65,
+    "model_match": true,
+    "uplink_lq": 71,
+    "true_diversity": true,
+    "snr_raw": 30,
+    "payload_hex": "7c89276e45e2"
+   },
+   "role": [
+    [
+     "unknown",
+     "type 0 in an even slot: RC data from the handset (telemetry ratio sparser than 1:2) or link statistics from the receiver; one OTA8 packet cannot tell them apart"
+    ],
+    [
+     "control",
+     "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot"
+    ]
+   ]
+  },
+  {
+   "hex": "a0f0c1c71e7c89276e45e21221",
+   "typ": 0,
+   "body": "f0c1c71e7c89276e45e2",
+   "hi": 40,
+   "nonce": 45,
+   "init": 10161,
+   "up": {
+    "kind": "RC data",
+    "stubborn_ack": 0,
+    "uplink_power_level": 5,
+    "is_high_aux": false,
+    "armed": true,
+    "channels_10bit_low": [
+     496,
+     496,
+     492,
+     496
+    ],
+    "channels_10bit_high": [
+     905,
+     905,
+     86,
+     905
+    ],
+    "channels_us_low": [
+     1500,
+     1500,
+     1495,
+     1500
+    ],
+    "channels_us_high": [
+     2011,
+     2011,
+     988,
+     2011
+    ],
+    "channel_blocks": "CH1-4 + CH5-8"
+   },
+   "down": {
+    "kind": "link statistics",
+    "package_index": 20,
+    "stubborn_ack": 0,
+    "uplink_rssi1_dbm": -112,
+    "antenna": 1,
+    "uplink_rssi2_dbm": -65,
+    "model_match": true,
+    "uplink_lq": 71,
+    "true_diversity": true,
+    "snr_raw": 30,
+    "payload_hex": "7c89276e45e2"
+   },
+   "role": [
+    [
+     "control",
+     "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot"
+    ],
+    [
+     "unknown",
+     "type 0 in an even slot: RC data from the handset (telemetry ratio sparser than 1:2) or link statistics from the receiver; one OTA8 packet cannot tell them apart"
+    ]
+   ]
+  },
+  {
+   "hex": "09510000000000000000009def",
+   "typ": 1,
+   "body": "51000000000000000000",
+   "hi": 2,
+   "nonce": 44,
+   "init": 10160,
+   "up": {
+    "kind": "data",
+    "package_index": 1,
+    "stubborn_ack": 0,
+    "payload_hex": "51000000000000000000"
+   },
+   "down": {
+    "kind": "data",
+    "package_index": 1,
+    "stubborn_ack": 0,
+    "payload_hex": "51000000000000000000"
+   },
+   "role": [
+    [
+     "telemetry",
+     "data chunk in an even slot: the receiver's telemetry slot (a handset data burst would also fit; none seen on the bench)"
+    ],
+    [
+     "control",
+     "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot"
+    ]
+   ]
+  },
+  {
+   "hex": "09510000000000000000000ed4",
+   "typ": 1,
+   "body": "51000000000000000000",
+   "hi": 2,
+   "nonce": 45,
+   "init": 10161,
+   "up": {
+    "kind": "data",
+    "package_index": 1,
+    "stubborn_ack": 0,
+    "payload_hex": "51000000000000000000"
+   },
+   "down": {
+    "kind": "data",
+    "package_index": 1,
+    "stubborn_ack": 0,
+    "payload_hex": "51000000000000000000"
+   },
+   "role": [
+    [
+     "control",
+     "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot"
+    ],
+    [
+     "telemetry",
+     "data chunk in an even slot: the receiver's telemetry slot (a handset data burst would also fit; none seen on the bench)"
+    ]
+   ]
+  },
+  {
+   "hex": "2c3041641e0000000000006e72",
+   "typ": 0,
+   "body": "3041641e000000000000",
+   "hi": 11,
+   "nonce": 44,
+   "init": 10160,
+   "up": {
+    "kind": "RC data",
+    "stubborn_ack": 1,
+    "uplink_power_level": 6,
+    "is_high_aux": false,
+    "armed": false,
+    "channels_10bit_low": [
+     304,
+     272,
+     486,
+     0
+    ],
+    "channels_10bit_high": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "channels_us_low": [
+     1260,
+     1220,
+     1488,
+     880
+    ],
+    "channels_us_high": [
+     880,
+     880,
+     880,
+     880
+    ],
+    "channel_blocks": "CH1-4 + CH5-8"
+   },
+   "down": {
+    "kind": "link statistics",
+    "package_index": 5,
+    "stubborn_ack": 1,
+    "uplink_rssi1_dbm": -48,
+    "antenna": 0,
+    "uplink_rssi2_dbm": -65,
+    "model_match": false,
+    "uplink_lq": 100,
+    "true_diversity": false,
+    "snr_raw": 30,
+    "payload_hex": "000000000000"
+   },
+   "role": [
+    [
+     "unknown",
+     "type 0 in an even slot: RC data from the handset (telemetry ratio sparser than 1:2) or link statistics from the receiver; one OTA8 packet cannot tell them apart"
+    ],
+    [
+     "control",
+     "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot"
+    ]
+   ]
+  },
+  {
+   "hex": "2c3041641e000000000000fd49",
+   "typ": 0,
+   "body": "3041641e000000000000",
+   "hi": 11,
+   "nonce": 45,
+   "init": 10161,
+   "up": {
+    "kind": "RC data",
+    "stubborn_ack": 1,
+    "uplink_power_level": 6,
+    "is_high_aux": false,
+    "armed": false,
+    "channels_10bit_low": [
+     304,
+     272,
+     486,
+     0
+    ],
+    "channels_10bit_high": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "channels_us_low": [
+     1260,
+     1220,
+     1488,
+     880
+    ],
+    "channels_us_high": [
+     880,
+     880,
+     880,
+     880
+    ],
+    "channel_blocks": "CH1-4 + CH5-8"
+   },
+   "down": {
+    "kind": "link statistics",
+    "package_index": 5,
+    "stubborn_ack": 1,
+    "uplink_rssi1_dbm": -48,
+    "antenna": 0,
+    "uplink_rssi2_dbm": -65,
+    "model_match": false,
+    "uplink_lq": 100,
+    "true_diversity": false,
+    "snr_raw": 30,
+    "payload_hex": "000000000000"
+   },
+   "role": [
+    [
+     "control",
+     "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot"
+    ],
+    [
+     "unknown",
+     "type 0 in an even slot: RC data from the handset (telemetry ratio sparser than 1:2) or link statistics from the receiver; one OTA8 packet cannot tell them apart"
+    ]
+   ]
+  }
+ ],
+ "capture_ota8": {
+  "fs": 7680000.0,
+  "fc": 2440000000.0,
+  "decoded": [
+   {
+    "protocol": "ExpressLRS",
+    "ota": "OTA8",
+    "packet_type": "RCDATA / LINKSTATS",
+    "payload_hex": "e0895b011f7cf0c1071f7cefcf",
+    "crc_ok": null,
+    "crc_basis": "single",
+    "cr": "4/8 LI",
+    "ldro": false,
+    "sync_word": null,
+    "implicit_header": true,
+    "fec_corrected": 0,
+    "fec_detected_errors": 0,
+    "nonce_offset": null,
+    "nonce": null,
+    "role": "control",
+    "role_certainty": "high",
+    "role_basis": "odd slot (CRC seed ^ UID5 bit 0 from the IQ polarity): the receiver never transmits in an odd slot",
+    "direction": "uplink",
+    "air_mode": "2g4_100hz_8ch",
+    "link": {
+     "mode": "2g4_100hz_8ch",
+     "interval_us": 10000,
+     "ota": "OTA8",
+     "packets": 3,
+     "verified_by": null,
+     "crc_seed_uid4_xor_version": "0x27 (unverified)",
+     "role_basis": "single packets (fewer than 3 in the block, CRC not checkable alone): slot parity from the CRC seed and UID5 bit 0 from the IQ polarity, then the packet's content"
+    },
+    "fields": {
+     "kind": "RC data",
+     "stubborn_ack": 0,
+     "uplink_power_level": 5,
+     "is_high_aux": true,
+     "armed": true,
+     "channels_10bit_low": [
+      905,
+      86,
+      496,
+      496
+     ],
+     "channels_10bit_high": [
+      496,
+      496,
+      496,
+      496
+     ],
+     "channels_us_low": [
+      2011,
+      988,
+      1500,
+      1500
+     ],
+     "channels_us_high": [
+      1500,
+      1500,
+      1500,
+      1500
+     ],
+     "channel_blocks": "CH1-4 + CH9-12 (12-channel mode) or CH9-12 + CH13-16 (16-channel mode)"
+    }
+   },
+   {
+    "protocol": "ExpressLRS",
+    "ota": "OTA8",
+    "packet_type": "DATA",
+    "payload_hex": "09510000000000000000009def",
+    "crc_ok": null,
+    "crc_basis": "single",
+    "cr": "4/8 LI",
+    "ldro": false,
+    "sync_word": null,
+    "implicit_header": true,
+    "fec_corrected": 0,
+    "fec_detected_errors": 0,
+    "nonce_offset": null,
+    "nonce": null,
+    "role": "telemetry",
+    "role_certainty": "high",
+    "role_basis": "data chunk in an even slot: the receiver's telemetry slot (a handset data burst would also fit; none seen on the bench)",
+    "direction": "downlink",
+    "air_mode": "2g4_100hz_8ch",
+    "link": {
+     "mode": "2g4_100hz_8ch",
+     "interval_us": 10000,
+     "ota": "OTA8",
+     "packets": 3,
+     "verified_by": null,
+     "crc_seed_uid4_xor_version": "0x27 (unverified)",
+     "role_basis": "single packets (fewer than 3 in the block, CRC not checkable alone): slot parity from the CRC seed and UID5 bit 0 from the IQ polarity, then the packet's content"
+    },
+    "fields": {
+     "kind": "data",
+     "package_index": 1,
+     "stubborn_ack": 0,
+     "payload_hex": "51000000000000000000"
+    }
+   },
+   {
+    "protocol": "ExpressLRS",
+    "ota": "OTA8",
+    "packet_type": "DATA",
+    "payload_hex": "09330000000000000000001d14",
+    "crc_ok": null,
+    "crc_basis": "single",
+    "cr": "4/8 LI",
+    "ldro": false,
+    "sync_word": null,
+    "implicit_header": true,
+    "fec_corrected": 0,
+    "fec_detected_errors": 0,
+    "nonce_offset": null,
+    "nonce": null,
+    "role": "telemetry",
+    "role_certainty": "medium",
+    "role_basis": "data chunk in an even slot: the receiver's telemetry slot (a handset data burst would also fit; none seen on the bench); packet cut by the capture end: 26 of 26 codewords lack some parity bits (4 data bits unchecked), so bit errors there could go unseen",
+    "direction": "downlink",
+    "air_mode": "2g4_100hz_8ch",
+    "link": {
+     "mode": "2g4_100hz_8ch",
+     "interval_us": 10000,
+     "ota": "OTA8",
+     "packets": 3,
+     "verified_by": null,
+     "crc_seed_uid4_xor_version": "0x27 (unverified)",
+     "role_basis": "single packets (fewer than 3 in the block, CRC not checkable alone): slot parity from the CRC seed and UID5 bit 0 from the IQ polarity, then the packet's content"
+    },
+    "fields": {
+     "kind": "data",
+     "package_index": 1,
+     "stubborn_ack": 0,
+     "payload_hex": "33000000000000000000"
+    },
+    "truncated": true,
+    "parity_checked": 48,
+    "data_bits_unchecked": 4,
+    "codewords_partly_checked": 26,
+    "symbols_present": 24,
+    "symbols_needed": 32
+   }
+  ],
+  "labels": [
+   "elrs_lora_sf7_bw812.5k",
+   "elrs_lora_sf7_bw812.5k",
+   "elrs_lora_sf7_bw812.5k"
+  ],
+  "cut": [
+   false,
+   false,
+   true
   ]
  }
 }

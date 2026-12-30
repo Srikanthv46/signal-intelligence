@@ -10,6 +10,13 @@ Port of `python/spectrum_intel/receivers/voice_fm` (detector.py, subaudio.py, ch
 - **Decodes** DCS (Golay(23,12)-verified, with aliases) or CTCSS, the channel (PMR446 / LPD433 / FRS-GMRS, with
   the receiver ppm from `ctx.cache` "ppm" / "sweep_ppm"), and the **audio** (`Signal::audio`, float32 at 16 kHz).
 
+- **Weak carriers** (2026-12-23, research/lowsnr; python `_measure_weak` / `_weak_emission`): below the 10 dB gates,
+  local-floor candidates (>= max(4 dB, 8 sigma)), statistical 10 ms keying, Rician envelope check, sub-audio from a
+  +-1.2 kHz discriminator; reported only with a verified DCS / standard CTCSS (`weak_signal`, `keying_resolved`).
+  `rician_cv` uses its own e^-x I0 / I1 (series to x = 100, asymptotic above). Also: the noise-aware "modulated"
+  threshold (a CW at 18 dB is not voice) and the CTCSS >= 60 Hz deviation gate (hum FM is not a tone).
+  `si_tests -tc="*voice*"`: weak CTCSS (-3 dB), weak DCS (0 dB) and CW (18 dB) vectors == python.
+
 ## C++ API (`namespace si::rx::voice_fm`, depends on core/ only)
 ```cpp
 #include "receivers/voice_fm/detector.hpp"

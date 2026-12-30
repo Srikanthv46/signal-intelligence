@@ -251,6 +251,11 @@ Json packet_role(const Json& frames) {
   return o;
 }
 
+int crc_extra(int msgid) {
+  auto it = msgs().find(msgid);
+  return it == msgs().end() ? -1 : it->second.extra;
+}
+
 Json scan(const std::vector<uint8_t>& b) {
   Json out = Json::array();
   size_t i = 0;

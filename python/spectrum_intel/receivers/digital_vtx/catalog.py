@@ -17,6 +17,12 @@ ISM24, ISM58, U51 = (2400, 2484), (5650, 5950), (5150, 5350)
 U58L = (5340, 5650)                                                   # HDZero L1-L8 low band
 HDZERO_L = tuple(5362 + 37 * k for k in range(8))
 
+LIGHTBRIDGE = "DJI Lightbridge (Phantom 3 / Phantom 4 / Inspire / Matrice 600)"
+# models that use a Lightbridge video downlink (research file 02; the PHY generation is not public, and the bench
+# capture's generation is unknown): none can be told apart on air yet
+LIGHTBRIDGE_MODELS = ("Phantom 3 Professional / Advanced", "Phantom 4", "Phantom 4 Pro / Advanced", "Inspire 1 / 2",
+                      "Matrice 600", "Lightbridge / Lightbridge 2 (standalone)")
+
 SYSTEMS = [
     dict(name="DJI O4 (Mini 4 Pro, Air 3/3S, Avata 2, Neo/Flip, O4 Air Unit Pro)", tu=33.33, cp=(0.0703,),
          bw=(9.0, 18.0, 36.0, 54.0), bands=(ISM24, U51, ISM58), raster="dji_x5", antennas=2, frame_ms=2.5,
@@ -36,11 +42,13 @@ SYSTEMS = [
     dict(name="DJI OcuSync 1 (Mavic Pro)", tu=66.67, cp=(0.0703,), bw=(1.3, 9.0, 18.0), bands=(ISM24,),
          raster="1mhz", antennas=None, frame_ms=None, src="DJI SDK (1.4 / 10 / 20 MHz), 1 MHz raster"),
     dict(name="Herelink (CubePilot)", tu=66.67, cp=(0.0703,), bw=(18.0, 9.0), bands=(ISM24,), raster=None,
-         antennas=None, frame_ms=5.0, src="M-lib (LTE PSS/SSS; the herelink path names it when its PSS is found)"),
+         antennas=None, frame_ms=5.0, lte_sync="pss_sss",
+         src="M-lib (LTE PSS/SSS; the herelink path names it when its PSS is found)"),
     dict(name="Autel SkyLink (EVO II / Lite+ / Nano / Max)", tu=66.67, cp=(0.0703,), bw=(9.0, 13.5, 18.0),
-         bands=(ISM24, ISM58, (900, 930)), raster=None, antennas=None, frame_ms=None,
+         bands=(ISM24, ISM58, (900, 930)), raster=None, antennas=None, frame_ms=5.0, lte_sync="pss_no_sss",
          src="vendor C-UAS white paper (600 sc); measured 18 / 13.6 / 9 MHz (EVO II Pro / Nano / Lite, "
-             "research/drone_transmitters/20_non_dji_links.md)"),
+             "research/drone_transmitters/20_non_dji_links.md); CDRF EVO II 2457 MHz (2026-12-20): LTE PSS (N_ID2 2) "
+             "every 5 ms with no SSS, one ~3.9 ms burst per 5.004 ms frame, carrier hops 2448-2465 MHz"),
     dict(name="Walksnail Avatar HD (dual-antenna air unit: Pro / V2 / Moonlight / GT)", tu=91.43, cp=(0.125,),
          bw=(18.9,), bands=(ISM58, U51), raster=DJI_FPV_CH + RACEBAND, antennas=2, frame_ms=7.163,
          src="waveshark #226 (802.16e 20 MHz, 1729 sc, STBC matrix A, frame 7.163 ms)"),
@@ -50,8 +58,10 @@ SYSTEMS = [
     dict(name="Artosyn AR8030 link (Walksnail Ascent, BETAFPV ArtLynk, HGLRC Draco, Skyzone SteadyDigital, StartRC VT5)",
          tu=91.43, cp=(0.125,), bw=(4.7, 9.4, 18.9), bands=(ISM58,), raster=RACEBAND + AR8030_EXTRA, antennas=None,
          frame_ms=None, src="waveshark #228 / fpvwiki (5 / 10 / 20 MHz, 19 centres)"),
-    dict(name="DJI Lightbridge 2 (Phantom 4 / Inspire 2 / M600)", tu=91.43, cp=(0.125,), bw=(9.2, 9.6),
-         bands=(ISM24, ISM58), raster=None, antennas=None, frame_ms=None, src="M-lib (one Phantom 4 capture)"),
+    dict(name=LIGHTBRIDGE, tu=91.43, cp=(0.125,), bw=(9.46, 9.6), bands=(ISM24, ISM58), raster=None, antennas=None,
+         frame_ms=None, src="confirmed live: user's Phantom capture 2026-01-30 (LIVE_DJI_LIGHTBRIDGE_PHANTOM_2425MHz, "
+                            "ground truth Lightbridge, generation unknown): 1024 @ 11.2 MSps, 864 sc + DC null, CP 1/8, "
+                            "comb-2 preamble every 14 ms; the same preamble in testdata DJI_Phantom_4"),
     dict(name="HDZero / Shark Byte (Divimath)", tu=37.926, cp=(0.03125,), bw=(23.44, 17.0), bands=(ISM58, U58L),
          raster=RACEBAND + (5760, 5800, 5705, 5740) + HDZERO_L, antennas=1, frame_ms=16.67,
          src="measured on an HDZero Freestyle V2 (27 MHz mode: 1024 FFT at 27 MSps, CP 32, 889 sc, 60 fps frame); "
@@ -75,10 +85,14 @@ def _raster(f, r):
     return min(abs(f - c) for c in r) <= 1.0
 
 
-def candidates(tu_us, cp_frac, bw_mhz, carrier_mhz, tx_antennas=None, frame_ms=None, top=3):
+LTE_PSS_NO_SSS = "LTE PSS without SSS"
+
+
+def candidates(tu_us, cp_frac, bw_mhz, carrier_mhz, tx_antennas=None, frame_ms=None, top=3, lte_sync=None):
     """Ranked systems for a measured link. tx_antennas: 1 / 2 / None (from tx_streams: 2 only for STBC / SFBC;
-    '1_stream_like' gives 1 but cannot exclude CDD on two antennas). Score = matches - conflicts (Tu mismatch
-    excludes a system with a known Tu)."""
+    '1_stream_like' gives 1 but cannot exclude CDD on two antennas). lte_sync: "pss_no_sss" when an LTE PSS without
+    a decodable SSS lies in the link's band (a match for a system that sends one, a conflict for an LTE cell).
+    Score = matches - conflicts (Tu mismatch excludes a system with a known Tu)."""
     out = []
     for s in SYSTEMS:
         m, c = [], []
@@ -105,6 +119,8 @@ def candidates(tu_us, cp_frac, bw_mhz, carrier_mhz, tx_antennas=None, frame_ms=N
                 m.append("2 TX antennas")
         if frame_ms is not None and s["frame_ms"] is not None and abs(frame_ms - s["frame_ms"]) <= 0.05 * s["frame_ms"]:
             m.append(f"frame {s['frame_ms']} ms")                # bonus only: the blind frame estimate can be off
+        if lte_sync == "pss_no_sss" and s.get("lte_sync"):
+            (m if s["lte_sync"] == "pss_no_sss" else c).append(LTE_PSS_NO_SSS)
         if s["tu"] is None and len(m) < 2:                       # numerology unknown: needs BW + raster
             continue
         out.append(dict(system=s["name"], score=len(m) - len(c), matched=m, conflicts=c, source=s["src"]))
@@ -134,7 +150,7 @@ MODELS = {
     "Artosyn AR8030 link (Walksnail Ascent, BETAFPV ArtLynk, HGLRC Draco, Skyzone SteadyDigital, StartRC VT5)":
         ("Artosyn AR8030", ("Walksnail Ascent", "BETAFPV ArtLynk", "HGLRC Draco", "Skyzone SteadyDigital",
                             "StartRC VT5")),
-    "DJI Lightbridge 2 (Phantom 4 / Inspire 2 / M600)": ("DJI Lightbridge 2", ("Phantom 4 Pro", "Inspire 2", "Matrice 600")),
+    LIGHTBRIDGE: ("DJI Lightbridge", LIGHTBRIDGE_MODELS),
     "HDZero / Shark Byte (Divimath)": ("HDZero / Shark Byte", ("HDZero VTX (any: Race / Freestyle / Whoop / ECO / AIO)",
                                                                "Shark Byte TX5S.1 / TX5M.1")),
     "DJI O1 (DJI FPV system, Air Unit, Caddx Vista, Polar, Runcam Link)":
@@ -206,6 +222,10 @@ HOP_MODELS = (("DJI FPV", "DJI", 5.0, 0.64, 4.0), ("DJI Avata 2", "DJI", 7.0, 0.
               ("DJI Mini 5 Pro (O4+)", "DJI", 4.39, 0.80, 5.0),
               ("DJI OcuSync 2 aircraft (Mini 2-class; model unresolved)", "DJI", 1.1, 0.51, None),
               ("Herelink", "Herelink", 2.96, 0.52, 5.16),
+              # measured 2026-12-22 (LIVE_WALKSNAIL_UPLINK_5770MHz, alone; LIVE_OFDM_VTX_5805MHz, beside the video):
+              # 10.94 kHz CP-OFDM, 433 BPSK subcarriers 2.5 MHz above the video channel centre, once per 7.163 ms
+              # frame; research file 02 (Walksnail: goggle uplink 938 us every frame, carriers +6..+438)
+              ("Walksnail Avatar HD goggles / VRX (uplink to the air unit)", "Walksnail", 4.73, 0.94, 7.163),
               # RFUAV measurements; the FCC filings of the same models state ~1.5 MHz FHSS (rows below): these
               # ~6 MHz emissions are not the filed control link (another emission, or merged hops), unresolved
               # without a recording (research/drone_transmitters/21_fcc_hop_parameters.md)
@@ -279,6 +299,31 @@ SYNC_SYSTEMS = (
     ("DJI O3", ("Air 2S", "Mini 3 Pro", "Mavic 3", "Avata", "Matrice 30", "O3 Air Unit"), 15.0, "comb2_dual", 601,
      "slot", {}, "dual-comb ZC-601 (separate even / odd roots), every 0.5 ms in a burst (public O3 decoder, Air 2S)"),
 )
+
+
+# Fixed (non-Zadoff-Chu) preambles found by a matched search (preamble.py engine): the system they identify. One row
+# per protocol: on-air numerology, the preamble, its period, where it was measured.
+PREAMBLE_SYSTEMS = {
+    "lightbridge": dict(
+        system="DJI Lightbridge", label="DJI Lightbridge-like video downlink (Phantom; generation not identified)",
+        models=LIGHTBRIDGE_MODELS, fft=1024, rate_msps=11.2, scs_khz=10.9375, used_subcarriers=864, dc_null=True,
+        cp_fraction=0.125, preamble="1 fixed comb-2 symbol (even subcarriers, two identical 512-sample halves), no CP",
+        period_ms=14.0, bands_mhz=(ISM24, (5725, 5850)),
+        status="confirmed live: LIVE_DJI_LIGHTBRIDGE_PHANTOM_2425MHz (user ground truth: DJI Phantom, Lightbridge, "
+               "generation unknown); the same preamble in testdata DJI_Phantom_4_20251119-182450",
+        unresolved="the Lightbridge generation (Phantom 3 / Phantom 4 / Lightbridge 2) is not identified: no "
+                   "generation-labelled capture yet"),
+}
+
+
+def preamble_sid(key, evidence):
+    """system_id block for a link identified by its fixed preamble (PREAMBLE_SYSTEMS row key)."""
+    from spectrum_intel.core.drone_models import model_block
+    r = PREAMBLE_SYSTEMS[key]
+    return dict(system=r["system"], label=r["label"],
+                sequence=f"{r['system']} preamble ({r['preamble']}, every {r['period_ms']} ms)",
+                model=model_block(r["system"], list(r["models"]), list(evidence) + [r["status"]], "inferred",
+                                  r["unresolved"]))
 
 
 def sync_match(sequences, scs_khz):

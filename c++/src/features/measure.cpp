@@ -14,6 +14,8 @@
 namespace si::features {
 
 const size_t kMaxSamples = size_t(1) << 19;
+const double kXLineLoOff = 0.02;  // python X_LINE_LO_OFF: an x^p line at the LO is the receiver's when the signal
+                                  // centre is > 2 % of its band away
 
 Json timing(const Signal& sig, double capture_s) {
   std::vector<Box> b = sig.bursts;
@@ -238,8 +240,11 @@ std::pair<Json, std::vector<std::string>> iq_features(const Signal& sig, const C
     out["cyclic_line_hz"] = py_round(pk[0].first, 1);
     out["cyclic_line_ratio"] = py_round(pk[0].second, 1);
   }
-  // carrier lines of y^2 / y^4 (BPSK / QPSK signature)
+  // carrier lines of y^2 / y^4 (BPSK / QPSK signature). A line whose carrier (line / p) is the receiver's LO while the
+  // signal is centred elsewhere is the receiver's (DC offset, or I and Q each clipped at full scale): python iq_features
   const dvec freqs = fft::fftfreq(N, 1.0 / ofs);
+  const double dfl = ch.fs() / static_cast<double>(ch.L());
+  const double lo_rel = -static_cast<double>(py_round_int((sig.fc() - ch.fc()) / dfl)) * dfl;
   cfvec yp(N);
   for (int p : {2, 4}) {
     for (size_t i = 0; i < N; ++i) {
@@ -253,6 +258,13 @@ std::pair<Json, std::vector<std::string>> iq_features(const Signal& sig, const C
     fvec tmp = Za;
     const float r = Za[k] / (np::median(tmp.data(), N) + 1e-30f);
     if (r > 60) {
+      const double fl = freqs[k];
+      if (std::fabs(fl / p - lo_rel) <= 2 * ofs / static_cast<double>(N) && std::fabs(lo_rel) > kXLineLoOff * bw) {
+        out["x" + std::to_string(p) + "_line_at_lo"] = true;
+        notes.push_back("x^" + std::to_string(p) + " line at the receiver LO (" + fmt("%+.0f", sig.fc() - ch.fc()) +
+                        " Hz from the signal centre): DC offset / per-rail clipping, not the signal's carrier");
+        continue;
+      }
       out["x" + std::to_string(p) + "_line_ratio"] = py_round(static_cast<double>(r), 1);
       out["x" + std::to_string(p) + "_line_hz"] = py_round(freqs[k], 1);
     }
@@ -382,7 +394,12 @@ std::pair<std::string, std::vector<std::string>> infer_modulation(const Signal& 
                   " ksym/s (or a multiple)");
     return {"single-carrier linear (PSK/QAM)", why};
   }
-  return {"unknown", {"no decisive envelope, cyclostationary or OFDM signature"}};
+  std::vector<std::string> un = {"no decisive envelope, cyclostationary or OFDM signature"};
+  for (int p : {2, 4})
+    if (const std::string key = "x" + std::to_string(p) + "_line_at_lo";
+        f.contains(key) && f[key].is_boolean() && f[key].get<bool>())
+      un.push_back("x^" + std::to_string(p) + " line at the receiver LO ignored (DC offset / per-rail clipping)");
+  return {"unknown", un};
 }
 
 void extract(Signal& sig, const Channelizer& ch, size_t n, double capture_s, double df_fine) {

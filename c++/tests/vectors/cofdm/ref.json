@@ -28,6 +28,8 @@
       "continual_pilot_db": 2.5,
       "continual_pilot_z": 10.5,
       "continual_pilot_margin": 1.39,
+      "continual_pilot_coherent_z": 0.0,
+      "continual_pilot_coherent_margin": 0.0,
       "level_db": 10.7,
       "tps": {
        "bch_ok": true,
@@ -71,6 +73,8 @@
       "continual_pilot_db": 2.5,
       "continual_pilot_z": 10.3,
       "continual_pilot_margin": 1.38,
+      "continual_pilot_coherent_z": 0.0,
+      "continual_pilot_coherent_margin": 0.0,
       "level_db": 11.0,
       "tps": {
        "bch_ok": true,
@@ -85,6 +89,41 @@
        "frame_start_symbol": 0,
        "cell_id_byte": "0xBE (high)"
       }
+     }
+    }
+   ]
+  },
+  {
+   "file": "dvbt_2.cf32",
+   "emissions": [
+    {
+     "label": "dvbt_like",
+     "f_lo_mhz": 1246.878,
+     "f_hi_mhz": 1254.515,
+     "features": {
+      "standard": "DVB-T (EN 300 744) framing",
+      "channel_bw_mhz": 8.0,
+      "occupied_mhz": 7.636,
+      "mode": "2K",
+      "guard_interval": "1/8",
+      "fft_size": 2048,
+      "elementary_rate_mhz": 9.142875,
+      "scs_hz": 4464.29,
+      "tu_us": 224.0,
+      "symbol_us": 252.0,
+      "cp_peak": 0.145,
+      "cp_contrast": 27.6,
+      "symbols": 83,
+      "carrier_mhz": 1250.70239,
+      "integer_offset_carriers": 1,
+      "continual_pilot_db": 0.7,
+      "continual_pilot_z": 3.9,
+      "continual_pilot_margin": 1.05,
+      "continual_pilot_coherent_z": 29.5,
+      "continual_pilot_coherent_margin": 1.78,
+      "level_db": 0.7,
+      "tps": null,
+      "tps_note": "no TPS sync word in 83 symbols (a TPS frame is 68 symbols, 17.1 ms)"
      }
     }
    ]

@@ -1,0 +1,61 @@
+100HZ {'captures': 46, 'unverified': 66, 'verified': 106, 'role_control': 101, 'type0': 57, 'type1': 49, 'ROLE_control': 56, 'ROLE_telemetry': 50, 'role_telemetry': 5}
+   modes: {'sf7': 167, 'sf8': 5}
+   ota {'OTA8': 106}
+   cw {8: 99, 6: 7}
+   iq_inv {True: 106}
+   ppm_by_role {('control', 7): 44, ('control', 6): 57, ('telemetry', 6): 5}
+   denoms {'[2]': 16, '[2, 4]': 10, '[2, 4, 8, 16, 32]': 1, '[1, 8, 16, 32, 64, 128]': 3, '[4, 8, 16]': 2, '[4]': 2, '[2, 4, 8]': 4, '[2, 4, 8, 16, 32, 64]': 1, '[2, 4, 8, 16]': 2, '[1, 2, 4, 8, 16, 32, 64, 128]': 2, '[4, 8, 16, 32]': 1, '[4, 8]': 1, '[2, 4, 8, 16, 32, 64, 128]': 1}
+100HZ_CONTROL {'captures': 20, 'verified': 16, 'role_control': 16, 'type0': 16, 'ROLE_control': 16, 'unverified': 7, 'captures_without_verified': 5}
+   modes: {'sf8': 23, 'unverified_sf8': 5}
+   ota {'OTA4': 16}
+   cw {6: 14, 8: 2}
+   iq_inv {True: 16}
+   ppm_by_role {('control', 7): 13, ('control', 6): 3}
+   denoms {'[1, 2, 4, 8, 16, 32, 64, 128]': 10, '[1, 4, 8, 16, 32, 64, 128]': 5}
+150HZ {'captures': 61, 'verified': 237, 'role_telemetry': 7, 'type1': 72, 'role_control': 230, 'type0': 165, 'ROLE_telemetry': 114, 'ROLE_control': 123, 'unverified': 76}
+   modes: {'sf7': 305, 'sf8': 8}
+   ota {'OTA4': 237}
+   cw {6: 221, 8: 16}
+   iq_inv {True: 237}
+   ppm_by_role {('telemetry', 6): 6, ('control', 7): 115, ('control', 6): 114, ('control', 8): 1, ('telemetry', 7): 1}
+   denoms {'[2]': 53, '[2, 4, 8]': 3, '[1, 2, 4, 8, 16, 32, 64, 128]': 2, '[2, 4]': 3}
+250HZ {'captures': 40, 'verified': 212, 'role_control': 209, 'type0': 175, 'unverified': 126, 'ROLE_telemetry': 89, 'ROLE_control': 123, 'type1': 37, 'role_telemetry': 3}
+   modes: {'sf6': 315, 'sf7': 23}
+   ota {'OTA4': 212}
+   cw {6: 199, 8: 13}
+   iq_inv {True: 212}
+   ppm_by_role {('control', 5): 8, ('control', 7): 113, ('control', 6): 82, ('control', 8): 6, ('telemetry', 7): 3}
+   denoms {'[2]': 28, '[1, 2, 4, 8, 16, 32, 64, 128]': 2, '[2, 4]': 9, '[2, 4, 8]': 1}
+333HZ {'captures': 135, 'unverified': 446, 'verified': 783, 'role_control': 779, 'type0': 725, 'ROLE_control': 699, 'captures_without_verified': 5, 'role_telemetry': 4, 'type1': 58, 'ROLE_telemetry': 84}
+   modes: {'sf5': 1229, 'unverified_sf5': 17}
+   ota {'OTA8': 783}
+   cw {8: 746, 6: 37}
+   iq_inv {True: 783}
+   ppm_by_role {('control', 6): 245, ('control', 7): 279, ('control', 8): 141, ('control', 9): 69, ('control', 11): 4, ('control', 5): 27, ('control', 4): 1, ('telemetry', 8): 1, ('control', 10): 11, ('control', 3): 1, ('control', 12): 1, ('telemetry', 5): 2, ('telemetry', 6): 1}
+   denoms {'[1, 16, 32, 64, 128]': 19, '[1, 8, 16, 32, 64, 128]': 29, '[1, 64, 128]': 8, '[1, 4, 8, 16, 32, 64, 128]': 6, '[1, 32, 64, 128]': 16, '[1, 128]': 5, '[1]': 1, '[1, 2, 4, 8, 16, 32, 64, 128]': 9, '[2]': 32, '[2, 4]': 4, '[2, 4, 8, 16]': 1}
+500HZ {'captures': 56, 'verified': 784, 'role_control': 777, 'type0': 784, 'unverified': 219, 'ROLE_control': 784, 'role_telemetry': 7}
+   modes: {'sf5': 1003}
+   ota {'OTA4': 784}
+   cw {6: 784}
+   iq_inv {True: 784}
+   ppm_by_role {('control', 8): 286, ('control', 9): 141, ('control', 7): 242, ('control', 6): 76, ('control', 10): 24, ('control', 11): 4, ('telemetry', 7): 2, ('control', 5): 4, ('telemetry', 9): 3, ('telemetry', 8): 2}
+   denoms {'[1, 32, 64, 128]': 27, '[1, 16, 32, 64, 128]': 3, '[1, 128]': 7, '[1, 64, 128]': 12, '[1]': 7}
+50HZ {'captures': 140, 'verified': 142, 'role_control': 138, 'type0': 103, 'ROLE_control': 126, 'captures_without_verified': 21, 'unverified': 34, 'type2': 3, 'type1': 36, 'ROLE_telemetry': 16, 'role_telemetry': 4}
+   modes: {'sf8': 176, 'unverified_sf8': 31}
+   ota {'OTA4': 142}
+   cw {6: 132, 8: 10}
+   iq_inv {True: 142}
+   ppm_by_role {('control', 6): 81, ('control', 7): 57, ('telemetry', 6): 4}
+   denoms {'[1, 2, 4, 8, 16, 32, 64, 128]': 56, '[2, 4]': 7, '[2]': 5, '[2, 4, 8]': 3, '[1, 4, 8, 16, 32, 64, 128]': 26, '[1, 8, 16, 32, 64, 128]': 11, '[2, 4, 8, 16, 32, 64]': 1, '[1, 64, 128]': 1, '[1, 16, 32, 64, 128]': 4, '[1]': 1, '[1, 32, 64, 128]': 1}
+   sync_rate_enum {21: 3}
+   sync_tlm {'1:2': 1, '1:4': 2}
+BK250 {'captures': 20, 'unverified': 68, 'verified': 449, 'role_control': 444, 'type0': 428, 'ROLE_telemetry': 195, 'ROLE_control': 254, 'role_telemetry': 5, 'type1': 21}
+   modes: {'sfFSK': 517}
+   ota {'OTA4': 449}
+   denoms {'[2]': 20}
+BK500 {'captures': 109, 'verified': 2631, 'role_control': 2616, 'type0': 2598, 'unverified': 402, 'ROLE_control': 2179, 'type1': 30, 'ROLE_unknown': 9, 'role_telemetry': 15, 'type2': 2, 'ROLE_telemetry': 443, 'type3': 1}
+   modes: {'sfFSK': 3033}
+   ota {'OTA4': 2631}
+   denoms {'[1, 64, 128]': 26, '[1, 32, 64, 128]': 18, '[1, 16, 32, 64, 128]': 2, '[64]': 1, '[1]': 6, '[1, 128]': 4, '[1, 4, 8, 16, 32, 64, 128]': 1, '[2]': 48, '[2, 4]': 1, '[1, 2, 4, 8, 16, 32, 64, 128]': 2}
+   sync_rate_enum {35: 1}
+   sync_tlm {'1:64': 1}

@@ -6,55 +6,64 @@
    "f_hz": 446090979.8603841,
    "peak_db": 57.074893951416016,
    "width_hz": 2594.2167296308157,
-   "noise_density": 0.0064006272
+   "noise_density": 0.0064006272,
+   "noise_local": 0.006313021100138435
   },
   {
    "f_hz": 446127037.9122637,
    "peak_db": 45.45025634765625,
    "width_hz": 4820.320043845328,
-   "noise_density": 0.0064006272
+   "noise_density": 0.0064006272,
+   "noise_local": 0.006403776989840644
   },
   {
    "f_hz": 446053694.2925751,
    "peak_db": 39.49585723876953,
    "width_hz": 7369.49926853434,
-   "noise_density": 0.0064006272
+   "noise_density": 0.0064006272,
+   "noise_local": 0.004953485745747279
   },
   {
    "f_hz": 446165537.8056057,
    "peak_db": 33.53887176513672,
    "width_hz": 9508.707949710384,
-   "noise_density": 0.0064006272
+   "noise_density": 0.0064006272,
+   "noise_local": 0.005807686733394825
   },
   {
    "f_hz": 446109020.84348434,
    "peak_db": 28.820592880249023,
    "width_hz": 2241.09715155916,
-   "noise_density": 0.0064006272
+   "noise_density": 0.0064006272,
+   "noise_local": 0.009422670527451585
   },
   {
    "f_hz": 446015383.5783943,
    "peak_db": 28.168676376342773,
    "width_hz": 11700.490250344017,
-   "noise_density": 0.0064006272
+   "noise_density": 0.0064006272,
+   "noise_local": 0.004176873242144883
   },
   {
    "f_hz": 446203567.96353745,
    "peak_db": 17.2198543548584,
    "width_hz": 13611.51780058745,
-   "noise_density": 0.0064006272
+   "noise_density": 0.0064006272,
+   "noise_local": 0.006403776989840644
   },
   {
    "f_hz": 446072984.2895159,
    "peak_db": 16.266265869140625,
    "width_hz": 4783.01161994014,
-   "noise_density": 0.0064006272
+   "noise_density": 0.0064006272,
+   "noise_local": 0.005292284492286168
   },
   {
    "f_hz": 446146360.39224184,
    "peak_db": 10.401277542114258,
    "width_hz": 6787.23410264729,
-   "noise_density": 0.0064006272
+   "noise_density": 0.0064006272,
+   "noise_local": 0.006440949596275567
   }
  ],
  "measure": [
@@ -240,10 +249,37 @@
    "snr_db": 11.13508415222168,
    "peak_db": 17.2198543548584
   },
-  null,
-  null
+  {
+   "f_hz": 446073102.8343553,
+   "keyed_s": 0.8,
+   "duration_s": 0.8,
+   "envelope_cv": 0.28464528918266296,
+   "subaudible": {
+    "type": "CTCSS",
+    "ctcss_hz": null,
+    "ctcss_measured_hz": 70.25,
+    "ctcss_snr_db": 16.7,
+    "ctcss_standard": false,
+    "ctcss_deviation_hz": 1123.0
+   },
+   "snr_db": 8.280248582236428,
+   "peak_db": 16.266265869140625,
+   "weak": true,
+   "keying_resolved": true
+  },
+  {
+   "f_hz": 446144860.39224184,
+   "keyed_s": 0.8,
+   "duration_s": 0.8,
+   "envelope_cv": 0.36543288826942444,
+   "subaudible": null,
+   "snr_db": 1.0573880049256743,
+   "peak_db": 10.401277542114258,
+   "weak": true,
+   "keying_resolved": true
+  }
  ],
- "detect_s": 0.05597686767578125,
+ "detect_s": 0.4876739978790283,
  "emissions": [
   {
    "family": "voice_fm",
@@ -332,6 +368,16 @@
       "f_mhz": 446.01901,
       "of_mhz": 446.091,
       "k": 9
+     },
+     {
+      "f_mhz": 446.0731,
+      "of_mhz": 446.091,
+      "k": 3
+     },
+     {
+      "f_mhz": 446.14486,
+      "of_mhz": 446.091,
+      "k": -5
      }
     ],
     "segments_s": [

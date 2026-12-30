@@ -17,6 +17,7 @@ from collections import Counter
 import numpy as np
 
 from spectrum_intel.decode.base import Decoder, DecodeContext, overlaps, receiver_signal, result
+from .droneid import remote_id_macs
 from spectrum_intel.core.bands_india import band_keys
 
 WIFI_BANDS = {"ism_24", "unii_12", "unii_2e", "ism_58", "its_59", "wifi6e"}
@@ -34,6 +35,8 @@ def _records(pkts, cap, clock_hz=20e6):
                "rate_mbps": round(p.lsig_rate_mbps * scale, 3), "length": p.lsig_length, "mcs": p.mcs,
                "sig_crc_ok": p.sig_crc_ok, "snr_db": p.snr_db, "cfo_khz": p.cfo_khz,
                "start_us": p.start_us, "dur_us": p.duration_us}
+        if p.extra.get("stf_half_band"):
+            rec["stf_half_band"] = True       # preamble found in one clean 10 MHz half (ofdm_rx._half_band_at)
         rx = p.extra.get("_rx")
         if rx and rx[0] is not None:
             st = rx[0]
@@ -91,7 +94,27 @@ def _records(pkts, cap, clock_hz=20e6):
             rec["direction"] = VHT_DIRECTION.get(gid, "multi-user MIMO" if gid is not None else None)
             if e.get("partial_aid") is not None:
                 rec["partial_aid"] = e["partial_aid"]
-            rec["payload_note"] = _vht_note(p.bandwidth_mhz, e.get("nsts_su"), e.get("ldpc"), cap.fs)
+            ok, why = WP.vht_decodable(p.bandwidth_mhz if clock_hz == 20e6 else 20, e.get("nsts_su"),
+                                       e.get("ldpc"), p.mcs, e.get("stbc", 0), cap.fs * 20e6 / clock_hz)
+            if not ok or not (rx and rx[0] is not None):
+                rec["payload_note"] = why or "no receiver state for the payload"
+            else:
+                rec["coding"], rec["aggregated"] = "LDPC", True
+                rec["short_gi"] = bool(e.get("short_gi"))
+                try:
+                    r = WP.decode_vht_payload(rx[0], p.mcs, p.lsig_length, bool(e.get("short_gi")),
+                                              e.get("sgi_disambiguation", 0), e.get("ldpc_extra", 0),
+                                              chan_offset_hz=rx[1], usable_half_hz=rx[2])
+                    rec["fcs_ok"] = r["n_fcs_ok"] > 0
+                    rec["n_subframes"], rec["n_fcs_ok"] = r["n_subframes"], r["n_fcs_ok"]
+                    rec["scrambler_seed"] = r["scrambler_seed"]
+                    rec["seed_ok"] = bool(r["service_ok"] or r["n_fcs_ok"])
+                    rec["ldpc_codewords_ok"] = f"{r['n_codewords_ok']}/{r['n_codewords']}"
+                    macs = [s_["mac"] for s_ in r["subframes"] if s_.get("mac")]
+                    if macs:
+                        rec["mac"], rec["macs"] = macs[0], macs
+                except Exception as exc:                # noqa: BLE001 — record, don't fail the run
+                    rec["payload_error"] = str(exc)[:120]
         elif p.fmt == "HE" and p.sig_crc_ok:
             # HE-SIG-A (CRC-4): UL/DL bit, BSS colour (ties a PPDU to its AP), MCS / streams / coding / TXOP
             e = p.extra
@@ -111,14 +134,14 @@ def _scan(ctx: DecodeContext):
     cap = ctx.cap
     lo, hi = cap.fc - cap.fs / 2, cap.fc + cap.fs / 2
     det = W.WifiDetector(cap.fs, cap.fc)
-    pk = det.run(cap.iq) if WIFI_BANDS & set(band_keys(lo, hi)) else []
+    pk = det.run(cap.iq, X=ctx.ch.X) if WIFI_BANDS & set(band_keys(lo, hi)) else []
     n_rej = len(det.rejects)
     # 802.11 off the standard channel grid / outside the Wi-Fi bands (fixed-wireless links, telemetry radios):
     # blind 1 MHz centres only where a 3.2 us CP correlation remains after the known PPDUs are blanked
     extra = W.offgrid_plan(cap.iq, cap.fs, cap.fc, pk, X=ctx.ch.X)
     if extra:
         d2 = W.WifiDetector(cap.fs, cap.fc, channels=extra)
-        pk = W.merge_packets(pk, d2.run(cap.iq))
+        pk = W.merge_packets(pk, d2.run(cap.iq, X=ctx.ch.X))
         n_rej += len(d2.rejects)
     out = _records(pk, cap)
     _attribute_vht(out)
@@ -143,18 +166,8 @@ VHT_DIRECTION = {0: "uplink (station to AP)", 63: "downlink (AP to station)"}
 
 
 def _block_s(ctx):
-    return len(ctx.cap.iq) / ctx.cap.fs
-
-
-def _vht_note(bw_mhz, nss, ldpc, fs):
-    """Why this VHT payload is not decoded -- the first reason that applies, said plainly."""
-    if bw_mhz and bw_mhz * 1e6 > fs:
-        return f"{bw_mhz} MHz payload is wider than the {fs / 1e6:g} MHz capture"
-    if nss and nss > 1:
-        return f"{nss} spatial streams (needs as many antennas)"
-    if ldpc:
-        return "LDPC-coded VHT payload (only 20 MHz HT LDPC implemented)"
-    return f"{bw_mhz} MHz VHT payload decoding not implemented"
+    bx = ctx.cache.get("box")
+    return bx["duration_s"] if bx else len(ctx.cap.iq) / ctx.cap.fs
 
 
 HE_DIRECTION = {True: "uplink (station to AP)", False: "downlink (AP to station)"}
@@ -241,11 +254,11 @@ def _field_frames(recs):
     return out
 
 
-def field_summary(frames, block_s):
+def field_summary(frames, block_s, radio=None):
     """BSS link profiles and drone-link verdicts of one signal (field.py). Shared by the OFDM and DSSS plugins."""
     from . import field as FD
     out = {}
-    lk = FD.links(frames, block_s)
+    lk = FD.links(frames, block_s, radio)
     if lk:
         out["wifi_links"] = lk[:10]
         dl = [{"bssid": r["bssid"], "ssid": r.get("ssid"), "clients": r["clients"], **r["drone_link"]}
@@ -261,7 +274,7 @@ def drone_label(fields):
     if not dl:
         return "", ""
     d = max(dl, key=lambda x: x["confidence"] or 0)
-    what = d["platform"] or "by behaviour"
+    what = d["platform"] or ("by its Wi-Fi clock" if d.get("basis") == "radio" else "by behaviour")
     return (f", drone link-like ({what})",
             f"; drone link-like on BSS {d['bssid']} ({what}, {d['basis']}, confidence {d['confidence']})")
 
@@ -269,7 +282,7 @@ def drone_label(fields):
 CTRL_MAX_BYTES = 40
 
 
-def _fields(mine, sifs_us, block_s=None):
+def _fields(mine, sifs_us, block_s=None, radio=None):
     """Shared summary fields: counts, MACs, attribution."""
     from . import links
     fmts = Counter(p["fmt"] for p in mine)
@@ -291,11 +304,13 @@ def _fields(mine, sifs_us, block_s=None):
     if rids:                                         # research, PLAN M2: manufacturer from the Remote ID serial
         from spectrum_intel.core.drone_models import remote_id_model
         f["model"] = remote_id_model(rids[-1])
+        # every frame (not only the ppdus kept above): their transmitters give no identity token (api.identity)
+        f["remote_id_macs"] = remote_id_macs(macs)
     notes = Counter(p["payload_note"] for p in mine if p.get("payload_note"))
     if notes:
         f["payload_not_decodable"] = dict(notes)
     if block_s:                                      # research, PLAN W1
-        f.update(field_summary(_field_frames(mine), block_s))
+        f.update(field_summary(_field_frames(mine), block_s, radio))
     return f, fcs
 
 
@@ -309,12 +324,24 @@ class WifiOfdmDecoder(Decoder):
 
     def capture_signals(self, ctx):
         pk, _ = _scan(ctx)
+        return self._signals(pk, _block_s(ctx))
+
+    def box_signals(self, ctx):
+        """Box mode: the standard channels the box covers (box.box_ofdm), PPDUs in box time."""
+        from .box import box_ofdm
+        bx = ctx.cache["box"]
+        pk, _ = box_ofdm(ctx.cap.iq, ctx.cap.fs, ctx.cap.fc, bx["f_lo_hz"], bx["f_hi_hz"], bx["n_pad"])
+        recs = _records(pk, ctx.cap)
+        _attribute_vht(recs)
+        return self._signals(recs, bx["duration_s"])
+
+    def _signals(self, pk, block_s):
         groups = {}
         for p in pk:
             groups.setdefault((p["channel"], p["bw_mhz"]), []).append(p)
         out = []
         for (chn, bw), g in groups.items():
-            res = self.summarise(g, len(pk), 0, pk, _block_s(ctx))
+            res = self.summarise(g, len(pk), 0, pk, block_s)
             f0, f1 = res["span"]
             snr = float(np.median([p["snr_db"] for p in g]))
             out.append(receiver_signal([(p["t0"], p["t1"]) for p in g], f0, f1, res, snr, self.name))
@@ -373,11 +400,24 @@ class WifiOfdmScaledDecoder(Decoder):
     capture_level = True
 
     def capture_signals(self, ctx):
+        return self._signals(_scan_scaled(ctx), _block_s(ctx))
+
+    def box_signals(self, ctx):
+        """Box mode: numerology of the box's own span, then the time-scaled decode (box.box_scaled)."""
+        from .box import box_scaled
+        bx = ctx.cache["box"]
+        links = box_scaled(ctx.cap.iq, ctx.cap.fs, ctx.cap.fc, bx["f_lo_hz"], bx["f_hi_hz"], bx["n_pad"])
+        out = [(ln, _records(ln.packets, ctx.cap, ln.clock_hz)) for ln in links]
+        for ln, _ in out:
+            ln.packets = []
+        return self._signals(out, bx["duration_s"])
+
+    def _signals(self, links, block_s):
         out = []
-        for ln, recs in _scan_scaled(ctx):
+        for ln, recs in links:
             if not recs:
                 continue
-            res = self.summarise(ln, recs, _block_s(ctx))
+            res = self.summarise(ln, recs, block_s)
             f0, f1 = res["span"]
             snr = float(np.median([p["snr_db"] for p in recs]))
             out.append(receiver_signal([(p["t0"], p["t1"]) for p in recs], f0, f1, res, snr, self.name))
@@ -397,7 +437,7 @@ class WifiOfdmScaledDecoder(Decoder):
                     "parity/CRC-valid SIG fields" if ln.inverted else "")
                  + "; ofdm_rx: L-STF plateau, L-LTF, L-SIG parity + bit agreement, HT-SIG CRC",
                  f"{len(recs)} PPDUs, {ln.n_rejects} preambles rejected"] + STEPS_COMMON
-        fields, fcs = _fields(recs, 16.0 * 20 / clk, block_s)
+        fields, fcs = _fields(recs, 16.0 * 20 / clk, block_s, {"clock_mhz": clk})
         fmts = fields["formats"]
         fields.update(center_mhz=round(ln.center_hz / 1e6, 4), clock_mhz=clk, channel_width_mhz=clk,
                       subcarrier_spacing_khz=round(312.5 * clk / 20, 3), spectrum_inverted=ln.inverted,

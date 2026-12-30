@@ -6,6 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
+
 from .classify import rules
 from .decode import registry
 from .decode.base import DecodeContext, Decoder
@@ -34,7 +36,54 @@ class Analysis:
     plugins: list = field(default_factory=list)         # the plugins that ran (finalize_report hooks)
 
 
-def _absorb(receivers: list[Signal], energy: list[Signal], cap_s: float, pad: float = 60e-6):
+SHARE_MIN = 0.9            # a box whose above-floor power lies >= this share inside receiver signals is theirs
+SHARE_MARGIN_HZ = 0.5e6    # band margin for a receiver signal's skirts
+
+
+def _energy_share(e: Signal, receivers: list[Signal], C, floor_db, pad: float):
+    """(receiver index, share) for a burst energy box: the share of its above-floor coarse-STFT power (its band, its
+    burst frames) in cells inside some receiver signal's band (+- SHARE_MARGIN_HZ, +- its width when it is >= 15 dB
+    stronger than the box) and burst times (+- pad), and the
+    receiver holding most of it (first in list order per cell). HOLI 2026-12-17: the energy detector grew a 0.44 ms
+    Wi-Fi frame into 3.8 ms boxes through the weak traffic after it, and merged a BLE advert with it into one box."""
+    if C is None or not e.bursts:
+        return None, 0.0
+    fi = np.flatnonzero((C.f >= e.f0) & (C.f <= e.f1))
+    if not len(fi):
+        return None, 0.0
+    tt = C.t + 0.5 * C.nfft / C.fs
+    ti = np.zeros(len(tt), bool)
+    for b in e.bursts:
+        ti |= (tt >= b.t0) & (tt <= b.t1)
+    ti = np.flatnonzero(ti)
+    if not len(ti):
+        return None, 0.0
+    p = np.clip(C.P[np.ix_(ti, fi)].astype(np.float64) - 10 ** (np.asarray(floor_db)[fi] / 10), 0, None)
+    tot = float(p.sum())
+    if tot <= 0:
+        return None, 0.0
+    owner = np.full(p.shape, -1, np.int64)
+    for k, r in enumerate(receivers):
+        # a much stronger signal's skirts reach further: one signal width (OLEE2 2026-12-17: a 44 dB ESB 2 Mb/s link
+        # left 7-10 dB skirts 1.5 MHz beyond its band, only during its 0.3 ms packets)
+        strong = r.snr_db is not None and e.snr_db is not None and r.snr_db - e.snr_db >= SIDEBAND_REJ_DB
+        mg = max(SHARE_MARGIN_HZ, r.bw) if strong else SHARE_MARGIN_HZ
+        fm = (C.f[fi] >= r.f0 - mg) & (C.f[fi] <= r.f1 + mg)
+        if not fm.any():
+            continue
+        tm = np.zeros(len(ti), bool)
+        for x in r.bursts:
+            tm |= (tt[ti] >= x.t0 - pad) & (tt[ti] <= x.t1 + pad)
+        owner[(owner < 0) & np.outer(tm, fm)] = k
+    held = np.bincount(owner[owner >= 0], weights=p[owner >= 0], minlength=len(receivers)) if (owner >= 0).any() \
+        else np.zeros(len(receivers))
+    if not held.any():
+        return None, 0.0
+    return int(np.argmax(held)), float(held.sum() / tot)
+
+
+def _absorb(receivers: list[Signal], energy: list[Signal], cap_s: float, pad: float = 60e-6, C=None, floor_db=None,
+            iq=None, fs: float = 0.0, fc: float = 0.0):
     """Assign energy detections to the receiver-defined signals that explain them.
 
     burst energy:      >= 50% of its band inside a receiver signal's span and >= 30%
@@ -44,7 +93,11 @@ def _absorb(receivers: list[Signal], energy: list[Signal], cap_s: float, pad: fl
     continuous energy: in a CSMA band the 20th-percentile level is lifted by
                        aggregate traffic; it is explained when receiver spans cover
                        >= 60% of its band and those receivers are active >= 5% of
-                       the capture. It is recorded as channel occupancy."""
+                       the capture. It is recorded as channel occupancy; also a continuous box cut at the
+                       capture edge that lies >= 80 % inside one such receiver signal.
+    timed piece (IQ):  a burst box left over, inside a receiver signal's band, or beside it (sideband geometry)
+                       and >= TIMED_WEAKER_DB weaker in power density, whose band power in the IQ rises
+                       >= TIMED_ON_OFF_DB while that signal's bursts are on air (_timed_piece)."""
     taken: dict[int, list[Signal]] = {}
     for e in energy:
         # an energy box cut at the capture edge is still an emission, but only a receiver that owns its band
@@ -52,14 +105,32 @@ def _absorb(receivers: list[Signal], energy: list[Signal], cap_s: float, pad: fl
         edge_cut = e.flags == ["truncated_at_capture_edge"]
         if e.flags and not edge_cut:
             continue
+        on = sum(b.t1 - b.t0 for b in e.bursts)
         best, best_score = None, 0.0
         cont = any(b.kind == "continuous" for b in e.bursts)
         cov_f = 0.0
         for k, r in enumerate(receivers):
-            if edge_cut and not r.features.get("owns_band"):
-                continue
             fov = max(0.0, min(e.f1, r.f1) - max(e.f0, r.f0)) / max(e.bw, 1.0)
+            cov = sum(max(0.0, min(b.t1, x.t1 + pad) - max(b.t0, x.t0 - pad))
+                      for b in e.bursts for x in r.bursts) if not cont else 0.0
+            if edge_cut and cont and not r.features.get("owns_band"):
+                # a continuous box cut at the capture edge (a Wi-Fi channel the capture cuts, CDRF Anafi
+                # 2026-12-20): the receiver signal's channel occupancy when it lies inside that signal
+                on_r = sum(b.t1 - b.t0 for b in r.bursts) / cap_s
+                if fov >= EDGE_CONT_FOV and on_r >= 0.05:
+                    cov_f += fov
+                    if fov > best_score:
+                        best, best_score = k, fov
+                continue
+            if edge_cut and not r.features.get("owns_band"):
+                # cut at the band edge: explained only by a receiver signal that contains it and whose bursts
+                # cover it in time (bench 2026-12-16: the edge part of a Wi-Fi ch1 frame at -29 MHz)
+                if not cont and fov >= 0.8 and on > 0 and cov / on >= 0.6 and fov > best_score:
+                    best, best_score = k, fov
+                continue
             if fov <= 0:
+                if not cont and _sideband(e, r, on, cov) and SIDEBAND_SCORE > best_score:
+                    best, best_score = k, SIDEBAND_SCORE
                 continue
             on_r = sum(b.t1 - b.t0 for b in r.bursts) / cap_s
             if r.features.get("owns_band") and fov >= 0.8:
@@ -68,20 +139,112 @@ def _absorb(receivers: list[Signal], energy: list[Signal], cap_s: float, pad: fl
                 cov_f += fov if on_r >= 0.05 else 0.0
                 score = fov * (on_r >= 0.05)
             else:
-                on = sum(b.t1 - b.t0 for b in e.bursts)
-                cov = sum(max(0.0, min(b.t1, x.t1 + pad) - max(b.t0, x.t0 - pad))
-                          for b in e.bursts for x in r.bursts)
                 score = fov if (fov >= 0.5 and on > 0 and cov / on >= 0.3) else 0.0
-                if not score and on > 0 and cov / on >= 0.6 and e.f0 <= r.f0 and e.f1 >= r.f1 \
-                        and r.f0 <= e.fc <= r.f1:
-                    score = 0.5                # receiver band inside a wider, time-aligned box
+                if not score and on > 0 and e.f0 <= r.f0 and e.f1 >= r.f1:
+                    stronger = r.snr_db is not None and e.snr_db <= r.snr_db
+                    if (cov / on >= 0.6 and r.f0 <= e.fc <= r.f1) or (
+                            stronger and abs(e.fc - r.fc) <= r.bw + 0.5e6 and _skirt_timed(e, r, pad)):
+                        # receiver band inside a wider, time-aligned box. The skirts of a much stronger receiver
+                        # signal make a wide box whose centre may sit just outside its band and whose coarse
+                        # bursts are smeared to 2-5 x its packets (a 60 dB BLE advert made a 9 MHz box centred
+                        # 0.7 MHz off it, bench 2026-12-16): then each strong burst of the box must overlap one
+                        # of the receiver's
+                        score = 0.5
+                if not score and _sideband(e, r, on, cov):
+                    score = SIDEBAND_SCORE
             if score > best_score:
                 best, best_score = k, score
+        if best is None and not cont and not edge_cut:
+            k, share = _energy_share(e, receivers, C, floor_db, pad)
+            if k is not None and share >= SHARE_MIN and (receivers[k].snr_db is None or e.snr_db is None
+                                                         or e.snr_db <= receivers[k].snr_db):
+                best = k
+        if best is None and not cont and iq is not None:
+            best = _timed_piece(e, receivers, iq, fs, fc, pad)
         owned = best is not None and receivers[best].features.get("owns_band")
         if best is not None and (owned or not cont or min(cov_f, 1.0) >= 0.6):
             taken.setdefault(best, []).append(e)
     _absorb_coincident(receivers, energy, taken)
     return taken
+
+
+SIDEBAND_REJ_DB = 15.0     # a sideband / spectral line of a receiver signal is >= this much weaker,
+SIDEBAND_COVER = 0.7       # >= this share of its on-time inside that signal's bursts,
+SIDEBAND_SCORE = 0.3       # within one signal width (>= 1 MHz) of its band and no wider than it
+
+
+SKIRT_PEAK_DB = 30.0       # box bursts more than this below the box's strongest burst are ignored (smear / noise)
+
+
+def _skirt_timed(e: Signal, r: Signal, pad: float) -> bool:
+    """Every strong burst of box e overlaps a burst of receiver signal r."""
+    top = max(b.peak_snr_db for b in e.bursts)
+    strong = [b for b in e.bursts if b.peak_snr_db >= top - SKIRT_PEAK_DB]
+    return bool(strong) and all(any(min(b.t1, x.t1 + pad) > max(b.t0, x.t0 - pad) for x in r.bursts)
+                                for b in strong)
+
+
+def _sideband(e: Signal, r: Signal, on: float, cov: float) -> bool:
+    """A weaker box beside a receiver signal with the same burst timing: its sideband or a spectral line of its
+    modulation (bench 2026-12-16: an FLRC 1.3 Mb/s dwell has lines at +-1.30 MHz, 24 dB down, during the dwell)."""
+    if r.snr_db is None or e.snr_db is None or r.snr_db - e.snr_db < SIDEBAND_REJ_DB or on <= 0:
+        return False
+    gap = max(r.f0 - e.f1, e.f0 - r.f1)
+    return gap <= max(r.bw, 1e6) and e.bw <= max(r.bw, 0.5e6) and cov / on >= SIDEBAND_COVER
+
+
+EDGE_CONT_FOV = 0.8        # a continuous box cut at the capture edge, this much inside a receiver signal
+TIMED_ON_OFF_DB = 12.0     # a timed piece's band power while the signal is on air vs off (IQ, its own burst spans)
+TIMED_WEAKER_DB = 3.0      # a timed piece beside the signal's band is this much weaker in power density
+TIMED_MAX_S = 20e-3        # per box burst: at most this much IQ is read
+TIMED_MIN_N = 32           # samples needed both on and off air
+
+
+def _timed_piece(e: Signal, receivers: list[Signal], iq, fs: float, fc: float, pad: float):
+    """Index of the receiver signal whose bursts box e follows, measured on the IQ, or None.
+
+    The fine spectrogram (0.8 ms window at 20 MSps) smears a 0.1 ms frame into a 2.5 ms box, so burst cover from the
+    box times fails; a clipped or edge-cut signal's spectral regrowth, its aliased channel edge and narrow peaks of
+    its own spectrum make such boxes (CDRF Anafi 2026-12-20: 12 per block beside a clipped Wi-Fi channel, all 15-38
+    dB up while the frames are on air and flat between them). Per burst of e (<= TIMED_MAX_S), its band and the
+    signal's band are cut from the burst's spectrum; e is that signal's when its band power is >= TIMED_ON_OFF_DB
+    higher inside the signal's bursts (+- pad) than outside them and, beside the band, its power density is
+    >= TIMED_WEAKER_DB below the signal's. An independent emitter also has power between the frames."""
+    best, best_ratio = None, TIMED_ON_OFF_DB
+    for k, r in enumerate(receivers):
+        if not r.bursts:
+            continue
+        fov = max(0.0, min(e.f1, r.f1) - max(e.f0, r.f0)) / max(e.bw, 1.0)
+        gap = max(r.f0 - e.f1, e.f0 - r.f1)
+        inside = fov >= 0.5
+        if not inside and not (gap <= max(r.bw, 1e6) and e.bw <= max(r.bw, 0.5e6)):
+            continue
+        s_on = s_off = r_on = 0.0
+        n_on = n_off = 0
+        for b in e.bursts:
+            a = max(0, int(b.t0 * fs))
+            z = min(len(iq), int(min(b.t1, b.t0 + TIMED_MAX_S) * fs) + 1)
+            if z - a < 2 * TIMED_MIN_N:
+                continue
+            seg = np.asarray(iq[a:z], np.complex128)
+            F = np.fft.fft(seg)
+            f = np.fft.fftfreq(len(seg), 1.0 / fs)
+            pe = np.abs(np.fft.ifft(np.where((f >= e.f0 - fc) & (f <= e.f1 - fc), F, 0))) ** 2
+            pr = np.abs(np.fft.ifft(np.where((f >= r.f0 - fc) & (f <= r.f1 - fc), F, 0))) ** 2
+            t = (a + np.arange(len(seg))) / fs
+            on = np.zeros(len(seg), bool)
+            for x in r.bursts:
+                if x.t1 + pad >= t[0] and x.t0 - pad <= t[-1]:
+                    on |= (t >= x.t0 - pad) & (t <= x.t1 + pad)
+            s_on += float(pe[on].sum()); s_off += float(pe[~on].sum()); r_on += float(pr[on].sum())
+            n_on += int(on.sum()); n_off += int((~on).sum())
+        if n_on < TIMED_MIN_N or n_off < TIMED_MIN_N or s_on <= 0:
+            continue
+        ratio = 10 * np.log10((s_on / n_on) / max(s_off / n_off, 1e-30))
+        weaker = 10 * np.log10((r_on / max(r.bw, 1.0)) / (s_on / max(e.bw, 1.0)))
+        if ratio >= best_ratio and (inside or weaker >= TIMED_WEAKER_DB):
+            best, best_ratio = k, ratio
+    return best
 
 
 COINC_T_S = 20e-6          # pieces of one burst start and end together
@@ -150,6 +313,67 @@ def analyze(path: str | Path | Capture, sweep: SweepContext | None = None,
     return a
 
 
+BOX_PAD_S = 40e-6                   # quiet air at both ends of a box (receivers read fixed windows past a preamble)
+
+
+def analyze_box(iq, fs: float, fc: float, f_lo: float, f_hi: float, t0=None, name: str = "box",
+                plugins: list[Decoder] | None = None, gain_db: float | None = None,
+                ppm: dict | None = None) -> Analysis:
+    """Box mode: the receivers on one detection box instead of a block.
+
+    A box is the IQ of one detection, mixed so that baseband 0 Hz is fc and band-limited to [f_lo, f_hi] (Hz,
+    RF) by the caller, e.g. a detector plus extractor. It is short (microseconds to milliseconds) and holds no
+    noise-only stretch, so the block front end (STFT energy detection, noise floor, energy signals, rules) is
+    skipped: the box is the detection. Each receiver with a box mode (Decoder.box_signals) runs on the box with
+    BOX_PAD_S of zeros at both ends (the quiet air a block has around a burst); the others are skipped. Times in
+    the result are in the box (0 = its first sample)."""
+    from .detect.pipeline import DetectResult
+    plugins = registry.plugins() if plugins is None else plugins
+    T: dict = {}
+    t = time.time()
+    x = np.asarray(iq, np.complex64)
+    quality = artifacts.clipping(x)
+    box = Capture.from_iq(x, fs, fc, t0=t0, name=name, gain_db=gain_db, bandwidth_hz=f_hi - f_lo)
+    n_pad = int(round(BOX_PAD_S * fs))
+    z = np.zeros(n_pad, np.complex64)
+    cap = Capture.from_iq(np.concatenate([z, x, z]), fs, fc, name=name, gain_db=gain_db, bandwidth_hz=f_hi - f_lo)
+    det = DetectResult(signals=[], coarse=None, floor_coarse_db=np.zeros(0), fine=None, floor_fine_db=np.zeros(0),
+                       usable_hz=(float(f_lo), float(f_hi)), info={"mode": "box"})
+    ctx = DecodeContext(cap, Channelizer(cap.iq, cap.fs, cap.fc), det)
+    ctx.cache["box"] = {"f_lo_hz": float(f_lo), "f_hi_hz": float(f_hi), "pad_s": n_pad / fs, "n_pad": n_pad,
+                        "duration_s": len(x) / fs}
+    if ppm:
+        ctx.cache["sweep_ppm"] = ppm
+    T["box_setup_s"] = round(time.time() - t, 4)
+    t = time.time()
+    out: list[Signal] = []
+    for dec in plugins:
+        t_dec = time.time()
+        try:
+            got = dec.box_signals(ctx)
+        except Exception as e:                              # noqa: BLE001 — a broken plugin must not kill the run
+            T[f"{dec.name}_error"] = f"{type(e).__name__}: {e}"[:200]
+            got = []
+        T.setdefault("receiver_s", {})[dec.name] = round(time.time() - t_dec, 4)
+        if got is None:
+            T.setdefault("box_unsupported", []).append(dec.name)
+            continue
+        out += got
+    dur = len(x) / fs
+    for s in out:                                       # receivers report box time; keep it inside the box
+        for b in s.bursts:
+            b.t0 = min(max(b.t0, 0.0), dur)
+            b.t1 = min(max(b.t1, b.t0), dur)
+        s.features.update({k: v for k, v in measure.timing(s, dur).items()
+                           if k not in s.features or k in ("n_bursts", "burst_period_s")})
+        s.detection["description"] += "; box mode (one detection box, no block front end)"
+        if quality["clipping"]:
+            s.flags.append("adc_clipping_in_capture")
+    out.sort(key=lambda s: (s.f0, s.t0))
+    T["receivers_s"] = round(time.time() - t, 4)
+    return Analysis(box, det, out, quality, None, T, {}, plugins)
+
+
 def _label_check(a: Analysis, plugins: list[Decoder]) -> dict | None:
     for p in plugins:
         try:
@@ -206,7 +430,8 @@ def _analyze(path: str | Path | Capture, sweep: SweepContext | None, plugins: li
             out = dec.arbitrate(out, ctx)
         except Exception as e:                              # noqa: BLE001
             T[f"{dec.name}_arbitrate_error"] = f"{type(e).__name__}: {e}"[:200]
-    absorbed = _absorb(out, energy, cap.duration)
+    absorbed = _absorb(out, energy, cap.duration, C=det.coarse, floor_db=det.floor_coarse_db,
+                       iq=cap.iq, fs=cap.fs, fc=cap.fc)
     for k, r in enumerate(out):
         eaten = absorbed.get(k, [])
         if eaten:
@@ -268,6 +493,12 @@ def _analyze(path: str | Path | Capture, sweep: SweepContext | None, plugins: li
         out.append(s)
     T["decode_classify_s"] = round(time.time() - t, 2)
 
+    # receiver copies of much stronger signals (IQ images, 2nd-order products), decoded or not
+    for s in artifacts.flag_mirrors_and_products(out, cap.fc, det.usable_hz[1] - cap.fc):
+        if s.decoded["status"] != "not_possible":
+            s.decoded = {**s.decoded, "status": "not_possible",
+                         "reason": "receiver artifact, not an emission: its content repeats the stronger signal's"}
+        rules.classify(s)
     for s in out:
         _image_caution(s, cap.fc)
         if quality["clipping"]:
@@ -365,7 +596,7 @@ class _Done:
 
 
 def _why_not(s: Signal, attempts: list[str]) -> str:
-    if "lo_leakage" in s.flags or "iq_image" in s.flags:
+    if {"lo_leakage", "iq_image", "receiver_intermod"} & set(s.flags):
         return "receiver artifact, not an emission"
     lab = s.label
     if lab.startswith("CW"):

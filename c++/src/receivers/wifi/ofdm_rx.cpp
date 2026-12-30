@@ -6,21 +6,37 @@
 #include "receivers/wifi/ofdm_rx.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <mutex>
+#include <memory>
+#include <map>
+#include <tuple>
 
 #include "core/fft.hpp"
 #include "core/npcompat.hpp"
 #include "core/parallel.hpp"
 #include "core/pyfmt.hpp"
 #include "core/signal.hpp"
+#include "receivers/wifi/payload.hpp"
 
 namespace si::rx::wifi::ofdm {
 
 namespace {
 
 constexpr double kPi = 3.141592653589793;
+// python HALF_SHIFT_HZ / HALF_RISE_DB / HALF_ASYM (half-band L-STF rescue, review 2026-12-23)
+constexpr double kHalfShiftHz = 5e6, kHalfRiseDb = 1.5, kHalfAsym = 0.2;
+constexpr double kHalfFullM = 0.75;  // python HALF_FULL_M: weaker plateaus may get the half-band rescue
+// python WEAK_MAX_CFO_PPM: a weak plateau on a standard channel needs |CFO| <= 60 ppm of the channel frequency
+// (802.11 +-20 ppm per station + receiver error); DSSS bursts raise weak lag-16 plateaus at +-300 kHz
+constexpr double kWeakMaxCfoPpm = 60.0;
+// python SMOOTH_WIDTHS / SMOOTH_TOL / LSIG_BPSK_CPE (2026-12-23 low-SNR work)
+constexpr int kSmoothWidths[] = {1, 2, 3, 4, 6, 8};
+constexpr double kSmoothTol = 1.3;
+constexpr bool kLsigBpskCpe = true;
 using np::cabs;
 using np::cabs2;
 using np::cdiv;
@@ -154,8 +170,23 @@ cfvec resample_cf(const cfvec& x, int up_, int down_) {
   n_out = n_out / down + (n_out % down ? 1 : 0);
   const int64_t max_rate = std::max(up, down);
   const int64_t half_len = 10 * max_rate;
-  const dvec hd = sig::firwin(static_cast<size_t>(2 * half_len + 1), 1.0 / static_cast<double>(max_rate), std::nullopt,
-                              sig::Window::kaiser(5.0));
+  // the Kaiser design depends on max_rate only: computed once per rate (the same values every call)
+  static std::mutex design_mu;
+  static std::map<int64_t, std::shared_ptr<const dvec>> designs;
+  std::shared_ptr<const dvec> hdp;
+  {
+    std::lock_guard<std::mutex> lk(design_mu);
+    auto it = designs.find(max_rate);
+    if (it != designs.end()) hdp = it->second;
+  }
+  if (!hdp) {
+    hdp = std::make_shared<const dvec>(sig::firwin(static_cast<size_t>(2 * half_len + 1),
+                                                   1.0 / static_cast<double>(max_rate), std::nullopt,
+                                                   sig::Window::kaiser(5.0)));
+    std::lock_guard<std::mutex> lk(design_mu);
+    designs.emplace(max_rate, hdp);
+  }
+  const dvec& hd = *hdp;
   auto output_len = [&](int64_t len_h) {
     const int64_t in_len_copy = n_in + (len_h + ((up - len_h % up) % up)) / up - 1;
     const int64_t nt = in_len_copy * up;
@@ -389,6 +420,76 @@ std::pair<int64_t, int64_t> limit_denominator(double x, int64_t max_den) {
   return {static_cast<int64_t>(rp / g), static_cast<int64_t>(rq / g)};
 }
 
+// ------------------------------------------------------------------ low-SNR helpers
+std::pair<cdvec, int> smooth_h(const cdvec& H, const std::vector<int>& sc_in, double sigma2) {
+  std::vector<int> sc = sc_in;
+  std::sort(sc.begin(), sc.end());
+  const size_t n = sc.size();
+  if (n < 8 || !std::isfinite(sigma2) || sigma2 <= 0) return {H, 0};
+  cdvec v(n);
+  for (size_t i = 0; i < n; ++i) v[i] = H[bin_of(sc[i])];
+  cdvec t(n - 1);
+  for (size_t i = 1; i < n; ++i)
+    t[i - 1] = cmul(cmul(v[i], conjd(v[i - 1])), cd(sc[i] - sc[i - 1] == 1 ? 1.0 : 0.0, 0));
+  const double tau = angle(np::sum(t));
+  cdvec g(n), c(n + 1, cd(0, 0));
+  for (size_t i = 0; i < n; ++i) {
+    g[i] = cmul(v[i], expj(-tau * sc[i]));
+    c[i + 1] = c[i] + g[i];
+  }
+  cdvec best;
+  int bw = 0;
+  for (int w : kSmoothWidths) {
+    if (static_cast<size_t>(2 * w + 1) > n / 2) break;
+    cdvec gs(n);
+    dvec r2(n);
+    for (size_t i = 0; i < n; ++i) {
+      const int64_t lo = std::max<int64_t>(static_cast<int64_t>(i) - w, 0);
+      const int64_t hi = std::min<int64_t>(static_cast<int64_t>(i) + w + 1, static_cast<int64_t>(n));
+      gs[i] = cdiv(c[hi] - c[lo], cd(static_cast<double>(hi - lo), 0));
+      r2[i] = cabs2(g[i] - gs[i]);
+    }
+    const double resid = np::mean(r2);
+    if (resid > kSmoothTol * sigma2 / 2 * (1 - 1.0 / (2 * w + 1))) break;
+    best = std::move(gs);
+    bw = w;
+  }
+  if (best.empty()) return {H, 0};
+  cdvec out = H;
+  for (size_t i = 0; i < n; ++i) out[bin_of(sc[i])] = cmul(best[i], expj(tau * sc[i]));
+  return {out, bw};
+}
+
+namespace {
+bool smooth_size(int64_t m, int64_t pmax = 97) {
+  for (int64_t p = 2; p <= pmax && m > 1; ++p)
+    while (m % p == 0) m /= p;
+  return m == 1;
+}
+}  // namespace
+
+std::optional<FastPlan> fast_plan(int64_t n, double fs) {
+  // base = 20e6 n / fs with fs as Fraction(fs).limit_denominator(10**6); M1 = base d / u must be an integer
+  const auto [fn, fd] = limit_denominator(fs, 1000000);
+  std::optional<FastPlan> best;
+  double best_cost = 0;
+  for (int u = 1; u <= 16; ++u)
+    for (int d = u; d <= 2 * u; ++d) {
+      const __int128 num = static_cast<__int128>(20000000) * n * fd * d, den = static_cast<__int128>(fn) * u;
+      if (num % den != 0) continue;
+      const __int128 m = num / den;
+      if (m > n || !smooth_size(static_cast<int64_t>(m))) continue;
+      if (d / std::gcd(u, d) > 16) continue;  // Fraction(u, d).limit_denominator(16) == Fraction(u, d)
+      const double cost = static_cast<double>(m) * (1 + (u == d ? 0.0 : 0.6 + 0.02 * d));
+      if (!best || cost < best_cost) {
+        best = FastPlan{static_cast<int64_t>(m), u, d};
+        best_cost = cost;
+      }
+    }
+  if (best && best->m1 >= n) return std::nullopt;  // no rate reduction: the direct path
+  return best;
+}
+
 // ------------------------------------------------------------------ receiver
 struct WifiDetector::Det {
   int64_t start20 = 0, end20 = 0;
@@ -412,7 +513,32 @@ WifiDetector::WifiDetector(double fs, double fc, const DetectorConfig& cfg, std:
   ratio_ = fs / kFsWifi;
 }
 
-cdvec WifiDetector::baseband(const cfvec& x, double offset_hz) const {
+cdvec WifiDetector::baseband(const cfvec& x, double offset_hz, const cfvec* X) const {
+  const int64_t nx = static_cast<int64_t>(x.size());
+  if (const auto plan = fast_plan(nx, fs_)) {
+    cfvec Xo;
+    if (!X) {
+      Xo = fft::fft(x);
+      X = &Xo;
+    }
+    const int64_t M1 = plan->m1, h = M1 / 2;
+    const int64_t k0 = static_cast<int64_t>(std::nearbyint(offset_hz / fs_ * static_cast<double>(nx)));
+    cfvec Y(static_cast<size_t>(M1));
+    for (int64_t i = -h; i < M1 - h; ++i) Y[((i % M1) + M1) % M1] = (*X)[(((k0 + i) % nx) + nx) % nx];
+    cfvec y = fft::ifft(Y);
+    const float sc = static_cast<float>(static_cast<double>(M1) / static_cast<double>(nx));
+    for (auto& z : y) z = cf(z.real() * sc, z.imag() * sc);
+    const double res = offset_hz - static_cast<double>(k0) * fs_ / static_cast<double>(nx);
+    if (std::fabs(res) > 1e-3) {
+      const double st = -2 * kPi * (res / (static_cast<double>(M1) * fs_ / static_cast<double>(nx)));
+      for (int64_t i = 0; i < M1; ++i) {
+        const double ph = st * static_cast<double>(i);
+        y[i] = cmul(y[i], cf(static_cast<float>(std::cos(ph)), static_cast<float>(std::sin(ph))));
+      }
+    }
+    if (plan->u != plan->d) y = detail::resample_cf(y, plan->u, plan->d);
+    return cdvec(y.begin(), y.end());
+  }
   const double b = phase_step(offset_hz, fs_);
   cfvec y(x.size());
   for (size_t n = 0; n < x.size(); ++n) {
@@ -439,47 +565,136 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
     c[i] = cmul(r[i], conjd(r[i + D]));
     e[i] = cabs2(r[i + D]);
   }
+  // python stf_metric: running sums (numpy cumsum, sequential), P = cc[L:] - cc[:-L], R = max(ce[L:] - ce[:-L], 0)
+  cdvec cc(nc + 1, cd(0, 0));
+  dvec ce(nc + 1, 0.0);
+  for (int64_t i = 0; i < nc; ++i) {
+    cc[i + 1] = cc[i] + c[i];
+    ce[i + 1] = ce[i] + e[i];
+  }
   cdvec P(np_);
   dvec R(np_), M(np_), pwr(np_);
   for (int64_t k = 0; k < np_; ++k) {
-    cd sp = c[k];
-    double sr = e[k];
-    for (int64_t j = 1; j < L; ++j) {
-      sp += c[k + j];
-      sr += e[k + j];
-    }
+    const cd sp = cc[k + L] - cc[k];
+    const double sr = std::max(ce[k + L] - ce[k], 0.0);
     P[k] = sp;
     R[k] = sr;
     M[k] = cabs(sp) / (sr + 1e-20);
     pwr[k] = sr / 48;
   }
   const double floor = np::percentile(pwr, 10.0);
-  std::vector<int64_t> starts, ends;
-  bool prev = false;
-  for (int64_t k = 0; k <= np_; ++k) {
-    const bool ok = k < np_ && (M[k] > cfg_.stf_thresh) && (pwr[k] > floor * power_margin_);
-    if (ok && !prev) starts.push_back(k);
-    if (!ok && prev) ends.push_back(k);
-    prev = ok;
+  // python _runs: [start, end) of the true stretches
+  auto runs = [](int64_t len, auto pred) {
+    std::vector<std::pair<int64_t, int64_t>> v;
+    int64_t a = -1;
+    for (int64_t k = 0; k <= len; ++k) {
+      const bool ok = k < len && pred(k);
+      if (ok && a < 0) a = k;
+      if (!ok && a >= 0) {
+        v.emplace_back(a, k);
+        a = -1;
+      }
+    }
+    return v;
+  };
+  // python detect_channel candidates: full-band plateaus, then (half_band) near-miss plateaus clear of them whose
+  // power steps up (a preamble starts a PPDU). A near-miss is re-tested in each 10 MHz half (_half_band_at) only when
+  // it is reached, i.e. not inside a PPDU already decoded.
+  // python detect_channel: plateaus above stf_thresh (0.4); a weak one (mean < kHalfFullM) whose power steps up
+  // gets the half-band rescue first (decoded below)
+  struct Cand {
+    int64_t s0, e0;
+  };
+  std::vector<Cand> cands;
+  // python live: pwr > floor * margin; box mode (gate_power false): only the zero padding is not live
+  double live_thr = floor * power_margin_;
+  if (!cfg_.gate_power) {
+    dvec on;
+    for (double v : pwr)
+      if (v > 0) on.push_back(v);
+    live_thr = on.empty() ? std::numeric_limits<double>::infinity() : 1e-4 * np::median(std::move(on));
   }
+  for (const auto& [a, b] : runs(np_, [&](int64_t k) { return M[k] > cfg_.stf_thresh && pwr[k] > live_thr; }))
+    if (b - a >= cfg_.min_plateau) cands.push_back({a, b});
+  // python _half_band_at: lag-16 metric of each half (shift +-5 MHz = 4 turns at lag 16, low-pass +-5 MHz); keep the
+  // best plateau > stf_thresh whose other half is >= kHalfAsym lower -> (s, e, P, M) on [s, e) only
+  static const cdvec htaps = [] {
+    const dvec t = sig::firwin(63, 5e6, 20e6);
+    return cdvec(t.begin(), t.end());
+  }();
+  struct HalfHit {
+    int64_t s, e;
+    cdvec P;
+    dvec M;
+  };
+  auto half_band_at = [&](int64_t s0, int64_t e0) -> std::optional<HalfHit> {
+    const int64_t a = std::max<int64_t>(0, s0 - 160), b = std::min<int64_t>(n, e0 + 160);
+    const int64_t m = b - a;
+    if (m < L + D) return std::nullopt;
+    std::array<cdvec, 2> Ph;
+    std::array<dvec, 2> Mh;
+    for (int h = 0; h < 2; ++h) {
+      const double sgn = h == 0 ? 1.0 : -1.0;
+      cdvec y(m);
+      for (int64_t i = 0; i < m; ++i) {
+        const double ph = sgn * 2 * kPi * kHalfShiftHz / kFsWifi * static_cast<double>(a + i);
+        y[i] = r[a + i] * cd(std::cos(ph), std::sin(ph));
+      }
+      y = np::convolve(y, htaps, np::ConvMode::Same);
+      const int64_t mc = m - D, mp = mc - L + 1;
+      Ph[h].assign(mp, cd(0, 0));
+      Mh[h].assign(mp, 0.0);
+      cdvec hc(mc + 1, cd(0, 0));
+      dvec he(mc + 1, 0.0);
+      for (int64_t j = 0; j < mc; ++j) {
+        hc[j + 1] = hc[j] + cmul(y[j], conjd(y[j + D]));
+        he[j + 1] = he[j] + cabs2(y[j + D]);
+      }
+      for (int64_t k = 0; k < mp; ++k) {
+        const cd sp = hc[k + L] - hc[k];
+        const double sr = std::max(he[k + L] - he[k], 0.0);
+        Ph[h][k] = sp;
+        Mh[h][k] = cabs(sp) / (sr + 1e-20);
+      }
+    }
+    std::optional<HalfHit> best;
+    double best_m = 0;
+    for (int h = 0; h < 2; ++h) {
+      const dvec& Mi = Mh[h];
+      const dvec& Mo = Mh[1 - h];
+      const double hthr = std::max(cfg_.stf_thresh, kHalfFullM);
+      for (const auto& [p, q] : runs(static_cast<int64_t>(Mi.size()), [&](int64_t k) { return Mi[k] > hthr; })) {
+        if (q - p < cfg_.min_plateau) continue;
+        const double mi = np::mean(&Mi[p], static_cast<size_t>(q - p));
+        const double mo = np::mean(&Mo[p], static_cast<size_t>(q - p));
+        if (mi - mo >= kHalfAsym && (!best || mi > best_m)) {
+          best_m = mi;
+          best = HalfHit{a + p, a + q, cdvec(Ph[h].begin() + p, Ph[h].begin() + q), dvec(Mi.begin() + p, Mi.begin() + q)};
+        }
+      }
+    }
+    return best;
+  };
   const double thr = cfg_.min_bit_agreement;
   const cdvec& LT = ltf_time();
   const auto& DB = kDataSc;
-  int64_t busy_until = -1;
-  for (size_t ri = 0; ri < starts.size(); ++ri) {
-    const int64_t s0 = starts[ri], e0 = ends[ri];
-    if (e0 - s0 < cfg_.min_plateau || s0 < busy_until) continue;
+  auto decode_at = [&](int64_t s0, int64_t e0, const cd* Pp, const double* Mp) -> std::optional<Det> {
     // ---- _decode_at
-    const double cfo_c = -angle(np::mean(&P[s0], static_cast<size_t>(e0 - s0))) / (2 * kPi * 16) * kFsWifi;
-    const double stf = np::mean(&M[s0], static_cast<size_t>(e0 - s0));
+    const double cfo_c = -angle(np::mean(Pp, static_cast<size_t>(e0 - s0))) / (2 * kPi * 16) * kFsWifi;
+    const double stf = np::mean(Mp, static_cast<size_t>(e0 - s0));
+    std::optional<double> max_cfo;
+    if (stf < kHalfFullM && chan.ch && chan.standard) {
+      max_cfo = kWeakMaxCfoPpm * 1e-6 * chan.freq_hz;
+      if (std::fabs(cfo_c) > *max_cfo + kFsWifi / 128) return std::nullopt;
+    }
     const int64_t lo = s0 + 100, hi = std::min(s0 + 330, n - 700);
-    if (hi <= lo) continue;
+    if (hi <= lo) return std::nullopt;
     const double bc = phase_step(cfo_c, kFsWifi);
     const int64_t ns = hi + 128 - lo;
     cdvec seg(ns);
     for (int64_t i = 0; i < ns; ++i) seg[i] = cmul(r[lo + i], expj(bc * static_cast<double>(lo + i)));
     const int64_t nx = ns - 64 + 1;
-    if (nx < 65) continue;
+    if (nx < 65) return std::nullopt;
     dvec xc(nx);
     for (int64_t k = 0; k < nx; ++k) {
       cd s(0, 0);
@@ -490,15 +705,16 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
     for (int64_t k = 0; k + 64 < nx; ++k) pair[k] = xc[k] + xc[k + 64];
     const int64_t t1 = lo + static_cast<int64_t>(np::argmax(pair));
     const int64_t start = t1 - 192;
-    if (start < 0) continue;
+    if (start < 0) return std::nullopt;
     cdvec ab(64);
     for (int64_t i = 0; i < 64; ++i) {
       const cd a = cmul(r[t1 + i], expj(bc * static_cast<double>(t1 + i)));
       const cd b = cmul(r[t1 + 64 + i], expj(bc * static_cast<double>(t1 + 64 + i)));
       ab[i] = cmul(b, conjd(a));
     }
-    const double cfo = cfo_c - angle(np::sum(ab)) / (2 * kPi * 64) * kFsWifi;
-    if (start + 560 + 16 > n) continue;
+    const double cfo = cfo_c + angle(np::sum(ab)) / (2 * kPi * 64) * kFsWifi;  // python: + (sign fixed 2026-12-23)
+    if (max_cfo && std::fabs(cfo) > *max_cfo) return std::nullopt;
+    if (start + 560 + 16 > n) return std::nullopt;
     const int64_t nrr = std::min<int64_t>(800, n - start);
     const double bf = phase_step(cfo, kFsWifi);
     cdvec rr(nrr);
@@ -528,20 +744,28 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
     const size_t nu = used.size();
     cdvec H(64, cd(std::numeric_limits<double>::infinity(), 0));
     for (int b : used) H[b] = cdiv(cdiv(Y1[b] + Y2[b], cd(2, 0)), cd(Lf[b], 0));
+    dvec h2raw(nu), d12(nu);
+    for (size_t i = 0; i < nu; ++i) {
+      h2raw[i] = cabs2(H[used[i]]);
+      d12[i] = cabs2(Y1[used[i]] - Y2[used[i]]);
+    }
+    const double sigp = np::mean(h2raw);  // python: sig from the raw (unsmoothed) estimate
+    int h_w = 0;
+    std::tie(H, h_w) = smooth_h(H, good_sc, np::mean(d12) / 2);
     dvec nk(64, 0.0), nku(nu);
     for (size_t i = 0; i < nu; ++i) {
       const int b = used[i];
       nk[b] = cabs2(Y1[b] - Y2[b]) / 2;
       nku[i] = nk[b];
     }
-    const dvec nsm = box_same(nku.data(), nu, 3, 1.0 / 3);
+    const size_t nwin = static_cast<size_t>(std::max(3, 2 * h_w + 1));  // noise shape as smooth as the channel
+    const dvec nsm = box_same(nku.data(), nu, nwin, 1.0 / static_cast<double>(nwin));
     const double med_nsm = np::median(nsm);
     dvec nk_s(64, 0.0);
     for (size_t i = 0; i < nu; ++i) nk_s[used[i]] = std::max(nsm[i], med_nsm * 0.5);
     const double noise = np::median(nku);
     dvec h2(nu);
     for (size_t i = 0; i < nu; ++i) h2[i] = cabs2(H[used[i]]);
-    const double sigp = np::mean(h2);
     const double ratio_sn = sigp / std::max(noise, 1e-20);
     const double snr_db = 10 * std::log10(1e-3 > ratio_sn ? 1e-3 : ratio_sn);
     dvec W(64, 0.0), wu(nu);
@@ -551,7 +775,7 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
     std::vector<uint8_t> is_used(64, 0);
     for (int b : used) is_used[b] = 1;
 
-    auto equalize = [&](int64_t off, int n_sym) {
+    auto equalize = [&](int64_t off, int n_sym, bool bpsk = false) {
       const cdvec Y = fft_at(off);
       cdvec Z(64, cd(0, 0));
       for (int b : used) Z[b] = cdiv(Y[b], H[b]);
@@ -577,7 +801,14 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
         const int am = static_cast<int>(std::max_element(err, err + 4) - err);
         if (err[am] > 0.8) w[am] = 0;
       }
-      const double ph = angle(wsum());
+      double ph = angle(wsum());
+      if (bpsk) {
+        // python: a BPSK symbol (L-SIG): every used subcarrier squared carries 2 x the phase; pilots pick the branch
+        cdvec sq;
+        for (int b : used) sq.push_back(cmul(cd(W[b], 0), cmul(Z[b], Z[b])));
+        const double ph2 = 0.5 * angle(np::sum(sq));
+        ph = std::cos(ph - ph2) >= 0 ? ph2 : ph2 + kPi;
+      }
       const cd rot = expj(-ph);
       for (auto& z : Z) z = cmul(z, rot);
       return Z;
@@ -599,7 +830,7 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
     };
 
     // ---- L-SIG
-    const cdvec Zs = equalize(336, 0);
+    const cdvec Zs = equalize(336, 0, kLsigBpskCpe);
     const dvec soft0 = data_soft(Zs, false);
     const std::vector<uint8_t> lbits = viterbi(soft0);
     const auto [mbps, ndbps] = rate_of(lbits.data());
@@ -610,7 +841,7 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
     for (int i = 18; i < 24; ++i) tail |= lbits[i] != 0;
     if (mbps == 0 || lbits[4] != 0 || (par & 1) != lbits[17] || tail || length == 0) {
       ++rejects;
-      continue;
+      return std::nullopt;
     }
     const cdvec dl = live_data(Zs);
     dvec ev(dl.size());
@@ -623,7 +854,7 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
     const std::vector<uint8_t> enc = conv_encode(lbits);
     size_t nlive = 0, nagree = 0;
     for (size_t i = 0; i < 48; ++i) {
-      if (soft0[i] == 0) continue;
+      if (soft0[i] == 0) continue;  // erased subcarrier (inner loop: not a candidate reject)
       ++nlive;
       const double sg = soft0[i] > 0 ? 1.0 : -1.0;
       nagree += (2.0 * enc[i] - 1) * sg > 0;
@@ -631,7 +862,7 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
     const double agree = static_cast<double>(nagree) / static_cast<double>(nlive);
     if (agree < thr) {
       ++rejects;
-      continue;
+      return std::nullopt;
     }
     const int dur_us = 20 + 4 * static_cast<int>((16 + 8 * length + 6 + ndbps - 1) / ndbps);
 
@@ -751,6 +982,8 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
           d.ex.sig_ok = true;
           d.ex.nsts_su = static_cast<int>(bits_to_int(bits, 10, 13)) + 1;
           d.ex.short_gi = bits[24];
+          d.ex.sgi_disambiguation = bits[25];
+          d.ex.ldpc_extra = bits[27];
           d.ex.ldpc = bits[26];
           d.ex.stbc = bits[3];
           d.ex.group_id = gid;
@@ -779,10 +1012,37 @@ std::vector<WifiDetector::Det> WifiDetector::detect_channel(std::shared_ptr<cons
     rx->W_rel = W;
     rx->nk = nk_s;
     rx->noise = noise;
+    rx->snr_lin = std::pow(10.0, snr_db / 10);
+    rx->h_smooth = h_w;
     rx->r = x20p;
     d.rx = rx;
-    out.push_back(std::move(d));
-    busy_until = out.back().end20 - 8;
+    return d;
+  };
+  int64_t busy_until = -1;
+  const double rise = std::pow(10.0, kHalfRiseDb / 10);
+  for (const Cand& cand : cands) {
+    const int64_t s0 = cand.s0, e0 = cand.e0;
+    if (s0 < busy_until) continue;
+    const size_t rej0 = rejects;
+    const size_t len = static_cast<size_t>(e0 - s0);
+    const bool weak = np::mean(&M[s0], len) < kHalfFullM;
+    std::optional<Det> d;
+    // python: half-band rescue first on a weak plateau whose power steps up (a preamble starts a PPDU)
+    if (weak && cfg_.half_band && s0 >= 260 && s0 + 100 <= np_ &&
+        *std::max_element(M.begin() + s0, M.begin() + e0) > cfg_.near_thresh &&
+        np::mean(&pwr[s0], 100) > rise * np::mean(&pwr[s0 - 260], 200)) {
+      if (auto hh = half_band_at(s0, e0)) {
+        d = decode_at(hh->s, hh->e, hh->P.data(), hh->M.data());
+        if (d) d->ex.stf_half_band = true;
+        rejects = rej0;  // the rescue adds decodes only, never undecodable bursts
+      }
+    }
+    if (!d) d = decode_at(s0, e0, &P[s0], &M[s0]);
+    if (!d && weak) rejects = rej0;  // a weak plateau that does not decode is not counted as a preamble
+    if (d) {
+      out.push_back(std::move(*d));
+      busy_until = out.back().end20 - 8;
+    }
   }
   return out;
 }
@@ -812,23 +1072,51 @@ bool WifiDetector::accept(Packet& p) const {
   const double ag = p.lsig_bit_agreement;
   const bool end_ok = p.truncated || (p.energy_end_us && std::fabs(*p.energy_end_us - p.end_us) <= cfg_.end_tol_us);
   if (ag >= cfg_.strong_agreement || (p.sig_crc_ok && *p.sig_crc_ok)) return true;
-  return ag >= cfg_.min_bit_agreement && end_ok;
+  if (ag >= cfg_.min_bit_agreement && end_ok) return true;
+  // python _fcs_vouches (2026-12-23): at low SNR the energy envelope is lost; an FCS-valid payload proves the L-SIG
+  if (ag >= cfg_.min_bit_agreement && p.fmt == "NON_HT" && p.rx && p.lsig_length >= 14) {
+    try {
+      return payload::decode_nonht_payload(*p.rx, p.lsig_rate_mbps, p.lsig_length).fcs_ok;
+    } catch (const std::exception&) {
+      return false;
+    }
+  }
+  return false;
 }
 
-std::vector<Packet> WifiDetector::run(const cfvec& x, int nthreads) {
+std::vector<Packet> WifiDetector::run(const cfvec& x, int nthreads, const cfvec* Xin, int64_t valid_end) {
   const size_t nch = channels_.size();
   std::vector<std::vector<Det>> dets(nch);
   std::vector<size_t> rej(nch, 0);
   std::vector<std::vector<std::optional<double>>> eends(nch);
+  cfvec X;
+  if (!Xin && nch && fast_plan(static_cast<int64_t>(x.size()), fs_)) X = fft::fft(x);  // python: one block FFT
+  const cfvec* Xp = Xin ? Xin : X.empty() ? nullptr : &X;
   parallel_for(
       nch,
       [&](size_t i) {
-        auto x20 = std::make_shared<const cdvec>(baseband(x, channels_[i].offset_hz));
+        auto x20 = std::make_shared<const cdvec>(baseband(x, channels_[i].offset_hz, Xp));
         dets[i] = detect_channel(x20, channels_[i], rej[i]);
-        for (const Det& d : dets[i]) eends[i].push_back(energy_end(*x20, d.start20, d.end20, d.noise_pwr));
+        for (Det& d : dets[i]) {
+          if (!cfg_.gate_power) {
+            // python box mode: noise = preamble power / (1 + SNR) (the box has no noise-only stretch)
+            const int64_t a20 = d.start20;
+            if (a20 + 320 <= static_cast<int64_t>(x20->size())) {
+              dvec p2(320);
+              for (int64_t k = 0; k < 320; ++k) {
+                const double a = std::abs((*x20)[a20 + k]);  // np.abs: hypot, then ** 2 = a * a
+                p2[k] = a * a;
+              }
+              const double pre = np::mean(p2);
+              if (pre > 0) d.noise_pwr = pre / (1 + std::pow(10.0, d.snr / 10));
+            }
+          }
+          eends[i].push_back(energy_end(*x20, d.start20, d.end20, d.noise_pwr));
+        }
       },
       nthreads);
   const int64_t n_cap = static_cast<int64_t>(x.size());
+  const int64_t n_valid = valid_end < 0 ? n_cap : std::min(valid_end, n_cap);
   std::vector<Packet> out;
   for (size_t ci = 0; ci < nch; ++ci) {
     n_rejects_ += rej[ci];
@@ -869,7 +1157,7 @@ std::vector<Packet> WifiDetector::run(const cfvec& x, int nthreads) {
       p.stf_metric = py_round(d.stf, 3);
       p.mcs = d.mcs;
       p.sig_crc_ok = d.crc_ok;
-      p.truncated = e > n_cap;
+      p.truncated = e > n_valid;
       const auto& ee = eends[ci][di];
       p.energy_end_us = ee ? std::optional<double>(np::round(*ee, 2)) : std::nullopt;
       p.rx = d.rx;

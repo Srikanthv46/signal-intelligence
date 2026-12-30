@@ -98,16 +98,17 @@
     "note": "MSK + FEC, 338 kHz grid"
    },
    {
-    "protocol": "SiK telemetry radio 250 kb/s (3DR / Holybro / mRo / RFD900 compatible)",
-    "score": -1,
+    "protocol": "Pelikan Pro (A7105)",
+    "score": 0,
     "matched": [
-     "rate 250 kb/s"
-    ],
-    "conflicts": [
-     "deviation 158.75 kHz (h ~ 2)",
+     "rate 250 kb/s",
      "band"
     ],
-    "note": "GFSK, PN9 whitening, NETID header; TDM window ~114 ms at 64 kb/s"
+    "conflicts": [
+     "deviation 186 kHz",
+     "packet period 7.98 ms"
+    ],
+    "note": "ID code 0x06230623, 29 ch, 5 packets per channel"
    }
   ]
  },

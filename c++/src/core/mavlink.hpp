@@ -11,6 +11,8 @@
 namespace si::mavlink {
 
 uint16_t x25(const uint8_t* p, size_t n, uint16_t crc = 0xFFFF);
+// CRC_EXTRA of a known message id, or -1 (python MSGS[msgid][1])
+int crc_extra(int msgid);
 // direction (research 23 Part C §2; python frame_role / packet_role): "control" = ground -> vehicle
 struct Role {
   std::string role, certainty, basis;

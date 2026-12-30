@@ -44,6 +44,11 @@ struct Implicit {
   std::string cr;
   int fec_corrected = 0, fec_detected_errors = 0;
   int64_t symbols_used = 0;
+  // decode_li_partial only (python keys truncated / parity_checked / data_bits_unchecked / symbols_present /
+  // symbols_needed): partial = these are set
+  bool partial = false, truncated = false;
+  int parity_checked = 0, data_bits_unchecked = 0, codewords_partly_checked = 0;
+  int64_t symbols_present = 0, symbols_needed = 0;
 };
 std::optional<Implicit> decode_implicit(const std::vector<int64_t>& raw_syms, int sf, int cr, int length, bool ldro = false);
 
@@ -57,6 +62,20 @@ std::pair<int, int> li_layout(int sf);
 int64_t n_symbols_li(int sf, int length, int cw_len);
 // python decode_li(raw_syms, sf, cw_len, length); Implicit.cr = "4/<cw_len> LI"
 std::optional<Implicit> decode_li(const std::vector<int64_t>& raw_syms, int sf, int cw_len, int length);
+// soft-decision decode_li (python li_bit_llrs / decode_li_soft, bench 2026-12-23): metrics = per payload symbol the
+// de-chirped power of each value (N per symbol, noise-bin units); max-log bit LLRs, ML codeword per block. No error
+// detection: soft_flips = hard bits changed, soft_margin = smallest best - second codeword metric
+struct SoftLi {
+  std::vector<uint8_t> payload;
+  std::string cr;
+  int soft_flips = 0;
+  double soft_margin = 0;
+};
+std::optional<SoftLi> decode_li_soft(const std::vector<std::vector<float>>& metrics, int sf, int cw_len, int length);
+// a long-interleaved packet whose last symbols are missing (python li_partial_need / decode_li_partial, bench
+// 2026-12-21): data bits (rows 0-3) come first, the parity rows that arrived check them; no correction
+int64_t li_partial_need(int sf, int length);
+std::optional<Implicit> decode_li_partial(const std::vector<int64_t>& raw_syms, int sf, int cw_len, int length);
 
 // python sync_word(sync_vals): the sync byte from the two sync symbols, or nullopt
 std::optional<int> sync_word(const std::vector<int64_t>& sync_vals);

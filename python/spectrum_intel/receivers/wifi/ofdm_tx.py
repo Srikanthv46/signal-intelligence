@@ -149,6 +149,65 @@ def _htltf(sign=1, csd=0):
     return _symbol(W.HT_SC, sign * W._HTLTF, np.array([], int), np.array([]), 16, csd)
 
 
+def _vht_sig_a(mcs, ldpc_extra, group_id=63, partial_aid=0):
+    """VHT-SIG-A1/A2 (20 MHz, single user, one stream, long GI, LDPC): BPSK then QBPSK, p_1 / p_2."""
+    a1 = [0, 0, 1, 0] + _bits(group_id, 6) + _bits(0, 3) + _bits(partial_aid, 9) + [1, 1]
+    a2 = [0, 0, 1, int(ldpc_extra)] + _bits(mcs, 4) + [0, 1]
+    b = a1 + a2
+    b = b + [int(x) for x in W.crc8_sig(b)] + [0] * 6
+    coded = W.conv_encode(np.array(b))
+    out = []
+    for k in range(2):
+        sym = map_bits(_interleave(coded[48 * k:48 * (k + 1)], 48, 1, 16), 1) * (1j if k else 1)
+        out.append(_symbol(W.DATA_SC, sym, W.PILOT_SC, W.PILOT_BASE * W.PILOT_POL[k + 1], 16))
+    return np.concatenate(out)
+
+
+def _vht_sig_b(apep_length):
+    """VHT-SIG-B, 20 MHz single user: length / 4 (17 bits), 3 reserved ones, 6 tail; BCC 1/2 on 52 tones."""
+    b = _bits((apep_length + 3) // 4, 17) + [1, 1, 1] + [0] * 6
+    coded = W.conv_encode(np.array(b))
+    return _symbol(W.HT_DATA_SC, map_bits(_interleave(coded, 52, 1, 13), 1), W.HT_PILOT_SC,
+                   P.ht_pilots(0, 1, 3)[0], 16)
+
+
+def vht_ppdu(ampdu_bytes, mcs=0, scramble_seed=0x5D):
+    """A 20 MHz single-stream VHT PPDU (LDPC, long GI) at 20 MSps carrying an A-MPDU (see ampdu()).
+
+    The PSDU fills N_SYM_init symbols: the A-MPDU is padded with zero-length delimiters, and the LDPC
+    parameters follow from N_pld = N_SYM_init * N_DBPS (802.11-2020 21.3.10.5.4). Coded points go
+    through the LDPC tone mapper; pilots use polarity p_{n+4}. SERVICE bits 8-15 (the VHT-SIG-B CRC)
+    are sent as zero: receivers do not check them."""
+    from . import ldpc as LD
+    nbpsc, coderate = P.HT_MCS[mcs]
+    ncbps = 52 * nbpsc
+    ndbps = ncbps * coderate[0] // coderate[1]
+    apep = len(ampdu_bytes)
+    nsym_init = int(np.ceil((8 * apep + SERVICE_BITS) / ndbps))
+    psdu_len = (nsym_init * ndbps - SERVICE_BITS) // 8
+    psdu = bytearray(ampdu_bytes)
+    while len(psdu) + 4 <= psdu_len:                                   # EOF padding delimiters
+        d = bytes([0x01, 0x00])                                       # EOF bit set, length 0
+        psdu += d + bytes([P._crc8_delim(d), 0x4E])
+    psdu += bytes(psdu_len - len(psdu))
+    npld = nsym_init * ndbps
+    LP = LD.params(0, ncbps, coderate, 1, npld=npld)
+    n_sym = LP["nsym"]
+    bits = [0] * SERVICE_BITS + _byte_bits(bytes(psdu))
+    bits = scramble(bits + [0] * (npld - len(bits)), scramble_seed)
+    coded = LD.encode_stream(bits, LP, coderate)
+    data = []
+    for k in range(n_sym):
+        vals = np.zeros(52, complex)
+        vals[P.VHT_LDPC_TONES] = map_bits(coded[ncbps * k:ncbps * (k + 1)], nbpsc)
+        data.append(_symbol(W.HT_DATA_SC, vals, W.PILOT_SC, P.ht_pilots(k, 1, 4)[0], 16))
+    txtime = 20 + 8 + 4 + 4 + 4 + 4 * n_sym
+    l_len = 3 * int(np.ceil((txtime - 20) / 4)) - 3
+    head = [_legacy_preamble(), _lsig(6, l_len), _vht_sig_a(mcs, n_sym > nsym_init), _htstf(), _htltf(),
+            _vht_sig_b(apep)]
+    return np.concatenate(head + data)
+
+
 # ------------------------------------------------------------------------------------ A-MPDU
 def ampdu(mpdus, pad_last=True):
     """MPDUs (without FCS) -> an A-MPDU payload: delimiter + MPDU + FCS + 4-octet padding each."""
@@ -178,6 +237,8 @@ def ppdu(payload, mcs=0, fmt="HT", rate_mbps=6, short_gi=False, aggregation=Fals
     NON_HT: `payload` is one MPDU without FCS and `rate_mbps` selects the 802.11a/g rate.
     """
     from . import ldpc as LD
+    if fmt == "VHT":
+        return vht_ppdu(payload, mcs, scramble_seed)
     if fmt == "HT":
         nbpsc, coderate = P.HT_MCS[mcs]
         ncbps, ncol, dsc = 52 * nbpsc, 13, W.HT_DATA_SC

@@ -29,6 +29,23 @@ cdvec slice(const cdvec& X, double fs, double f_off, double half_bw, double out_
   return y;
 }
 
+cfvec slice32(const cdvec& X, double fs, double f_off, double half_bw, double out_fs, double* ofs_out) {
+  const int64_t L = static_cast<int64_t>(X.size());
+  const int64_t M = py_round_int(static_cast<double>(L) * out_fs / fs);
+  const int64_t k0 = py_round_int(f_off / fs * static_cast<double>(L));
+  const int64_t kk = trunc_i(half_bw / fs * static_cast<double>(L));
+  cfvec Y(static_cast<size_t>(M), cf(0.0f, 0.0f));
+  for (int64_t m = -kk; m <= kk; ++m) {
+    const cd& v = X[static_cast<size_t>(pymod(k0 + m, L))];
+    Y[static_cast<size_t>(pymod(m, M))] = cf(static_cast<float>(v.real()), static_cast<float>(v.imag()));
+  }
+  cfvec y = fft::ifft(Y);
+  const float s = static_cast<float>(static_cast<double>(M) / static_cast<double>(L));
+  for (auto& v : y) v = cf(v.real() * s, v.imag() * s);
+  if (ofs_out) *ofs_out = static_cast<double>(M) * fs / static_cast<double>(L);
+  return y;
+}
+
 cdvec pss_time(int u, double ofs) {
   const int64_t n = py_round_int(ofs / 15e3);
   const cdvec d = seq3gpp::lte_pss_freq(u);
@@ -101,7 +118,8 @@ std::vector<Emission> hdzero_detect(const cfvec& x, double fs, double fc, const 
 
 }  // namespace detail
 
-std::vector<Emission> detect(const cfvec& x, double fs, double fc, bool /*report_wifi: Tu < 10 us is never reported*/) {
+std::vector<Emission> detect(const cfvec& x, double fs, double fc, bool /*report_wifi: Tu < 10 us is never reported*/,
+                             const std::vector<std::pair<double, double>>& analog_video) {
   using namespace detail;
   const auto spurs = find_spurs(x, fs, fc);
   cdvec xd(x.size());
@@ -115,13 +133,14 @@ std::vector<Emission> detect(const cfvec& x, double fs, double fc, bool /*report
       for (size_t i = 0; i < X.size(); ++i)
         if (std::fabs(f[i] - s.offset_hz) <= 30e3) X[i] = cd(0.0, 0.0);
   }
-  std::vector<Emission> out = herelink_detect(x.size(), fs, fc, X);
+  Json pss_no_sss = Json::array();
+  std::vector<Emission> out = herelink_detect(x.size(), fs, fc, X, &pss_no_sss);
   auto hz = hdzero_detect(x, fs, fc, X);
   out.insert(out.end(), hz.begin(), hz.end());
   std::vector<Emission> excl;
   for (const auto& e : out)
     if (e.family == "herelink" || e.family == "hdzero") excl.push_back(e);
-  auto gen = generic_detect(x, fs, fc, X, excl);
+  auto gen = generic_detect(x, fs, fc, X, excl, analog_video, pss_no_sss);
   out.insert(out.end(), gen.begin(), gen.end());
   std::stable_sort(out.begin(), out.end(), [](const Emission& a, const Emission& b) {
     return a.start_us != b.start_us ? a.start_us < b.start_us : a.center_mhz < b.center_mhz;

@@ -52,9 +52,13 @@ inline int64_t trunc_i(double v) { return static_cast<int64_t>(v); }
 
 namespace si::rx::digital_vtx::detail {
 // python herelink_detect(x, fs, fc, X, ctx, info) / generic_detect(..., exclude)
-std::vector<Emission> herelink_detect(size_t n_samples, double fs, double fc, const cdvec& X);
+// pss_no_sss (optional out, Json array): LTE PSS hits rejected for a missing SSS (python info["pss_no_sss"])
+std::vector<Emission> herelink_detect(size_t n_samples, double fs, double fc, const cdvec& X, Json* pss_no_sss = nullptr);
+// analog: (lo, hi) offsets from fc (Hz) of line-locked analog FM videos; candidates there are not searched
 std::vector<Emission> generic_detect(const cfvec& x, double fs, double fc, const cdvec& X,
-                                     const std::vector<Emission>& exclude);
+                                     const std::vector<Emission>& exclude,
+                                     const std::vector<std::pair<double, double>>& analog = {},
+                                     const Json& pss_no_sss = Json::array());
 // sum_k a[k] * conj(b[k]) sequentially (numpy correlate's dot on the conjugated template)
 inline cd dot_conj(const cd* a, const cd* b, size_t n) {
   cd s(0.0, 0.0);

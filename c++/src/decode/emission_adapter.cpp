@@ -59,6 +59,19 @@ std::string EmissionReceiver::group_key(const Emission& e) const {
   return lab + "|" + py_float_repr(py_round(e.center_mhz, 1));
 }
 
+std::optional<std::vector<Signal>> EmissionReceiver::box_signals(DecodeContext& ctx) const {
+  if (!box_mode()) return std::nullopt;
+  const BoxInfo& bx = *ctx.cache.get<BoxInfo>("box");
+  const double pad_us = bx.pad_s * 1e6, dur_us = bx.duration_s * 1e6;
+  emissions(ctx);
+  if (auto* em = ctx.cache.get_mut<std::vector<Emission>>(key()))
+    for (auto& e : *em) {
+      e.start_us = std::min(std::max(e.start_us - pad_us, 0.0), dur_us);
+      e.end_us = std::min(std::max(e.end_us - pad_us, e.start_us), dur_us);
+    }
+  return capture_signals(ctx);
+}
+
 std::vector<Signal> EmissionReceiver::capture_signals(DecodeContext& ctx) const {
   std::vector<std::string> order;
   std::map<std::string, std::vector<Emission>> groups;

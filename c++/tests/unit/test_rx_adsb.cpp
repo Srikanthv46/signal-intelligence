@@ -6,6 +6,7 @@
 #include <fstream>
 #include <string>
 
+#include "core/dsp.hpp"
 #include "core/pyfmt.hpp"
 #include "receivers/adsb/codec.hpp"
 #include "receivers/adsb/messages.hpp"
@@ -216,4 +217,31 @@ TEST_CASE("adsb: emitter category B6 -> UAV flag (python test_uav_emitter_catego
   bool flagged = false;
   for (const auto& f : ac[0]["flags"]) flagged |= f == "UAV (ADS-B emitter category B6)";
   CHECK(flagged);
+}
+
+namespace {
+cfvec load_cf32(const std::string& path) {
+  std::ifstream f(path, std::ios::binary | std::ios::ate);
+  REQUIRE(f.good());
+  const auto n = static_cast<size_t>(f.tellg()) / sizeof(cf);
+  cfvec v(n);
+  f.seekg(0);
+  f.read(reinterpret_cast<char*>(v.data()), static_cast<std::streamsize>(n * sizeof(cf)));
+  return v;
+}
+}  // namespace
+
+TEST_CASE("adsb: low-SNR demod (matched envelope, syndrome repair) matches python") {
+  const Json ref = load_json("lowsnr.json");
+  int rep = 0;
+  const Json meta = [] {
+    std::ifstream f(std::string(SI_TESTDATA) + "/adsb/real_1090_commb.json");
+    return Json::parse(f);
+  }();
+  const cfvec x = load_cf32(std::string(SI_TESTDATA) + "/adsb/real_1090_commb.cf32");
+  const Channelizer ch(x, meta["fs"].get<double>(), meta["fc"].get<double>());
+  same(frames_json(demod_lowsnr(ch.slice(kFAdsb, 2e6, kFs).y)), ref["real"], "real_1090_commb", rep);
+  CHECK(ref["real"].size() == 8);
+  same(frames_json(demod_lowsnr(load_cf32(std::string(SI_TESTVEC) + "/adsb/synth_9db.cf32"))), ref["synth"],
+       "synthetic 9 dB", rep);
 }

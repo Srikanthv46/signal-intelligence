@@ -19,7 +19,8 @@ using Rate = std::pair<int, int>;
 struct Params {
   int64_t npld = 0, navbits = 0, nsym = 0, ncw = 0, L = 0, K = 0, nshrt = 0, npunc = 0, nrep = 0;
 };
-Params params(int64_t length_bytes, int64_t ncbps, Rate rate, int64_t m_stbc = 1);
+// npld >= 0 (VHT): N_pld = N_SYM_init * N_DBPS instead of 8 * length + 16
+Params params(int64_t length_bytes, int64_t ncbps, Rate rate, int64_t m_stbc = 1, int64_t npld = -1);
 
 std::vector<int64_t> split(int64_t n, int64_t ncw);  // python _split
 struct Seg {

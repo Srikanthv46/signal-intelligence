@@ -1,0 +1,235 @@
+{
+ "fs": 7680000.0,
+ "fc": 2430000000.0,
+ "cases": [
+  {
+   "name": "height",
+   "sent": 10,
+   "labels": [
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like"
+   ],
+   "top": "gfsk_250k_like",
+   "pretty": "250 kb/s FSK link-like (nRF24 / XN297, CC2500, A7105, SX1280-class), sync word Height-like (A7105 ID code)",
+   "fields": {
+    "packet_interval_ms": 1.499,
+    "protocol_candidates": [
+     {
+      "protocol": "Height (A7105)",
+      "score": 4,
+      "matched": [
+       "rate 250 kb/s",
+       "deviation 186 kHz",
+       "band",
+       "packet period 1.5 ms"
+      ],
+      "conflicts": [],
+      "note": "ID code 0x25A53C45, 2 channels"
+     },
+     {
+      "protocol": "Pelikan Pro (A7105)",
+      "score": 2,
+      "matched": [
+       "rate 250 kb/s",
+       "deviation 186 kHz",
+       "band"
+      ],
+      "conflicts": [
+       "packet period 7.98 ms"
+      ],
+      "note": "ID code 0x06230623, 29 ch, 5 packets per channel"
+     },
+     {
+      "protocol": "Pelikan Lite (A7105)",
+      "score": 2,
+      "matched": [
+       "rate 250 kb/s",
+       "deviation 186 kHz",
+       "band"
+      ],
+      "conflicts": [
+       "packet period 18 ms"
+      ],
+      "note": "each packet sent 3x at 942 us, new channel each packet"
+     }
+    ],
+    "fsk_frame": {
+     "packets": 10,
+     "sync24_candidates": [
+      [
+       "25A53C",
+       10
+      ]
+     ],
+     "preamble_bits": [
+      32,
+      33,
+      34
+     ],
+     "known_sync": [
+      "Height-like (A7105 ID code)"
+     ]
+    }
+   }
+  },
+  {
+   "name": "wfly2_bind",
+   "sent": 4,
+   "labels": [
+    "afhds2a_like",
+    "afhds2a_like",
+    "afhds2a_like",
+    "afhds2a_like"
+   ],
+   "top": "afhds2a_like",
+   "pretty": "500 kb/s FSK link-like (A7105-class: FlySky AFHDS, WFLY2, Kyosho, Joysway), sync word WFLY2 bind-like (A7105 ID code)",
+   "fields": {
+    "packet_interval_ms": 3.593,
+    "protocol_candidates": [
+     {
+      "protocol": "WFLY2 (A7105)",
+      "score": 4,
+      "matched": [
+       "rate 500 kb/s",
+       "deviation 186 kHz",
+       "band",
+       "packet period 3.6 ms"
+      ],
+      "conflicts": [],
+      "note": "64 ch at 1 MHz (2408-2471 MHz), receiver replies"
+     },
+     {
+      "protocol": "Joysway (A7105)",
+      "score": 2,
+      "matched": [
+       "rate 500 kb/s",
+       "deviation 186 kHz",
+       "band"
+      ],
+      "conflicts": [
+       "packet period 6 ms"
+      ],
+      "note": "2 ch, ID code top byte 0xF8"
+     },
+     {
+      "protocol": "Kyosho FHSS / Syncro (A7105)",
+      "score": 2,
+      "matched": [
+       "rate 500 kb/s",
+       "deviation 186 kHz",
+       "band"
+      ],
+      "conflicts": [
+       "packet period 3.852 ms"
+      ],
+      "note": "ID code 0x5475C52A, 32 ch 2401-2437 MHz"
+     }
+    ],
+    "fsk_frame": {
+     "packets": 4,
+     "sync24_candidates": [
+      [
+       "50FFFF",
+       4
+      ]
+     ],
+     "preamble_bits": [
+      32,
+      33
+     ],
+     "known_sync": [
+      "WFLY2 bind-like (A7105 ID code)"
+     ]
+    }
+   }
+  },
+  {
+   "name": "hype_bind",
+   "sent": 10,
+   "labels": [
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like",
+    "gfsk_250k_like"
+   ],
+   "top": "gfsk_250k_like",
+   "pretty": "250 kb/s FSK link-like (nRF24 / XN297, CC2500, A7105, SX1280-class), sync word Kyosho Hype bind-like (A7105 ID code)",
+   "fields": {
+    "packet_interval_ms": 1.308,
+    "protocol_candidates": [
+     {
+      "protocol": "Pelikan Pro (A7105)",
+      "score": 2,
+      "matched": [
+       "rate 250 kb/s",
+       "deviation 186 kHz",
+       "band"
+      ],
+      "conflicts": [
+       "packet period 7.98 ms"
+      ],
+      "note": "ID code 0x06230623, 29 ch, 5 packets per channel"
+     },
+     {
+      "protocol": "Pelikan Lite (A7105)",
+      "score": 2,
+      "matched": [
+       "rate 250 kb/s",
+       "deviation 186 kHz",
+       "band"
+      ],
+      "conflicts": [
+       "packet period 18 ms"
+      ],
+      "note": "each packet sent 3x at 942 us, new channel each packet"
+     },
+     {
+      "protocol": "MJX Bugs (A7105)",
+      "score": 2,
+      "matched": [
+       "rate 250 kb/s",
+       "deviation 186 kHz",
+       "band"
+      ],
+      "conflicts": [
+       "packet period 6.1 ms"
+      ],
+      "note": "16 ch fixed table, 2 packets per channel, quad replies"
+     }
+    ],
+    "fsk_frame": {
+     "packets": 4,
+     "sync24_candidates": [
+      [
+       "AF00FF",
+       3
+      ],
+      [
+       "BF00FF",
+       1
+      ]
+     ],
+     "preamble_bits": [
+      32,
+      33
+     ],
+     "known_sync": [
+      "Kyosho Hype bind-like (A7105 ID code)"
+     ]
+    }
+   }
+  }
+ ]
+}

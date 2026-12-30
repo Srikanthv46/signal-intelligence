@@ -1,5 +1,9 @@
 #include "receivers/rc_link/lora_phy.hpp"
 
+#include <limits>
+
+#include <array>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -156,21 +160,160 @@ int64_t n_symbols_li(int sf, int length, int cw_len) {
   return skip + red + (bits - rb + sf - 1) / sf;
 }
 
-std::optional<Implicit> decode_li(const std::vector<int64_t>& raw, int sf, int cw_len, int length) {
-  if (sf < 5 || sf > 12 || cw_len < 5 || cw_len > 8) return std::nullopt;
-  const int64_t n_sym = n_symbols_li(sf, length, cw_len);
-  if (static_cast<int64_t>(raw.size()) < n_sym) return std::nullopt;
+namespace {
+// python _li_bits(raw_syms, sf, n_syms): coded bits (LSB first) of the first n_syms long-interleaved symbols
+std::vector<int> li_bits(const std::vector<int64_t>& raw, int sf, int64_t n_syms) {
   const auto [skip, red] = li_layout(sf);
   const int64_t N = int64_t{1} << sf;
-  const int n_cw = 2 * length;
   std::vector<int> bits;
-  for (int64_t i = 0; i < n_sym - skip; ++i) {
+  for (int64_t i = 0; i < n_syms && skip + i < static_cast<int64_t>(raw.size()); ++i) {
     int64_t v = ((raw[static_cast<size_t>(skip + i)] - 1) % N + N) % N;
     const int w = i < red ? sf - 2 : sf;
     if (i < red) v >>= 2;
     const int64_t g = v ^ (v >> 1);
     for (int j = 0; j < w; ++j) bits.push_back(static_cast<int>((g >> j) & 1));
   }
+  return bits;
+}
+}  // namespace
+
+int64_t li_partial_need(int sf, int length) {
+  const auto [skip, red] = li_layout(sf);
+  const int64_t bits = 8LL * length, rb = static_cast<int64_t>(red) * (sf - 2);
+  if (bits <= rb) return skip + (bits + (sf - 2) - 1) / (sf - 2);
+  return skip + red + (bits - rb + sf - 1) / sf;
+}
+
+std::optional<Implicit> decode_li_partial(const std::vector<int64_t>& raw, int sf, int cw_len, int length) {
+  if (sf < 5 || sf > 12 || cw_len < 6 || cw_len > 8) return std::nullopt;
+  const auto [skip, red] = li_layout(sf);
+  (void)red;
+  const int64_t need = li_partial_need(sf, length), full = n_symbols_li(sf, length, cw_len);
+  if (static_cast<int64_t>(raw.size()) < need) return std::nullopt;
+  const int64_t present = std::min<int64_t>(static_cast<int64_t>(raw.size()), full);
+  const int n_cw = 2 * length;
+  const auto bits = li_bits(raw, sf, present - skip);
+  // parity row k = XOR of these data bits (python _LI_PARITY; _hamming: bit 4 = d0^d1^d2, 5 = d1^d2^d3, 6 = d0^d1^d3)
+  static const int kPar[3][4] = {{4, 0, 1, 2}, {5, 1, 2, 3}, {6, 0, 1, 3}};
+  std::vector<int> nib;
+  int checked = 0, bad = 0, unchecked = 0, weak = 0;
+  for (int c = 0; c < n_cw; ++c) {
+    int cw[4];
+    for (int k = 0; k < 4; ++k) cw[k] = bits[static_cast<size_t>(k * n_cw + c)];
+    bool seen[4] = {false, false, false, false};
+    int rows = 0;
+    for (const auto& pr : kPar) {
+      const size_t at = static_cast<size_t>(pr[0] * n_cw + c);
+      if (pr[0] < cw_len && at < bits.size()) {
+        ++checked;
+        ++rows;
+        bad += bits[at] ^ cw[pr[1]] ^ cw[pr[2]] ^ cw[pr[3]];
+        seen[pr[1]] = seen[pr[2]] = seen[pr[3]] = true;
+      }
+    }
+    for (bool s : seen) unchecked += s ? 0 : 1;
+    weak += rows < std::min(cw_len - 4, 3) ? 1 : 0;
+    nib.push_back((cw[3] << 3) | (cw[2] << 2) | (cw[1] << 1) | cw[0]);
+  }
+  const auto wh = whitening_sequence(static_cast<size_t>(length));
+  Implicit out;
+  out.payload.resize(static_cast<size_t>(length));
+  for (int i = 0; i < length; ++i)
+    out.payload[static_cast<size_t>(i)] = static_cast<uint8_t>(((nib[2 * i + 1] << 4) | nib[2 * i]) ^ wh[static_cast<size_t>(i)]);
+  out.cr = "4/" + std::to_string(cw_len) + " LI";
+  out.fec_detected_errors = bad;
+  out.symbols_used = present;
+  out.partial = out.truncated = true;
+  out.parity_checked = checked;
+  out.data_bits_unchecked = unchecked;
+  out.codewords_partly_checked = weak;
+  out.symbols_present = present;
+  out.symbols_needed = full;
+  return out;
+}
+
+std::optional<SoftLi> decode_li_soft(const std::vector<std::vector<float>>& metrics, int sf, int cw_len, int length) {
+  if (sf < 5 || sf > 12 || cw_len < 5 || cw_len > 8) return std::nullopt;
+  const int64_t n_sym = n_symbols_li(sf, length, cw_len);
+  if (static_cast<int64_t>(metrics.size()) < n_sym) return std::nullopt;
+  const auto [skip, red] = li_layout(sf);
+  const int N = 1 << sf;
+  std::vector<double> L;
+  for (int64_t i = 0; i < n_sym - skip; ++i) {
+    const auto& m = metrics[static_cast<size_t>(skip + i)];
+    const int w = i < red ? sf - 2 : sf;
+    for (int j = 0; j < w; ++j) {
+      double m1 = -std::numeric_limits<double>::infinity(), m0 = m1;
+      for (int s = 0; s < N; ++s) {
+        int v = ((s - 1) % N + N) % N;
+        if (i < red) v >>= 2;
+        const int g = v ^ (v >> 1);
+        const double x = static_cast<double>(m[static_cast<size_t>(s)]);
+        if ((g >> j) & 1) m1 = std::max(m1, x);
+        else m0 = std::max(m0, x);
+      }
+      L.push_back(m1 - m0);
+    }
+  }
+  // the 16 codewords (python _li_code)
+  std::vector<std::array<int, 8>> code(16);
+  for (int n = 0; n < 16; ++n) {
+    int d[4];
+    for (int i = 0; i < 4; ++i) d[i] = (n >> i) & 1;
+    std::array<int, 8> b{};
+    for (int i = 0; i < 4; ++i) b[static_cast<size_t>(i)] = d[i];
+    if (cw_len == 5) {
+      b[4] = d[0] ^ d[1] ^ d[2] ^ d[3];
+    } else {
+      const int p[3] = {d[0] ^ d[1] ^ d[2], d[1] ^ d[2] ^ d[3], d[0] ^ d[1] ^ d[3]};
+      for (int i = 0; i < std::min(cw_len - 4, 3); ++i) b[static_cast<size_t>(4 + i)] = p[i];
+      if (cw_len == 8) {
+        int sm = 0;
+        for (int i = 0; i < 7; ++i) sm += b[static_cast<size_t>(i)];
+        b[7] = sm % 2;
+      }
+    }
+    code[static_cast<size_t>(n)] = b;
+  }
+  const int n_cw = 2 * length;
+  SoftLi out;
+  out.soft_margin = std::numeric_limits<double>::infinity();
+  std::vector<int> nib;
+  for (int c = 0; c < n_cw; ++c) {
+    double sc[16];
+    for (int n = 0; n < 16; ++n) {
+      double v = 0;
+      for (int k = 0; k < cw_len; ++k)
+        v += (code[static_cast<size_t>(n)][static_cast<size_t>(k)] ? 1.0 : -1.0) * L[static_cast<size_t>(k * n_cw + c)];
+      sc[n] = v;
+    }
+    int kb = 0;
+    for (int n = 1; n < 16; ++n)
+      if (sc[n] > sc[kb]) kb = n;
+    nib.push_back(kb);
+    for (int k = 0; k < cw_len; ++k)
+      out.soft_flips += static_cast<int>((L[static_cast<size_t>(k * n_cw + c)] > 0) != (code[static_cast<size_t>(kb)][static_cast<size_t>(k)] != 0));
+    double srt[16];
+    std::copy(sc, sc + 16, srt);
+    std::sort(srt, srt + 16);
+    out.soft_margin = std::min(out.soft_margin, srt[15] - srt[14]);
+  }
+  const auto wh = whitening_sequence(static_cast<size_t>(length));
+  out.payload.resize(static_cast<size_t>(length));
+  for (int i = 0; i < length; ++i)
+    out.payload[static_cast<size_t>(i)] = static_cast<uint8_t>(((nib[2 * i + 1] << 4) | nib[2 * i]) ^ wh[static_cast<size_t>(i)]);
+  out.cr = "4/" + std::to_string(cw_len) + " LI";
+  return out;
+}
+
+std::optional<Implicit> decode_li(const std::vector<int64_t>& raw, int sf, int cw_len, int length) {
+  if (sf < 5 || sf > 12 || cw_len < 5 || cw_len > 8) return std::nullopt;
+  const int64_t n_sym = n_symbols_li(sf, length, cw_len);
+  if (static_cast<int64_t>(raw.size()) < n_sym) return std::nullopt;
+  const auto [skip, red] = li_layout(sf);
+  (void)red;
+  const int n_cw = 2 * length;
+  const auto bits = li_bits(raw, sf, n_sym - skip);
   std::vector<int> nib;
   int corr = 0, bad = 0;
   for (int c = 0; c < n_cw; ++c) {

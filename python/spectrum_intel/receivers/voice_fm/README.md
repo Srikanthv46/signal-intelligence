@@ -51,6 +51,34 @@ LPD433, FRS/GMRS) and land-mobile radios.
    - fixed gain from the rated deviation, so silence stays silent;
    - decimate to 16 kHz.
 
+### Weak carriers, below the FM threshold (2026-12-23, research/lowsnr)
+A carrier that fails the 10 dB gates (candidate peak or keyed frames) is measured by a statistical path
+(`_measure_weak`), and reported only when its **sub-audible code verifies**:
+- **Candidate:** a narrow peak >= max(4 dB, 8 sigma of a 1 kHz bin of noise) over the **local floor** (median of the
+  1 kHz bins 15-100 kHz either side, de-biased from median to mean), at least 25 kHz from every strong peak; at most 6.
+- **Keyed time:** 10 ms frames over that floor by 1 + 4 / sqrt(B T) (B T = noise degrees of freedom); when no single
+  frame resolves, the whole block is the analysis span if its power is >= 1 + 6 / sqrt(B T) (`keying_resolved`).
+- **Envelope:** coefficient of variation <= 1.15 x the Rician cv of a constant envelope at the measured S/N + 0.03.
+- **Carrier:** centroid of the excess power within +-5 kHz (the noise subtracted, not clipped).
+- **Sub-audio:** the discriminator on **+-1.2 kHz** around the carrier (not +-10 kHz): the CTCSS tone or DCS code
+  survives a predetection filter far narrower than the voice, and the narrower filter removes most FM clicks (+6 dB of
+  tone SNR per halving below the threshold).
+- **Reported** (`weak_signal: true`) only with a DCS word stream that passes Golay(23,12) + marker (>= 2 words) or a
+  standard CTCSS tone >= 15 dB over the sub-audio band. These codes exist only on analog FM voice channels. Without one
+  a weak narrowband carrier is **not** called voice: its spectrum cannot tell quiet FM voice (synthetic speech: 88 % of
+  its power within +-100 Hz of the carrier) from a CW carrier, nor NXDN-type 4FSK (86 % within +-1 kHz) from speech.
+- Synthetic sensitivity (0.8 s at 250 kSps, in-band SNR in 12.5 kHz, 3 seeds): CTCSS 88.5 / 203.5 Hz (speech at 2 or
+  4 kHz) **12 dB -> -6 dB**; DCS 023N **12 dB -> -3 dB**; DCS 754I under 3 kHz speech 2/3 at 0-6 dB (its line comb
+  can read as a non-standard tone). Speech without a code: unchanged (~12 dB). 1-2 ms per detect.
+- 34 ms sweep snapshots are too short for any sub-audible code (>= 0.3 s): their sensitivity is unchanged.
+
+### Fixes in the same change
+- **CW read as voice:** the "modulated" test compared the discriminator's 99.5th percentile with 300 Hz; a CW carrier
+  at 18 dB in +-10 kHz reads 330-360 Hz from noise alone, and was "Analog FM voice" (synthetic, every seed). The
+  threshold is now max(300 Hz, 2 x the noise-alone percentile at the measured SNR); unchanged above ~25 dB.
+- **Hum FM read as CTCSS:** a carrier with 100 Hz mains-hum FM (2 Hz deviation) gave "CTCSS 100.0 Hz". A CTCSS tone
+  now needs >= 60 Hz deviation measured from its spectral peak (TIA-603 sends 250-750 Hz).
+
 ## Labels
 - **"Analog FM voice (PMR446 ch 8, D053N)":** a sub-audible code or speech was seen. Status is `success` when the
   code is verified (DCS Golay or a standard CTCSS tone).
@@ -112,6 +140,11 @@ chunk = demod.process(iq_block, fs, fc)   # AudioChunk(samples float32 [-1, 1], 
   - 25 blocks of 433.92 MHz with no walkie-talkie.
 
 **Known gaps:**
+- **Short blocks (34 ms) mislabel 4FSK data as voice** (pre-existing, not fixed): in `LIVE_868MHz` the NXDN carriers at
+  859.35 MHz (testdata README) and 861.35 MHz are "Analog FM voice" (voice-band kurtosis 2.8 / 2.4, symbol-rate line
+  ratio 1.4: ~80 symbols do not resolve the line). Synthetic DMR / NXDN / POCSAG at 20 dB in 34 ms: 9 of 24 blocks
+  pass as voice. A short-block kurtosis >= 3 gate removed the two real ones but also 2-3 of 24 synthetic speech blocks
+  and none of the synthetic 4FSK; not applied. Needs a better short-block FSK test (symbol-timing fold).
 - no real capture with speech yet;
 - DCS polarity not confirmed against a radio's display;
 - DCS turn-off code and reverse-burst tail not reported.

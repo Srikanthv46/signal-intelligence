@@ -102,3 +102,21 @@ The plugin searches energy signals through `decode.base.searchable`: unflagged, 
 `truncated_at_capture_edge` while ending ≥ 60 kHz inside fc ± fs/2. Bench 2026-12-08 (fc 915 MHz, 61.44 MSps): LTE
 B8 PCI 1 at 935–944.7 MHz reached the 95 % edge guard and was skipped; now decoded (MIB, SIB1: Vi 404-11, TAC 40191).
 `nr` uses the same gate.
+
+## Low SNR (2026-12-23, `research/lowsnr/notes_cellular.md`)
+SNR is in-band (signal power over its on-windows / noise floor in its band, `bench/lowsnr/sweep.py`); a threshold is the lowest level passing in ≥ 2 of 3 noise seeds.
+- **Weak-region trigger** (`weak_regions`): when no energy signal covers an LTE carrier, bands whose 34 ms mean power
+  rises ≥ 0.8 dB over the coarse floor (smoothed over 1.08 MHz, gaps ≤ half that bridged) are searched as pseudo
+  signals, padded ±0.55 MHz; at most 40 rasters per block; SSS-resolved cells only (`require_sss`). Step 0 states the
+  trigger.
+- **Weak energy signals:** energy signals in LTE bands with 0 ≤ SNR < 3 dB and ≥ 1 MHz are searched after the
+  regions, strongest first, with their own 24-raster budget, SSS-resolved cells only.
+- **Batched PSS roots** (`_Slice.scores`): three roots in one batched inverse FFT; the fine ±3 kHz search on the
+  detected root only. Results identical.
+- **Results.** The receiver core, pointed at the carrier: PCI to about −9…−12 dB, MIB to about −6…−9 dB. Through the
+  pipeline (weak trigger): PCI + MIB + SIB1 to about −3 dB (synthetic). Live + noise: FDD `LIVE_760MHz` 10 → 3 dB
+  (detect and decode); TDD `LIVE_LTE_B40_2344MHz` not found at 10 dB → 10 dB. TDD and lightly loaded carriers are much
+  stronger in their loaded symbols than in the PSS, so the sweep's figure overstates their reference-signal SNR.
+- **Limits:** the pipeline needs ≥ 0.8 dB of mean excess to trigger; speed is not milliseconds (C++ ~1 s per 5 MHz
+  carrier, ~5 s for the 60 MHz B40 block): every raster gets its own slice and ~11 FFTs.
+- **Tests:** `tests/receivers/test_cellular_lowsnr.py`.

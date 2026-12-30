@@ -1,0 +1,330 @@
+{
+ "cap_2g4": {
+  "fs": 7680000.0,
+  "fc": 2440000000.0,
+  "emissions": [
+   {
+    "label": "lora_sf7_bw812.5k",
+    "start_us": 1500.026533426778,
+    "end_us": 7210.658489389375,
+    "center_mhz": 2438.1070214714905,
+    "sf": 7,
+    "preamble_syms": 12,
+    "payload_syms": 20,
+    "sync_syms": [
+     8,
+     16
+    ],
+    "iq_inverted": false
+   }
+  ]
+ },
+ "cap_915": {
+  "fs": 7680000.0,
+  "fc": 915000000.0,
+  "emissions": [
+   {
+    "label": "elrs_like_lora_sf6_bw500k",
+    "start_us": 1199.7747280666217,
+    "end_us": 5711.950984951656,
+    "center_mhz": 913.8065434845888,
+    "sf": 6,
+    "preamble_syms": 12,
+    "payload_syms": 19,
+    "sync_syms": [
+     8,
+     44
+    ],
+    "iq_inverted": false
+   },
+   {
+    "label": "lora_sf7_bw500k",
+    "start_us": 6999.576083682282,
+    "end_us": 16279.938597842991,
+    "center_mhz": 916.5068560049988,
+    "sf": 7,
+    "preamble_syms": 12,
+    "payload_syms": 20,
+    "sync_syms": [
+     8,
+     16
+    ],
+    "iq_inverted": true
+   }
+  ]
+ },
+ "af_slices": [
+  {
+   "n": 7000,
+   "ofs": 3999843.75,
+   "out": {
+    "protocol": "FlySky AFHDS 2A (A7105)",
+    "id_code": "0x5475C52A",
+    "id_bit_errors": 0,
+    "polarity_inverted": false,
+    "crc_ok": true,
+    "packet_type": "0x58",
+    "packet_name": "sticks",
+    "tx_id": "01020304",
+    "rx_id": "05060708",
+    "binding": false,
+    "fec_corrections": 3,
+    "packet_hex": "5801020304050607086742a53474e04afc9ad3943d834140589a169096cce8a8585bfe34aed3",
+    "convention": {
+     "fec": "a7105",
+     "nibble": "high first",
+     "crc_poly": "0x1021",
+     "crc_init": "0x1D0F"
+    },
+    "convention_verified": true,
+    "demod": "soft",
+    "id_ncorr": 1.0,
+    "channels_us": [
+     615,
+     1189,
+     116,
+     3146,
+     922,
+     3476,
+     387,
+     2112,
+     1690,
+     1680,
+     2252,
+     2216,
+     3675,
+     3636
+    ],
+    "channel_high_nibbles": [
+     4,
+     3,
+     14,
+     15,
+     13,
+     3,
+     4,
+     5,
+     1,
+     9,
+     14,
+     5,
+     15,
+     10
+    ],
+    "role": "control",
+    "role_certainty": "certain",
+    "role_basis": "type 0x58 (sticks): only the transmitter sends it"
+   }
+  },
+  {
+   "n": 7000,
+   "ofs": 3999843.75,
+   "out": {
+    "protocol": "FlySky AFHDS 2A-like (A7105 ID code)",
+    "id_code": "0x5475C52A",
+    "id_bit_errors": 1,
+    "polarity_inverted": false,
+    "crc_ok": null,
+    "demod": "soft",
+    "id_ncorr": 0.936,
+    "note": "ID code only (soft correlation of preamble + ID): FEC / CRC not verified"
+   }
+  },
+  {
+   "n": 7000,
+   "ofs": 3999843.75,
+   "out": {
+    "protocol": "FlySky AFHDS 2A-like (A7105 ID code)",
+    "id_code": "0x5475C52A",
+    "id_bit_errors": 1,
+    "polarity_inverted": false,
+    "crc_ok": null,
+    "demod": "soft",
+    "id_ncorr": 0.945,
+    "note": "ID code only (soft correlation of preamble + ID): FEC / CRC not verified"
+   }
+  }
+ ],
+ "cap_af": {
+  "fs": 7680000.0,
+  "fc": 2440000000.0,
+  "emissions": [
+   {
+    "label": "afhds2a_id",
+    "start_us": 1504.5277522720187,
+    "end_us": 2760.617660646161,
+    "center_mhz": 2437.5012550707665,
+    "decoded": {
+     "protocol": "FlySky AFHDS 2A-like (A7105 ID code)",
+     "id_code": "0x5475C52A",
+     "id_bit_errors": 0,
+     "polarity_inverted": false,
+     "crc_ok": null,
+     "demod": "soft",
+     "id_ncorr": 1.0,
+     "note": "ID code only (soft correlation of preamble + ID): FEC / CRC not verified"
+    }
+   },
+   {
+    "label": "afhds2a_id",
+    "start_us": 5348.696972391794,
+    "end_us": 6616.554665506763,
+    "center_mhz": 2440.477175289015,
+    "decoded": {
+     "protocol": "FlySky AFHDS 2A-like (A7105 ID code)",
+     "id_code": "0x5475C52A",
+     "id_bit_errors": 1,
+     "polarity_inverted": false,
+     "crc_ok": null,
+     "demod": "soft",
+     "id_ncorr": 0.956,
+     "note": "ID code only (soft correlation of preamble + ID): FEC / CRC not verified"
+    }
+   },
+   {
+    "label": "afhds2a",
+    "start_us": 9196.997950337553,
+    "end_us": 10464.982939270774,
+    "center_mhz": 2441.9710909980913,
+    "decoded": {
+     "protocol": "FlySky AFHDS 2A (A7105)",
+     "id_code": "0x5475C52A",
+     "id_bit_errors": 1,
+     "polarity_inverted": false,
+     "crc_ok": true,
+     "packet_type": "0x58",
+     "packet_name": "sticks",
+     "tx_id": "11223344",
+     "rx_id": "05060708",
+     "binding": false,
+     "fec_corrections": 11,
+     "packet_hex": "5811223344050607083da813e5c18eba33a238b66e704c4b1c54989ecf34e3feb169f2619250",
+     "convention": {
+      "fec": "a7105",
+      "nibble": "high first",
+      "crc_poly": "0x1021",
+      "crc_init": "0x1D0F"
+     },
+     "convention_verified": true,
+     "demod": "soft",
+     "id_ncorr": 0.956,
+     "channels_us": [
+      2109,
+      1299,
+      3777,
+      954,
+      2210,
+      3766,
+      3184,
+      3147,
+      2132,
+      3998,
+      820,
+      510,
+      617,
+      609
+     ],
+     "channel_high_nibbles": [
+      10,
+      14,
+      8,
+      3,
+      3,
+      6,
+      4,
+      1,
+      9,
+      12,
+      14,
+      11,
+      15,
+      9
+     ],
+     "role": "control",
+     "role_certainty": "certain",
+     "role_basis": "type 0x58 (sticks): only the transmitter sends it"
+    }
+   }
+  ]
+ },
+ "cap_pk": {
+  "fs": 7680000.0,
+  "fc": 2440000000.0,
+  "emissions": [
+   {
+    "label": "pelikan",
+    "start_us": 1502.6002089665653,
+    "end_us": 2267.1960486322187,
+    "center_mhz": 2437.501184,
+    "decoded": {
+     "protocol": "Pelikan RC (A7105)",
+     "variant": "Pro / Lite",
+     "packet_name": "channels",
+     "tx_id": "01020304",
+     "channel_group": "1-4",
+     "channels": {
+      "ch1": 512,
+      "ch2": 600,
+      "ch3": 400,
+      "ch4": 700
+     },
+     "channels_pct": {
+      "ch1": 0.0,
+      "ch2": 24.5,
+      "ch3": -31.2,
+      "ch4": 52.4
+     },
+     "hop_index": 0,
+     "packet_counter": 0,
+     "packet_hex": "1501005890bca602620000000304cb",
+     "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok",
+     "id_code": "0x06230623",
+     "id_bit_errors": 0,
+     "polarity_inverted": false,
+     "crc_ok": true,
+     "role": "control",
+     "role_certainty": "high",
+     "role_basis": "channel / bind packet: only the transmitter sends it (the Pelikan link is one-way)",
+     "a7105_channel": 75
+    }
+   },
+   {
+    "label": "pelikan",
+    "start_us": 17461.441664150563,
+    "end_us": 18223.906187097422,
+    "center_mhz": 2442.017024,
+    "decoded": {
+     "protocol": "Pelikan RC (A7105)",
+     "variant": "Pro / Lite",
+     "packet_name": "channels",
+     "tx_id": "01020304",
+     "channel_group": "1-4",
+     "channels": {
+      "ch1": 512,
+      "ch2": 600,
+      "ch3": 400,
+      "ch4": 700
+     },
+     "channels_pct": {
+      "ch1": 0.0,
+      "ch2": 24.5,
+      "ch3": -31.2,
+      "ch4": 52.4
+     },
+     "hop_index": 2,
+     "packet_counter": 2,
+     "packet_hex": "1501005890bca602620002020304cf",
+     "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok",
+     "id_code": "0x06230623",
+     "id_bit_errors": 0,
+     "polarity_inverted": false,
+     "crc_ok": true,
+     "role": "control",
+     "role_certainty": "high",
+     "role_basis": "channel / bind packet: only the transmitter sends it (the Pelikan link is one-way)",
+     "a7105_channel": 84
+    }
+   }
+  ]
+ }
+}

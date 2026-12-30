@@ -120,7 +120,7 @@ TEST_CASE("wifi field W1: link profiles and drone-link verdicts == python") {
   for (const auto& [k, c] : ref()["links"].items()) {
     CAPTURE(k);
     const auto frames = c["frames"].get<std::vector<Json>>();
-    same(c["out"], rx::wifi::field::links(frames, c["block_s"].get<double>()), k);
+    same(c["out"], rx::wifi::field::links(frames, c["block_s"].get<double>(), c.value("clock_mhz", 0.0)), k);
   }
 }
 

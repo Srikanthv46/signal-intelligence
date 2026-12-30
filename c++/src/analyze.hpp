@@ -29,4 +29,13 @@ struct Analysis {
 // "sweep_ppm" (python: ctx.cache["sweep_ppm"]), where the LTE/NR/GSM/voice receivers read it.
 Analysis analyze(const Capture& cap, const PluginList& plugins, const std::optional<Json>& ppm = std::nullopt);
 
+// Box mode (python analyze.analyze_box): the receivers on one detection box instead of a block. iq is the box with
+// baseband 0 Hz at fc, band-limited to [f_lo, f_hi] (RF) by the caller; the block front end is skipped (the box is
+// the detection), each receiver with a box mode runs on the box with kBoxPadS of zeros at both ends, the others are
+// skipped (timings "box_unsupported"). Times are in the box.
+inline constexpr double kBoxPadS = 40e-6;
+Analysis analyze_box(cfvec iq, double fs, double fc, double f_lo, double f_hi, std::optional<UtcTime> t0,
+                     const std::string& name, const PluginList& plugins, std::optional<double> gain_db = std::nullopt,
+                     const std::optional<Json>& ppm = std::nullopt);
+
 }  // namespace si

@@ -57,7 +57,8 @@ struct Image {
 
 // One emitter: a set of bursts sharing a frequency span.
 // flags that make a signal a receiver artifact, not an emission (response category "artifact")
-inline constexpr const char* kArtifactFlags[4] = {"lo_leakage", "iq_image", "receiver_spur", "lo_harmonic_response"};
+inline constexpr const char* kArtifactFlags[5] = {"lo_leakage", "iq_image", "receiver_spur", "lo_harmonic_response",
+                                                   "receiver_intermod"};
 
 struct Signal {
   std::vector<Box> bursts;

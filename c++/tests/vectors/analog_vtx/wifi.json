@@ -10,7 +10,7 @@
   "b0": 98,
   "k0": 28
  },
- "detect_s": 1.8142650127410889,
+ "detect_s": 1.1259410381317139,
  "emissions": [
   {
    "family": "analog_vtx",
@@ -25,13 +25,13 @@
    "decoded": null,
    "features": {
     "standard": "pal",
-    "line_rate_hz": 15625.4523,
-    "line_rate_ppm": 28.95,
-    "line_rate_ppm_sigma": 1.398,
-    "line_period_us": 63.998147,
+    "line_rate_hz": 15625.4509,
+    "line_rate_ppm": 28.86,
+    "line_rate_ppm_sigma": 1.526,
+    "line_period_us": 63.998153,
     "sync_phase_us": 51.905,
-    "sync_tip_mhz": 5738.331,
-    "sync_offset_mhz": -2.373,
+    "sync_tip_mhz": 5738.338,
+    "sync_offset_mhz": -2.366,
     "polarity": "sync_low",
     "rms_dev_mhz": 1.292,
     "deviation_mhz": 2.73,
@@ -45,7 +45,7 @@
      15571.5
     ],
     "field_rate_source": "standard",
-    "field_rate_hz": 50.00145,
+    "field_rate_hz": 50.00144,
     "deviation_source": "spectrum",
     "audio_subcarrier_mhz": null,
     "spectrum_source": "line_locked",
@@ -71,12 +71,12 @@
     720
    ],
    "meta": {
-    "line_rate_hz": 15625.452,
+    "line_rate_hz": 15625.451,
     "line_rate_ppm": 28.9,
     "interference_lines": 13,
     "vsync": true,
     "lines": 576,
-    "noise": 0.424,
+    "noise": 0.425,
     "denoise": true,
     "field": 1,
     "progressive": false,
@@ -106,12 +106,12 @@
     720
    ],
    "meta": {
-    "line_rate_hz": 15625.452,
+    "line_rate_hz": 15625.451,
     "line_rate_ppm": 28.9,
     "interference_lines": 13,
     "vsync": true,
     "lines": 576,
-    "noise": 0.358,
+    "noise": 0.357,
     "denoise": true,
     "field": 1,
     "progressive": false,

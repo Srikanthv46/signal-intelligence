@@ -1,0 +1,805 @@
+{
+ "golay": [
+  [
+   1,
+   "750c"
+  ],
+  [
+   2,
+   "9f14"
+  ],
+  [
+   2048,
+   "3a06"
+  ],
+  [
+   4095,
+   "ffff"
+  ]
+ ],
+ "weak": [
+  {
+   "n": 11008,
+   "ecc": false,
+   "snr": 4.0,
+   "seed": 0,
+   "out": {
+    "d": {
+     "netid": 25,
+     "length": 125,
+     "whitening": "pn9_lsb_first",
+     "hw_crc_variant": [
+      "ibm_msb_init0000_hi_first"
+     ],
+     "hw_crc_ok": true,
+     "mavlink_frames": [
+      {
+       "version": 1,
+       "seq": 1,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 0,
+       "len": 9,
+       "crc_ok": true,
+       "msg": "HEARTBEAT",
+       "custom_mode": 5,
+       "type": 2,
+       "autopilot": 3,
+       "base_mode": 145,
+       "system_status": 4,
+       "mavlink_version": 3,
+       "vehicle_type": "quadrotor",
+       "autopilot_name": "ArduPilot",
+       "armed": true,
+       "state": "active",
+       "flight_mode": "LOITER",
+       "role": "telemetry",
+       "role_certainty": "certain",
+       "role_basis": "HEARTBEAT with a valid autopilot: the flight controller"
+      },
+      {
+       "version": 1,
+       "seq": 2,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 33,
+       "len": 28,
+       "crc_ok": true,
+       "msg": "GLOBAL_POSITION_INT",
+       "time_boot_ms": 123456,
+       "lat": 129716000,
+       "lon": 775946000,
+       "alt": 915000,
+       "relative_alt": 120000,
+       "vx": 150,
+       "vy": -30,
+       "vz": 0,
+       "hdg": 9000,
+       "lat_deg": 12.9716,
+       "lon_deg": 77.5946,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "GLOBAL_POSITION_INT: the vehicle's own state (MAVLink spec, by meaning)"
+      },
+      {
+       "version": 2,
+       "seq": 3,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 74,
+       "len": 19,
+       "crc_ok": true,
+       "msg": "VFR_HUD",
+       "airspeed": 12.5,
+       "groundspeed": 11.0,
+       "alt": 915.0,
+       "climb": 0.4,
+       "heading": 90,
+       "throttle": 47,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "VFR_HUD: the vehicle's own state (MAVLink spec, by meaning)"
+      },
+      {
+       "version": 1,
+       "seq": 4,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 1,
+       "len": 31,
+       "crc_ok": true,
+       "msg": "SYS_STATUS",
+       "load": 300,
+       "voltage_battery": 15800,
+       "current_battery": 1200,
+       "drop_rate_comm": 0,
+       "errors_comm": 0,
+       "battery_remaining": 76,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "SYS_STATUS: the vehicle's own state (MAVLink spec, by meaning)"
+      }
+     ],
+     "mavlink_crc_ok": 4,
+     "tdm_trailer_hex": "1234",
+     "data_hex": "fe0901010100050000000203910403f504fe1c0201012140e20100204fbb0710ff3f2e38f60d00c0d401009600e2ff000028230dd2fd1300000301014a0000000048410000304100c06444cdcccc3e5a002faadbfe1f040101010000000000000000000000002c01b83db0040000000000000000000000004cc3061234",
+     "role": "telemetry",
+     "role_certainty": "certain",
+     "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+3 frame(s) agree)",
+     "ecc": false,
+     "bits_corrected": 0,
+     "sync": "0x2DD4",
+     "polarity_inverted": false,
+     "air_rate_bps": 64000.0,
+     "sync_score": 0.719,
+     "cfo_hz": 8000.0,
+     "lowsnr": true
+    },
+    "start": 1664.0185560324273,
+    "cfo": 8000.0
+   }
+  },
+  {
+   "n": 11008,
+   "ecc": false,
+   "snr": 4.0,
+   "seed": 1,
+   "out": {
+    "d": {
+     "netid": 25,
+     "length": 125,
+     "whitening": "pn9_msb_first",
+     "hw_crc_variant": [
+      "ibm_msb_init0000_hi_first"
+     ],
+     "hw_crc_ok": true,
+     "mavlink_frames": [
+      {
+       "version": 1,
+       "seq": 1,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 0,
+       "len": 9,
+       "crc_ok": true,
+       "msg": "HEARTBEAT",
+       "custom_mode": 5,
+       "type": 2,
+       "autopilot": 3,
+       "base_mode": 145,
+       "system_status": 4,
+       "mavlink_version": 3,
+       "vehicle_type": "quadrotor",
+       "autopilot_name": "ArduPilot",
+       "armed": true,
+       "state": "active",
+       "flight_mode": "LOITER",
+       "role": "telemetry",
+       "role_certainty": "certain",
+       "role_basis": "HEARTBEAT with a valid autopilot: the flight controller"
+      },
+      {
+       "version": 1,
+       "seq": 2,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 33,
+       "len": 28,
+       "crc_ok": true,
+       "msg": "GLOBAL_POSITION_INT",
+       "time_boot_ms": 123456,
+       "lat": 129716000,
+       "lon": 775946000,
+       "alt": 915000,
+       "relative_alt": 120000,
+       "vx": 150,
+       "vy": -30,
+       "vz": 0,
+       "hdg": 9000,
+       "lat_deg": 12.9716,
+       "lon_deg": 77.5946,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "GLOBAL_POSITION_INT: the vehicle's own state (MAVLink spec, by meaning)"
+      },
+      {
+       "version": 2,
+       "seq": 3,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 74,
+       "len": 19,
+       "crc_ok": true,
+       "msg": "VFR_HUD",
+       "airspeed": 12.5,
+       "groundspeed": 11.0,
+       "alt": 915.0,
+       "climb": 0.4,
+       "heading": 90,
+       "throttle": 47,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "VFR_HUD: the vehicle's own state (MAVLink spec, by meaning)"
+      },
+      {
+       "version": 1,
+       "seq": 4,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 1,
+       "len": 31,
+       "crc_ok": true,
+       "msg": "SYS_STATUS",
+       "load": 300,
+       "voltage_battery": 15800,
+       "current_battery": 1200,
+       "drop_rate_comm": 0,
+       "errors_comm": 0,
+       "battery_remaining": 76,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "SYS_STATUS: the vehicle's own state (MAVLink spec, by meaning)"
+      }
+     ],
+     "mavlink_crc_ok": 4,
+     "tdm_trailer_hex": "1234",
+     "data_hex": "fe0901010100050000000203910403f504fe1c0201012140e20100204fbb0710ff3f2e38f60d00c0d401009600e2ff000028230dd2fd1300000301014a0000000048410000304100c06444cdcccc3e5a002faadbfe1f040101010000000000000000000000002c01b83db0040000000000000000000000004cc3061234",
+     "role": "telemetry",
+     "role_certainty": "certain",
+     "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+3 frame(s) agree)",
+     "ecc": false,
+     "bits_corrected": 0,
+     "sync": "0x2DD4",
+     "polarity_inverted": false,
+     "air_rate_bps": 64000.0,
+     "sync_score": 0.726,
+     "cfo_hz": 0.0,
+     "lowsnr": true
+    },
+    "start": 1664.0185560324273,
+    "cfo": 0.0
+   }
+  },
+  {
+   "n": 10816,
+   "ecc": true,
+   "snr": 0.0,
+   "seed": 0,
+   "out": {
+    "d": {
+     "netid": 25,
+     "length": 55,
+     "whitening": "pn9_lsb_first",
+     "ecc": true,
+     "golay_bits_corrected": 14,
+     "golay_words_corrected": 11,
+     "sik_crc_ok": true,
+     "hw_crc_ok": false,
+     "hw_crc_variant": null,
+     "length_byte_ok": false,
+     "mavlink_frames": [
+      {
+       "version": 1,
+       "seq": 1,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 0,
+       "len": 9,
+       "crc_ok": true,
+       "msg": "HEARTBEAT",
+       "custom_mode": 5,
+       "type": 2,
+       "autopilot": 3,
+       "base_mode": 145,
+       "system_status": 4,
+       "mavlink_version": 3,
+       "vehicle_type": "quadrotor",
+       "autopilot_name": "ArduPilot",
+       "armed": true,
+       "state": "active",
+       "flight_mode": "LOITER",
+       "role": "telemetry",
+       "role_certainty": "certain",
+       "role_basis": "HEARTBEAT with a valid autopilot: the flight controller"
+      },
+      {
+       "version": 1,
+       "seq": 2,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 33,
+       "len": 28,
+       "crc_ok": true,
+       "msg": "GLOBAL_POSITION_INT",
+       "time_boot_ms": 123456,
+       "lat": 129716000,
+       "lon": 775946000,
+       "alt": 915000,
+       "relative_alt": 120000,
+       "vx": 150,
+       "vy": -30,
+       "vz": 0,
+       "hdg": 9000,
+       "lat_deg": 12.9716,
+       "lon_deg": 77.5946,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "GLOBAL_POSITION_INT: the vehicle's own state (MAVLink spec, by meaning)"
+      }
+     ],
+     "mavlink_crc_ok": 2,
+     "tdm_trailer_hex": "1234",
+     "data_hex": "fe0901010100050000000203910403f504fe1c0201012140e20100204fbb0710ff3f2e38f60d00c0d401009600e2ff000028230dd21234",
+     "role": "telemetry",
+     "role_certainty": "certain",
+     "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+1 frame(s) agree)",
+     "sync": "0x2DD4",
+     "polarity_inverted": false,
+     "air_rate_bps": 64000.0,
+     "sync_score": 0.488,
+     "cfo_hz": -8000.0,
+     "lowsnr": true
+    },
+    "start": 1664.0185560324273,
+    "cfo": -8000.0
+   }
+  },
+  {
+   "n": 10816,
+   "ecc": true,
+   "snr": 0.0,
+   "seed": 1,
+   "out": {
+    "d": {
+     "netid": 25,
+     "length": 55,
+     "whitening": "pn9_msb_first",
+     "ecc": true,
+     "golay_bits_corrected": 16,
+     "golay_words_corrected": 14,
+     "sik_crc_ok": true,
+     "hw_crc_ok": false,
+     "hw_crc_variant": null,
+     "length_byte_ok": true,
+     "mavlink_frames": [
+      {
+       "version": 1,
+       "seq": 1,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 0,
+       "len": 9,
+       "crc_ok": true,
+       "msg": "HEARTBEAT",
+       "custom_mode": 5,
+       "type": 2,
+       "autopilot": 3,
+       "base_mode": 145,
+       "system_status": 4,
+       "mavlink_version": 3,
+       "vehicle_type": "quadrotor",
+       "autopilot_name": "ArduPilot",
+       "armed": true,
+       "state": "active",
+       "flight_mode": "LOITER",
+       "role": "telemetry",
+       "role_certainty": "certain",
+       "role_basis": "HEARTBEAT with a valid autopilot: the flight controller"
+      },
+      {
+       "version": 1,
+       "seq": 2,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 33,
+       "len": 28,
+       "crc_ok": true,
+       "msg": "GLOBAL_POSITION_INT",
+       "time_boot_ms": 123456,
+       "lat": 129716000,
+       "lon": 775946000,
+       "alt": 915000,
+       "relative_alt": 120000,
+       "vx": 150,
+       "vy": -30,
+       "vz": 0,
+       "hdg": 9000,
+       "lat_deg": 12.9716,
+       "lon_deg": 77.5946,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "GLOBAL_POSITION_INT: the vehicle's own state (MAVLink spec, by meaning)"
+      }
+     ],
+     "mavlink_crc_ok": 2,
+     "tdm_trailer_hex": "1234",
+     "data_hex": "fe0901010100050000000203910403f504fe1c0201012140e20100204fbb0710ff3f2e38f60d00c0d401009600e2ff000028230dd21234",
+     "role": "telemetry",
+     "role_certainty": "certain",
+     "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+1 frame(s) agree)",
+     "sync": "0x2DD4",
+     "polarity_inverted": false,
+     "air_rate_bps": 64000.0,
+     "sync_score": 0.536,
+     "cfo_hz": 0.0,
+     "lowsnr": true
+    },
+    "start": 1664.0185560324273,
+    "cfo": 0.0
+   }
+  }
+ ],
+ "capture": {
+  "fs": 7680000.0,
+  "fc": 433500000.0,
+  "emissions": [
+   {
+    "label": "sik_telemetry",
+    "start_us": 3001.956012758638,
+    "end_us": 20503.224491537847,
+    "center_mhz": 433.92375,
+    "decoded": {
+     "netid": 25,
+     "length": 125,
+     "whitening": "pn9_lsb_first",
+     "hw_crc_variant": [
+      "ibm_msb_init0000_hi_first"
+     ],
+     "hw_crc_ok": true,
+     "mavlink_frames": [
+      {
+       "version": 1,
+       "seq": 1,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 0,
+       "len": 9,
+       "crc_ok": true,
+       "msg": "HEARTBEAT",
+       "custom_mode": 5,
+       "type": 2,
+       "autopilot": 3,
+       "base_mode": 145,
+       "system_status": 4,
+       "mavlink_version": 3,
+       "vehicle_type": "quadrotor",
+       "autopilot_name": "ArduPilot",
+       "armed": true,
+       "state": "active",
+       "flight_mode": "LOITER",
+       "role": "telemetry",
+       "role_certainty": "certain",
+       "role_basis": "HEARTBEAT with a valid autopilot: the flight controller"
+      },
+      {
+       "version": 1,
+       "seq": 2,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 33,
+       "len": 28,
+       "crc_ok": true,
+       "msg": "GLOBAL_POSITION_INT",
+       "time_boot_ms": 123456,
+       "lat": 129716000,
+       "lon": 775946000,
+       "alt": 915000,
+       "relative_alt": 120000,
+       "vx": 150,
+       "vy": -30,
+       "vz": 0,
+       "hdg": 9000,
+       "lat_deg": 12.9716,
+       "lon_deg": 77.5946,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "GLOBAL_POSITION_INT: the vehicle's own state (MAVLink spec, by meaning)"
+      },
+      {
+       "version": 2,
+       "seq": 3,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 74,
+       "len": 19,
+       "crc_ok": true,
+       "msg": "VFR_HUD",
+       "airspeed": 12.5,
+       "groundspeed": 11.0,
+       "alt": 915.0,
+       "climb": 0.4,
+       "heading": 90,
+       "throttle": 47,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "VFR_HUD: the vehicle's own state (MAVLink spec, by meaning)"
+      },
+      {
+       "version": 1,
+       "seq": 4,
+       "sysid": 1,
+       "compid": 1,
+       "msgid": 1,
+       "len": 31,
+       "crc_ok": true,
+       "msg": "SYS_STATUS",
+       "load": 300,
+       "voltage_battery": 15800,
+       "current_battery": 1200,
+       "drop_rate_comm": 0,
+       "errors_comm": 0,
+       "battery_remaining": 76,
+       "role": "telemetry",
+       "role_certainty": "high",
+       "role_basis": "SYS_STATUS: the vehicle's own state (MAVLink spec, by meaning)"
+      }
+     ],
+     "mavlink_crc_ok": 4,
+     "tdm_trailer_hex": "1234",
+     "data_hex": "fe0901010100050000000203910403f504fe1c0201012140e20100204fbb0710ff3f2e38f60d00c0d401009600e2ff000028230dd2fd1300000301014a0000000048410000304100c06444cdcccc3e5a002faadbfe1f040101010000000000000000000000002c01b83db0040000000000000000000000004cc3061234",
+     "role": "telemetry",
+     "role_certainty": "certain",
+     "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+3 frame(s) agree)",
+     "ecc": false,
+     "bits_corrected": 0,
+     "sync": "0x2DD4",
+     "polarity_inverted": false,
+     "air_rate_bps": 64000.0,
+     "sync_score": 0.765,
+     "cfo_hz": 0.0,
+     "lowsnr": true,
+     "crc_ok": true
+    }
+   }
+  ],
+  "labels": [
+   "sik_telemetry"
+  ]
+ },
+ "elrs": {
+  "chunks": [
+   [
+    0,
+    1,
+    "1228fe0901"
+   ],
+   [
+    1,
+    2,
+    "0101000500"
+   ],
+   [
+    2,
+    3,
+    "0000020391"
+   ],
+   [
+    3,
+    4,
+    "0403f504fe"
+   ],
+   [
+    4,
+    5,
+    "1c02010121"
+   ],
+   [
+    5,
+    6,
+    "40e2010020"
+   ],
+   [
+    6,
+    7,
+    "4fbb0710ff"
+   ],
+   [
+    7,
+    8,
+    "3f2e38f60d"
+   ],
+   [
+    8,
+    0,
+    "00c0000000"
+   ],
+   [
+    100,
+    1,
+    "1228d40100"
+   ],
+   [
+    101,
+    2,
+    "9600e2ff00"
+   ],
+   [
+    102,
+    3,
+    "0028230dd2"
+   ],
+   [
+    103,
+    4,
+    "fd13000003"
+   ],
+   [
+    104,
+    5,
+    "01014a0000"
+   ],
+   [
+    105,
+    6,
+    "0000484100"
+   ],
+   [
+    106,
+    7,
+    "00304100c0"
+   ],
+   [
+    107,
+    8,
+    "6444cdcccc"
+   ],
+   [
+    108,
+    0,
+    "3e5a000000"
+   ]
+  ],
+  "out": {
+   "messages": 2,
+   "head_direction": "telemetry",
+   "head_agrees_with_slot_role": true,
+   "bytes": 80,
+   "mavlink_frames": [
+    {
+     "version": 1,
+     "seq": 1,
+     "sysid": 1,
+     "compid": 1,
+     "msgid": 0,
+     "len": 9,
+     "crc_ok": true,
+     "msg": "HEARTBEAT",
+     "custom_mode": 5,
+     "type": 2,
+     "autopilot": 3,
+     "base_mode": 145,
+     "system_status": 4,
+     "mavlink_version": 3,
+     "vehicle_type": "quadrotor",
+     "autopilot_name": "ArduPilot",
+     "armed": true,
+     "state": "active",
+     "flight_mode": "LOITER",
+     "role": "telemetry",
+     "role_certainty": "certain",
+     "role_basis": "HEARTBEAT with a valid autopilot: the flight controller",
+     "agrees_with_slot_role": true
+    },
+    {
+     "version": 1,
+     "seq": 2,
+     "sysid": 1,
+     "compid": 1,
+     "msgid": 33,
+     "len": 28,
+     "crc_ok": true,
+     "msg": "GLOBAL_POSITION_INT",
+     "time_boot_ms": 123456,
+     "lat": 129716000,
+     "lon": 775946000,
+     "alt": 915000,
+     "relative_alt": 120000,
+     "vx": 150,
+     "vy": -30,
+     "vz": 0,
+     "hdg": 9000,
+     "lat_deg": 12.9716,
+     "lon_deg": 77.5946,
+     "role": "telemetry",
+     "role_certainty": "high",
+     "role_basis": "GLOBAL_POSITION_INT: the vehicle's own state (MAVLink spec, by meaning)",
+     "agrees_with_slot_role": true
+    }
+   ],
+   "mavlink": {
+    "sysid": 1,
+    "messages": [
+     "HEARTBEAT",
+     "GLOBAL_POSITION_INT"
+    ],
+    "vehicle_type": "quadrotor",
+    "autopilot": "ArduPilot",
+    "armed": true,
+    "state": "active",
+    "flight_mode": "LOITER",
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "alt_msl_m": 915.0,
+    "alt_rel_m": 120.0,
+    "heading_deg": 90.0,
+    "frame_roles": {
+     "telemetry": 2
+    },
+    "role": "telemetry",
+    "role_certainty": "certain",
+    "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+1 frame(s) agree)"
+   }
+  }
+ },
+ "lora": {
+  "payloads": [
+   "fe0901010100050000000203910403f504fe1c0201012140e20100204fbb",
+   "0710ff3f2e38f60d00c0d401009600e2ff000028230dd2fd130000030101",
+   "4a0000000048410000304100c06444cdcccc3e5a002faadbfe1f040101010000000000000000000000002c01b83db0040000000000000000000000004cc306"
+  ],
+  "out": [
+   {
+    "complete": true,
+    "crc_ok": true,
+    "payload_hex": "fe0901010100050000000203910403f504fe1c0201012140e20100204fbb",
+    "sync_word": "0x12",
+    "implicit_header": false,
+    "mavlink_stream": {
+     "packets": 3,
+     "packet_starts_us": [
+      1000.0,
+      1300.0,
+      1600.0
+     ],
+     "mavlink_frames": 4,
+     "sysid": 1,
+     "messages": [
+      "HEARTBEAT",
+      "GLOBAL_POSITION_INT",
+      "VFR_HUD",
+      "SYS_STATUS"
+     ],
+     "vehicle_type": "quadrotor",
+     "autopilot": "ArduPilot",
+     "armed": true,
+     "state": "active",
+     "flight_mode": "LOITER",
+     "lat": 12.9716,
+     "lon": 77.5946,
+     "alt_msl_m": 915.0,
+     "alt_rel_m": 120.0,
+     "heading_deg": 90.0,
+     "groundspeed_mps": 11.0,
+     "airspeed_mps": 12.5,
+     "climb_mps": 0.4,
+     "throttle_pct": 47,
+     "battery_v": 15.8,
+     "battery_pct": 76,
+     "frame_roles": {
+      "telemetry": 4
+     },
+     "role": "telemetry",
+     "role_certainty": "certain",
+     "role_basis": "HEARTBEAT with a valid autopilot: the flight controller (+3 frame(s) agree)"
+    },
+    "protocol": "MAVLink over LoRa (transparent serial link)"
+   },
+   {
+    "complete": true,
+    "crc_ok": true,
+    "payload_hex": "0710ff3f2e38f60d00c0d401009600e2ff000028230dd2fd130000030101",
+    "sync_word": "0x12",
+    "implicit_header": false,
+    "protocol": "MAVLink over LoRa (transparent serial link)"
+   },
+   {
+    "complete": true,
+    "crc_ok": true,
+    "payload_hex": "4a0000000048410000304100c06444cdcccc3e5a002faadbfe1f040101010000000000000000000000002c01b83db0040000000000000000000000004cc306",
+    "sync_word": "0x12",
+    "implicit_header": false,
+    "protocol": "MAVLink over LoRa (transparent serial link)"
+   }
+  ]
+ }
+}

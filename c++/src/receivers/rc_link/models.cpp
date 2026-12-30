@@ -115,15 +115,17 @@ Json model(const std::vector<Emission>& em) {
                          "several toy protocols match these packets");
   }
   {
-    bool any = false, ok = false;
+    bool any = false, ok = false, crc = false;
     for (const auto& e : em)
-      if ((e.label == "bayang" || e.label == "xn297_like") && has(e)) {
+      if ((e.label == "bayang" || e.label == "xn297" || e.label == "xn297_like") && has(e)) {
         any = true;
         ok = ok || truthy_bool(e.decoded, "checksum_ok");
+        crc = crc || truthy_bool(e.decoded, "crc_ok");
       }
     if (any)
       return model_block(ok ? "Bayang (XN297) toy drone" : "XN297 toy drone", {},
-                         {std::string("XN297 prefix 0x710F55") + (ok ? ", Bayang checksum verified" : "")}, "decoded",
+                         {std::string("XN297 prefix 0x710F55") +
+                          (ok ? ", Bayang checksum verified" : crc ? ", XN297 CRC verified" : "")}, "decoded",
                          "many toy-drone brands share the XN297 / Bayang protocol");
   }
   {   // RadioLink (PLAN G4)
@@ -185,6 +187,18 @@ Json model(const std::vector<Emission>& em) {
       return model_block("Hubsan", std::vector<std::string>(models.begin(), models.end()),
                          {"model constant bytes in " + std::to_string(n) + " packet(s)"}, "decoded",
                          "no data packet with a model's constant bytes");
+  }
+  {   // Pelikan RC (bench 2026-12-19)
+    std::set<std::string> tx;
+    for (const auto& e : em)
+      if (starts(e.label, "pelikan") && has(e)) tx.insert(e.decoded["tx_id"].get<std::string>());
+    if (!tx.empty()) {
+      std::string ids;
+      for (const auto& t : tx) ids += (ids.empty() ? "" : ", ") + t;
+      return model_block("Pelikan", {"Pelikan Pro / Lite / SCX24 transmitter", "CADET PRO V4", "multiprotocol module"},
+                         {"A7105 ID code 0x06230623, packet checksums verified, TX ID " + ids}, "decoded",
+                         "the air protocol does not carry the transmitter model");
+    }
   }
   for (const auto& e : em)   // FlySky AFHDS 1 (PLAN G5)
     if (starts(e.label, "afhds1") && has(e))
@@ -306,10 +320,23 @@ Json model(const std::vector<Emission>& em) {
   for (const auto& e : em)   // ExpressLRS LR1121 GFSK, verified SYNC (PLAN G3)
     if (e.label == "elrs_gfsk" && has(e))
       return model_block("ExpressLRS", {"LR1121-based module"},
-                         {"300 kb/s GFSK SYNC packet verified (sync word " + e.decoded["sync_word"].get<std::string>() +
+                         {"300 kb/s GFSK packet decoded (sync word " + e.decoded["sync_word"].get<std::string>() +
                               " = UID5 / UID4)",
                           "the GFSK modes exist only on LR1121 hardware"},
                          "decoded");
+  bool flrc13 = false, flrc13_like = false;
+  for (const auto& e : em) {
+    flrc13 = flrc13 || e.label == "flrc_1m3";
+    flrc13_like = flrc13_like || e.label == "flrc_1m3_like";
+  }
+  if (flrc13)
+    return model_block("Semtech FLRC 1.3 Mb/s link", {"SX1280 / SX1281-class radio"},
+                       {"CRC-32 0xF4ACFB13 (Semtech FLRC polynomial) verified on the link's packets",
+                        "1.3 Mb/s GMSK = FLRC_BR_1_300_BW_1_2"},
+                       "decoded");
+  if (flrc13_like)
+    return model_block("Semtech FLRC-like 1.3 Mb/s link", {"SX1280 / SX1281-class radio"},
+                       {"1.3 Mb/s GMSK-like rate (FLRC_BR_1_300_BW_1_2), no CRC-verified packet"}, "inferred");
   bool flrc = false, gfsk = false, all24 = true;
   for (const auto& e : em) {
     flrc = flrc || e.label == "elrs_flrc_like";

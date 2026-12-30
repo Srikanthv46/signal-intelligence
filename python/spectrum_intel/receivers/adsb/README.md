@@ -58,7 +58,8 @@ from the SigMF `core:datetime`. Each aircraft's summary covers:
 
 ## How
 - The 1090 MHz band (±2 MHz) is resampled to 8 MSps, and the magnitude envelope is taken.
-- An 8 µs preamble correlation (pulses at 0/1/3.5/4.5 µs) is followed by PPM bit decisions.
+- An 8 µs preamble correlation (pulses at 0/1/3.5/4.5 µs) is followed by PPM bit decisions. Since 2026-12-23 the
+  plugin uses `modes.demod_lowsnr` (see "Low SNR" below).
 - CRC-24 uses the polynomial 0xFFF409.
 
 ## API (depends on `spectrum_intel.core` + pyModeS)
@@ -112,3 +113,20 @@ The sweep's 32.5 ms snapshots catch about 1 frame per aircraft, too few for a po
 - **Signals:** with Mode S frames, `mode_ac` is added to the Mode S signal; without any, a signal
   "SSR Mode A/C replies[ (squawk 7700 emergency)]" (0.8 when a word repeats, else "-like" 0.6), status `partial`:
   replies carry no parity, so repetition is the only verification.
+
+## Low SNR (2026-12-23, `research/lowsnr/notes_misc.md`; `modes.demod_lowsnr`)
+SNR is in-band (signal power over its on-windows / noise floor in its band, `bench/lowsnr/sweep.py`); a threshold is the lowest level passing in ≥ 2 of 3 noise seeds.
+- The envelope goes through the 0.5 µs pulse matched filter (`matched_envelope`: |4-sample complex box| at 8 MSps):
+  ~2 dB better bit decisions than |y|.
+- Preamble trigger: 4 pulses minus 6 quiet points of that envelope, over 3 robust deviations (median / MAD), instead
+  of 6 × the envelope median (which needed ~17 dB pulses).
+- Every candidate read in one vectorised pass: soft PPM, CRC-24 residual from per-bit syndromes.
+- DF17/18 repair: 1 bit outside the DF field (dump1090 rule), or 2–4 of the 12 least reliable bits when the frame's
+  PPM energy is ≥ 8 deviations over noise (noise ≤ 5.6) or the address is confirmed by another frame; frames carry
+  `corrected_bits` and `frame_z`. Confirmation runs before overlap resolution.
+- **Results.** Synthetic (pulse SNR in 2 MHz ≈ sweep in-band + 3 dB): 100 % of frames at 12 dB, 86 % at 9 dB, 55 % at
+  8 dB, 9 % at 7 dB (before 0 % below ~15 dB); zero wrong frames, none on 20 noise blocks. `LIVE_ADSB_1090MHz`: 8 frames
+  (was 4, same two aircraft); 1–4 frames still at −10 dB sweep SNR (before 0). `real_1090_commb`: 8 frames (was 6),
+  adding 8015CB (DF17 velocity, 2 bits repaired, `frame_z` 20) and 801772 (DF11). CFO: 300 kHz costs ~0.5 dB,
+  700 kHz ~1.5 dB. Python ~35 ms per 2^18-sample slice.
+- **Tests:** `tests/test_adsb_lowsnr.py`; `tests/test_adsb.py` (superset). UAT 978 unchanged (12/12 at 7 dB).

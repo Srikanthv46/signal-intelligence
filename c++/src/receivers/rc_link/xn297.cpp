@@ -143,6 +143,30 @@ Json try_decode(const cfvec& y, double ofs, double rate) {
         return toy;
       }
     }
+    // measured length constant (bench/xn297_2462, 2026-12-16): 19 CRC-covered bytes -> 0x3917, address length 4
+    constexpr size_t kXorLen = 19, kXorAddr = 4;
+    constexpr unsigned kXor = 0x3917;
+    if (na >= kXorLen + 2 &&
+        (crc16(air.data(), kXorLen) ^ ((static_cast<unsigned>(air[kXorLen]) << 8) | air[kXorLen + 1])) == kXor) {
+      uint8_t a[kXorAddr], pl[kXorLen - kXorAddr];
+      for (size_t j = 0; j < kXorAddr; ++j) a[j] = air[kXorAddr - 1 - j] ^ S[kXorAddr - 1 - j];
+      for (size_t i = 0; i < kXorLen - kXorAddr; ++i) pl[i] = rev(static_cast<uint8_t>(air[kXorAddr + i] ^ S[kXorAddr + i]));
+      Json out = Json::object();
+      out["protocol"] = "XN297 link (CRC ok)";
+      out["prefix"] = pre;
+      out["prefix_bit_errors"] = err;
+      out["polarity_inverted"] = inv;
+      out["address"] = hexs(a, kXorAddr);
+      out["address_len"] = kXorAddr;
+      out["payload_bytes"] = kXorLen - kXorAddr;
+      out["payload_hex"] = hexs(pl, kXorLen - kXorAddr);
+      out["checksum_ok"] = nullptr;
+      out["crc_ok"] = true;
+      out["crc_xor"] = "0x3917";
+      out["note"] = "CRC with the measured 19-byte constant; address length 4 as seen live (5 also fits the CRC); "
+                    "payload protocol unknown";
+      return out;
+    }
     if (like.is_null() && err == 0) {
       like = Json::object();
       like["protocol"] = "XN297-like (toy drone)";

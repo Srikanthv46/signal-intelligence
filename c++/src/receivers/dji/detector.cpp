@@ -159,7 +159,7 @@ int64_t FastSlicer::slice_len(double out_fs) const {
   return py_round_int(static_cast<double>(X_.size()) * out_fs / fs_);
 }
 
-cdvec FastSlicer::slice(double f_off, double half_bw, double out_fs) const {
+cdvec FastSlicer::spectrum(double f_off, double half_bw, double out_fs) const {
   const int64_t L = static_cast<int64_t>(X_.size());
   const int64_t M = py_round_int(static_cast<double>(L) * out_fs / fs_);
   const double df = fs_ / static_cast<double>(L);
@@ -168,7 +168,13 @@ cdvec FastSlicer::slice(double f_off, double half_bw, double out_fs) const {
   const int64_t k0 = py_round_int(f_off / fs_ * static_cast<double>(L));
   cdvec Y(static_cast<size_t>(M), cd(0.0, 0.0));
   for (int64_t k = lo; k <= hi; ++k) Y[static_cast<size_t>(pymod(k - k0, M))] = X_[static_cast<size_t>(pymod(k, L))];
-  cdvec y = fft::ifft(Y);
+  return Y;
+}
+
+cdvec FastSlicer::slice(double f_off, double half_bw, double out_fs) const {
+  const int64_t L = static_cast<int64_t>(X_.size());
+  const int64_t M = py_round_int(static_cast<double>(L) * out_fs / fs_);
+  cdvec y = fft::ifft(spectrum(f_off, half_bw, out_fs));
   const double s = static_cast<double>(M) / static_cast<double>(L);
   for (auto& v : y) v = cd(v.real() * s, v.imag() * s);
   return y;
@@ -437,11 +443,15 @@ struct Link {
   dvec S;
   double S_off = 0;       // slice centre of S
   bool retimed = false;   // one symbol grid per burst (no capture-level grid)
+  bool low = false;       // segmented from the TDD frame template (python lk["low"])
   Evidence ev;
   bool image = false;
   int64_t parent = -1;    // a further symbol grid of links[parent] (regrid)
   Evidence grid_ev;       // that grid's own DJI evidence (informative)
 };
+
+constexpr size_t SCAN_COARSE = 3;   // python SCAN_COARSE
+constexpr double SCAN_LOW = 0.65;    // python SCAN_LOW
 
 std::vector<Cand> scan_video(const FastSlicer& ch, double usable_half, double z_thr) {
   struct Group {
@@ -464,7 +474,7 @@ std::vector<Cand> scan_video(const FastSlicer& ch, double usable_half, double z_
     std::vector<FoldIdx> fidx;
     for (const VideoProfile* p : g.profs)
       fidx.push_back(fold_index(M > p->N + p->cp ? M - p->N - p->cp + 1 : 0, SLOT_S * g.ofs / (p->scs == 15 ? 7 : 14)));
-    const std::vector<Z> res = pmap(offs, [&](double off) {
+    auto at = [&](double off) {
       const cdvec y = ch.slice(off, g.occ / 2 * 1.05, g.ofs);
       dvec a2(y.size());
       for (size_t i = 0; i < y.size(); ++i) a2[i] = np::cabs2(y[i]);
@@ -478,7 +488,37 @@ std::vector<Cand> scan_video(const FastSlicer& ch, double usable_half, double z_
         out.emplace_back(z[k], static_cast<int64_t>(k));
       }
       return out;
-    });
+    };
+    // coarse-to-fine (python SCAN_COARSE / SCAN_LOW): every 3rd centre (and the last), then the full grid within 3
+    // of a coarse centre whose best fold z reaches SCAN_LOW * z_thr; centres not computed hold -inf
+    const size_t n_off = offs.size();
+    std::vector<Z> res(n_off, Z(g.profs.size(), {-std::numeric_limits<double>::infinity(), 0}));
+    std::vector<size_t> coarse;
+    for (size_t i = 0; i < n_off; i += SCAN_COARSE) coarse.push_back(i);
+    if (n_off && coarse.back() != n_off - 1) coarse.push_back(n_off - 1);
+    {
+      dvec co;
+      for (size_t i : coarse) co.push_back(offs[i]);
+      const std::vector<Z> r = pmap(co, at);
+      for (size_t j = 0; j < coarse.size(); ++j) res[coarse[j]] = r[j];
+    }
+    std::set<size_t> fine;
+    for (size_t i : coarse) {
+      double mx = -std::numeric_limits<double>::infinity();
+      for (const auto& v : res[i]) mx = std::max(mx, v.first);
+      if (!(mx >= SCAN_LOW * z_thr)) continue;
+      for (int64_t j = static_cast<int64_t>(i) - static_cast<int64_t>(SCAN_COARSE);
+           j <= static_cast<int64_t>(i + SCAN_COARSE); ++j)
+        if (j >= 0 && j < static_cast<int64_t>(n_off)) fine.insert(static_cast<size_t>(j));
+    }
+    for (size_t i : coarse) fine.erase(i);
+    {
+      const std::vector<size_t> fi(fine.begin(), fine.end());
+      dvec fo;
+      for (size_t i : fi) fo.push_back(offs[i]);
+      const std::vector<Z> r = pmap(fo, at);
+      for (size_t j = 0; j < fi.size(); ++j) res[fi[j]] = r[j];
+    }
     for (size_t pi = 0; pi < g.profs.size(); ++pi) {
       const VideoProfile* p = g.profs[pi];
       const double P = SLOT_S * g.ofs / (p->scs == 15 ? 7 : 14);
@@ -813,12 +853,73 @@ std::vector<std::pair<size_t, size_t>> frame_complete(const std::vector<std::pai
   return out;
 }
 
+constexpr double LOW_FRAME_Z = 6.5, LOW_PRESENT_Z = 2.5;  // python LOW_FRAME_Z / LOW_PRESENT_Z
+constexpr size_t LOW_MIN_SYMS = 20;
+
+// python _frame_template_runs(zraw, P, ofs): low-SNR segmentation from the TDD frame template over the whole block
+std::vector<std::pair<size_t, size_t>> frame_template_runs(const dvec& z1, double P, double ofs) {
+  const size_t K = z1.size();
+  dvec e(K);
+  for (size_t i = 0; i < K; ++i) e[i] = std::isfinite(z1[i]) ? std::clamp(z1[i], -3.0, 6.0) : 0.0;
+  struct Best {
+    double v;
+    size_t F, s0, w;
+  };
+  std::optional<Best> best;
+  for (double T : {2.5e-3, 5e-3}) {
+    const int64_t Fi = py_round_int(T / (P / ofs));
+    if (Fi <= 0) continue;
+    const size_t F = static_cast<size_t>(Fi);
+    if (std::fabs(static_cast<double>(F) * P / ofs - T) > 0.02 * T || 3 * F > K) continue;
+    const size_t nf = K / F;
+    dvec zt(F, 0.0);
+    for (size_t r = 0; r < nf; ++r)
+      for (size_t j = 0; j < F; ++j) zt[j] += e[r * F + j];
+    dvec c2(2 * F + 1, 0.0);
+    for (size_t j = 0; j < 2 * F; ++j) c2[j + 1] = c2[j] + zt[j % F];
+    for (size_t w = 3; w + 1 < F; ++w) {
+      const double den = std::sqrt(static_cast<double>(nf * w));
+      size_t bi = 0;
+      double bv = 0;
+      for (size_t i = 0; i < F; ++i) {
+        const double v = (c2[i + w] - c2[i]) / den;
+        if (i == 0 || v > bv) bv = v, bi = i;
+      }
+      if (!best || bv > best->v) best = Best{bv, F, bi, w};
+    }
+  }
+  std::vector<std::pair<size_t, size_t>> runs;
+  if (!best || best->v < LOW_FRAME_Z) return runs;
+  const int64_t F = static_cast<int64_t>(best->F), s0 = static_cast<int64_t>(best->s0), w = static_cast<int64_t>(best->w);
+  const int64_t Ki = static_cast<int64_t>(K);
+  for (int64_t f = -1; f < Ki / F + 1; ++f) {
+    const int64_t lo = std::max<int64_t>(f * F + s0, 0), hi = std::min<int64_t>(f * F + s0 + w, Ki);
+    if (hi - lo < 3) continue;
+    const double z = np::sum(e.data() + lo, static_cast<size_t>(hi - lo)) / std::sqrt(static_cast<double>(hi - lo));
+    if (z >= LOW_PRESENT_Z) runs.emplace_back(static_cast<size_t>(lo), static_cast<size_t>(hi));
+  }
+  return runs;
+}
+
 std::optional<Link> video_link(const FastSlicer& ch, const Cand& c, double fc, const std::vector<Emission>& hops) {
   const VideoProfile& p = *c.prof;
   cdvec y = ch.slice(c.f_off, p.occ / 2 * 1.05, p.ofs);
   dvec m = cp_metric(y, p.N, p.cp).m;
   Segments sg = segment(m, c.phase, c.P);
-  if (sg.runs.empty()) return std::nullopt;
+  bool low = false;
+  auto nsym = [](const std::vector<std::pair<size_t, size_t>>& r) {
+    size_t n = 0;
+    for (const auto& [a, b] : r) n += b - a;
+    return n;
+  };
+  if (nsym(sg.runs) < LOW_MIN_SYMS) {
+    // (almost) nothing above the per-symbol test: the TDD frame template (whole block) when it finds more
+    SegMulti s1 = segment_multi({m}, c.phase, c.P, 1, {});
+    sg.t = std::move(s1.t);
+    auto tr = frame_template_runs(s1.z1, c.P, p.ofs);
+    if (nsym(tr) > nsym(sg.runs)) sg.runs = std::move(tr), low = true;
+    if (sg.runs.empty()) return std::nullopt;
+  }
   std::vector<size_t> syms = run_syms(sg.runs);
   const size_t L_used = static_cast<size_t>(py_round_int(p.occ / (p.ofs / static_cast<double>(p.N)))) + 1;
   dvec ts;
@@ -859,7 +960,12 @@ std::optional<Link> video_link(const FastSlicer& ch, const Cand& c, double fc, c
   }
   runs = frame_complete(runs, sm.z1, c.P, p.ofs);
   lk.runs = bridge(runs, sm.t, c.P, subs, max_gap);
+  if (lk.runs.empty()) {
+    lk.runs = frame_template_runs(sm.z1, c.P, p.ofs);
+    low = low || !lk.runs.empty();
+  }
   if (lk.runs.empty()) return std::nullopt;
+  lk.low = low;
   lk.t = std::move(sm.t);
   lk.syms = run_syms(lk.runs);
   // DJI evidence and the clock fit use only the full-band symbols (bridged / sub-band-only ones
@@ -1215,6 +1321,7 @@ std::optional<Link> retimed_link(const FastSlicer& ch, const Link& lk) {
   Link rt;
   rt.c = lk.c;
   rt.ev = lk.ev;
+  rt.low = lk.low;  // python dict(lk, ...) keeps "low"
   size_t a = 0;
   for (const auto& g : groups) {
     for (int64_t s : g) rt.t.push_back(static_cast<double>(s));
@@ -1232,6 +1339,113 @@ std::optional<Link> retimed_link(const FastSlicer& ch, const Link& lk) {
   rt.m = cp_metric(rt.y, p.N, p.cp).m;
   rt.retimed = true;
   return rt;
+}
+
+// python _rep_evidence (15 kHz, low SNR): the slot symbol repeated across slots, coherent over every pair of the link;
+// then the symbols of that position averaged (phase per lag removed) and the exact DJI ZC test on the average
+constexpr double REP_KEEP = 0.6;
+constexpr size_t REP_MIN_PAIRS = 4;
+constexpr double Z_WEAK = 6.0;
+
+Evidence rep_evidence(const Link& lk) {
+  const VideoProfile& p = *lk.c.prof;
+  const size_t N = p.N, cp = p.cp, L = p.L, ncls = 7;
+  const cdvec& y = lk.y;
+  Evidence ev;
+  ev.kind = "zc_slot_repeat";
+  ev.has_ok = true;
+  ev.ok = false;
+  std::map<size_t, size_t> st;  // symbol -> body start
+  for (size_t k : lk.syms) {
+    const int64_t s = npround_int(lk.t[k]) + static_cast<int64_t>(cp);
+    if (s >= 0 && s + static_cast<int64_t>(N) <= static_cast<int64_t>(y.size())) st.emplace(k, static_cast<size_t>(s));
+  }
+  if (st.size() < 2 * REP_MIN_PAIRS) return ev;
+  std::map<size_t, dvec> pw;
+  for (const auto& [k, s] : st) {
+    dvec v(N);
+    for (size_t i = 0; i < N; ++i) v[i] = np::cabs2(y[s + i]);
+    pw.emplace(k, std::move(v));
+  }
+  struct ZR {
+    size_t ls, c;
+    double z;
+    cd R;
+  };
+  std::vector<ZR> zs;
+  for (size_t ls : {1, 2, 3, 5, 10}) {
+    const size_t lag = ncls * ls;
+    for (size_t c = 0; c < ncls; ++c) {
+      std::vector<size_t> pr;
+      for (const auto& [k, s] : st)
+        if (k % ncls == c && st.count(k + lag)) pr.push_back(k);
+      if (pr.size() < REP_MIN_PAIRS) continue;
+      cd R(0.0, 0.0);
+      double V = 0.0;
+      for (size_t k : pr) {
+        const size_t a = st[k], b = st[k + lag];
+        cd r(0.0, 0.0);
+        for (size_t i = 0; i < N; ++i) r += std::conj(y[a + i]) * y[b + i];
+        R += r;
+        const dvec& pa = pw[k];
+        const dvec& pb = pw[k + lag];
+        double d = 0.0;
+        for (size_t i = 0; i < N; ++i) d += pa[i] * pb[i];
+        V += d;
+      }
+      zs.push_back({ls, c, np::cabs(R) / std::sqrt(V + 1e-30), R});
+    }
+  }
+  if (zs.empty()) return ev;
+  // max (z, c): ties to the larger position (python max over tuples)
+  double z = zs[0].z;
+  size_t c = zs[0].c;
+  for (const auto& v : zs)
+    if (v.z > z || (v.z == z && v.c > c)) z = v.z, c = v.c;
+  size_t ls = 0;
+  cd R(0.0, 0.0);
+  for (const auto& v : zs)
+    if (v.c == c && v.z >= REP_KEEP * z && (ls == 0 || v.ls < ls)) ls = v.ls, R = v.R;
+  const size_t lag = ncls * ls;
+  const double ph = std::atan2(R.imag(), R.real());
+  std::map<size_t, size_t> cnt;
+  for (const auto& [k, s] : st)
+    if (k % ncls == c) ++cnt[((k - c) / ncls) % ls];
+  size_t r0 = 0, rc = 0;
+  for (const auto& [r, n] : cnt)
+    if (n > rc) r0 = r, rc = n;  // most symbols, the smallest residue on ties (map order)
+  std::vector<size_t> sel;
+  for (const auto& [k, s] : st)
+    if (k % ncls == c && ((k - c) / ncls) % ls == r0) sel.push_back(k);
+  const size_t k0 = sel[0];
+  cdvec Xa(N, cd(0.0, 0.0));
+  const double inv_lag = 1.0 / static_cast<double>(lag);
+  for (size_t k : sel) {
+    const cdvec X = sym_spectrum(y.data() + st[k], N);
+    const cd w = expj(((-ph) * static_cast<double>(k - k0)) * inv_lag);
+    for (size_t i = 0; i < N; ++i) Xa[i] += np::cmul(X[i], w);
+  }
+  const auto [acc, mag] = zc_dd(Xa, L);
+  const double coh = std::hypot(acc.real(), acc.imag()) / (mag + 1e-20);
+  int best_dc = 0;
+  std::optional<ZcExact> best;
+  std::vector<cdvec> rolled;
+  rolled.reserve(3);
+  for (int dc : {-5, 0, 5}) {
+    cdvec Xs(N);
+    for (size_t i = 0; i < N; ++i) Xs[i] = Xa[static_cast<size_t>(pymod(static_cast<int64_t>(i) + dc, static_cast<int64_t>(N)))];
+    rolled.push_back(std::move(Xs));
+    // python _zc_exact recomputes each symbol's DD (histogram); acc (root r0) is the unrolled average's
+    const ZcExact zx = zc_exact({ZcSym{coh, &rolled.back(), zc_dd(rolled.back(), L).first}}, acc, L, N);
+    if (!best || zx.corr - zx.ref > best->corr - best->ref) best = zx, best_dc = dc;
+  }
+  ev.z = z;
+  ev.ok = best->ok;
+  ev.zc_root = best->ok ? best->root : -1;
+  ev.bin_shift = best->ok ? best_dc + best->shift : 0;
+  ev.zc_corr = np::round(best->corr, 3);
+  ev.zc_ref = np::round(best->ref, 3);
+  return ev;
 }
 
 // python _sparse_zc_evidence: symbols whose DD coherence stands > 8 sigma above the link's own,
@@ -1341,7 +1555,8 @@ std::vector<Link> regrid(const FastSlicer& ch, const Link& lk, double fc, const 
 std::vector<Emission> detect_video(const FastSlicer& ch, double fc, const Snr& snr, double usable_half,
                                    const std::vector<Emission>& hops, const bursts::TFPower* tf = nullptr,
                                    double z_thr = 8.0, double ev_thr = 8.0) {
-  std::vector<Cand> cands = scan_video(ch, usable_half, z_thr);
+  // candidates down to Z_WEAK: those below z_thr are kept only with the slot-repeat evidence (15 kHz)
+  std::vector<Cand> cands = scan_video(ch, usable_half, std::min(z_thr, Z_WEAK));
   std::stable_sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return -a.z < -b.z; });
   std::vector<Link> links;
   auto strong = [](const Link& l) { return l.ev.okay() && l.ev.z > 8.0; };
@@ -1357,11 +1572,26 @@ std::vector<Emission> detect_video(const FastSlicer& ch, double fc, const Snr& s
     bool blk = false;
     for (const auto& l : links) blk = blk || blocks(l, *c.prof, c.f_off, l.f_off);
     if (blk) continue;
+    const bool weak = c.z < z_thr;
+    if (weak && !c.prof->L) continue;
     std::optional<Link> lk = video_link(ch, c, fc, hops);
     if (!lk) continue;
     for (const auto& l : links) blk = blk || blocks(l, *c.prof, lk->carrier, l.carrier);
     if (blk) continue;
+    if (weak) {
+      Evidence rep = rep_evidence(*lk);
+      if (rep.ok && rep.z > ev_thr) {
+        lk->ev = rep;
+        links.push_back(std::move(*lk));
+      }
+      continue;
+    }
     lk->ev = dji_evidence(*lk);
+    if (c.prof->L && !(lk->ev.okay() && lk->ev.z > ev_thr)) {
+      // below the per-symbol DD test: the slot symbol repeated across slots
+      Evidence rep = rep_evidence(*lk);
+      if (rep.ok && rep.z > lk->ev.z) lk->ev = rep;
+    }
     if (c.prof->L && !lk->ev.okay()) {
       // no ZC on the capture-level grid: the grid may move between bursts
       std::optional<Link> rt = retimed_link(ch, *lk);
@@ -1587,6 +1817,7 @@ std::vector<Emission> detect_video(const FastSlicer& ch, double fc, const Snr& s
       f["evidence_z"] = py_round(ev.z, 1);
       f["evidence_tier"] = tier[li] == 1 ? "dji" : "like";
       f["band_from"] = band_note;
+      if (lk.low) f["segmentation"] = "frame_template (no symbol above the per-symbol test: low SNR)";
       f = cfo_feats(fc + lk.carrier, std::move(f));
       if (!idx.empty()) {
         const cd s = sum_sel(cs.cs, idx);
@@ -1781,49 +2012,267 @@ DidZc droneid_zc(const cdvec& y, int64_t start) {
   return r;
 }
 
+// ---- low-SNR trigger (python 2026-12-23): root-600 ZC matched filter + both-ZC verifier over every integer bin
+constexpr size_t DID_ZC1 = 3 * 1024 + 80 + 72 + 72 + 72;  // body of the root-600 symbol from the frame start
+constexpr size_t DID_ZC_GAP = 2 * (1024 + 72);            // root-600 body -> root-147 body
+constexpr double DID_MF_THR = 13.0;
+constexpr size_t DID_MF_MAX = 12;
+constexpr int64_t DID_VER_K = 110;
+constexpr double DID_VER_THR[3] = {0.15, 0.34, 0.6};  // each root, the sum, weaker / stronger
+constexpr size_t DID_CFAR = 8192;
+constexpr int64_t DID_GRP = 19;
+constexpr double DID_FRAME_CP = 0.45, DID_DEC_ZC = 0.3;  // python DID_DEC_ZC
+
+// python _did_spec(root): DJI-mapped ZC on N fftshifted bins, unit energy
+cdvec did_spec(int64_t root) {
+  cdvec Z(DID_N, cd(0.0, 0.0));
+  const cdvec z = zc_freq(root, 601);
+  for (size_t i = 0; i < 601; ++i) Z[DID_N / 2 - 300 + i] = z[i];
+  const double nz = np::norm(Z);
+  for (auto& v : Z) v = np::cdiv(v, cd(nz, 0.0));
+  return Z;
+}
+
+// python np.exp(2j * np.pi * v / DID_N) for an integer v (the phase built in numpy's order)
+inline cd did_phase(double sign_2pi, double v) { return expj((sign_2pi * v) * (1.0 / static_cast<double>(DID_N))); }
+
+// python _droneid_mf(Y, thr): (start, normalised peak), strongest first, >= DID_LEN // 2 apart
+std::vector<std::pair<int64_t, double>> droneid_mf(const cdvec& Y, const cdvec& T, double thr) {
+  const size_t M = Y.size();
+  cdvec P(M);
+  for (size_t i = 0; i < M; ++i) P[i] = np::cmul(Y[i], T[i]);
+  const cdvec c = fft::ifft(P);
+  const size_t n = M - DID_N + 1;
+  dvec p(n);
+  for (size_t i = 0; i < n; ++i) {
+    const double re = c[i].real() * c[i].real(), im = c[i].imag() * c[i].imag();
+    p[i] = re + im;
+  }
+  const size_t nb = n / DID_CFAR;
+  std::vector<std::pair<int64_t, double>> out;
+  if (nb < 3) return out;
+  dvec mb(nb + 2);
+  for (size_t h = 0; h < nb; ++h) mb[h + 1] = np::pairwise_sum(p.data() + h * DID_CFAR, DID_CFAR) / static_cast<double>(DID_CFAR);
+  mb[0] = mb[1];
+  mb[nb + 1] = mb[nb];
+  dvec lv(nb);  // greatest-of CFAR: the largest of the block and its two neighbours
+  for (size_t h = 0; h < nb; ++h) lv[h] = std::max(std::max(mb[h], mb[h + 1]), mb[h + 2]);
+  std::vector<int64_t> idx;
+  for (size_t h = 0; h < nb; ++h) {
+    const double t = thr * lv[h];
+    const double mx = *std::max_element(p.begin() + static_cast<ptrdiff_t>(h * DID_CFAR),
+                                        p.begin() + static_cast<ptrdiff_t>((h + 1) * DID_CFAR));
+    if (!(mx > t)) continue;
+    for (size_t i = h * DID_CFAR; i < (h + 1) * DID_CFAR; ++i)
+      if (p[i] > t) idx.push_back(static_cast<int64_t>(i));
+  }
+  if (idx.empty()) return out;  // python: no hot block -> []
+  for (size_t i = nb * DID_CFAR; i < n; ++i)
+    if (p[i] > thr * lv[nb - 1]) idx.push_back(static_cast<int64_t>(i));
+  dvec r(idx.size());
+  for (size_t j = 0; j < idx.size(); ++j)
+    r[j] = p[static_cast<size_t>(idx[j])] / lv[std::min(static_cast<size_t>(idx[j]) / DID_CFAR, nb - 1)];
+  std::vector<size_t> ord(idx.size());
+  for (size_t j = 0; j < ord.size(); ++j) ord[j] = j;
+  std::stable_sort(ord.begin(), ord.end(), [&](size_t a, size_t b) { return r[a] > r[b]; });
+  for (size_t j : ord) {
+    bool ok = true;
+    for (const auto& q : out) ok = ok && std::llabs(idx[j] - q.first) >= static_cast<int64_t>(DID_LEN / 2);
+    if (ok) out.emplace_back(idx[j], r[j]);
+  }
+  return out;
+}
+
+struct DidTables {
+  std::vector<int64_t> ks, d, g, c;
+  size_t col0 = 0, ncol = 0;
+  cdvec E;                  // ncol x 13 lags
+  std::vector<cdvec> Z600, Z147;  // per k: conj(template rolled by k)[cols] * phase
+};
+
+const DidTables& did_tables() {
+  static const DidTables T = [] {
+    DidTables t;
+    const int64_t K = DID_VER_K;
+    t.col0 = DID_N / 2 - 300 - static_cast<size_t>(K);
+    t.ncol = 601 + 2 * static_cast<size_t>(K);
+    const int64_t lags[13] = {0, 1, 2, 3, 4, 5, 6, -6, -5, -4, -3, -2, -1};
+    t.E.resize(t.ncol * 13);
+    for (size_t i = 0; i < t.ncol; ++i) {
+      const int64_t m = static_cast<int64_t>(t.col0 + i) - static_cast<int64_t>(DID_N / 2);
+      for (int l = 0; l < 13; ++l) t.E[i * 13 + l] = did_phase(2 * PI, static_cast<double>(m * lags[l]));
+    }
+    for (int64_t k = -K; k <= K; ++k) {
+      t.ks.push_back(k);
+      t.d.push_back(static_cast<int64_t>(std::nearbyint(static_cast<double>(k * 1024) / 601.0)));
+      t.g.push_back((k + K) / DID_GRP);
+    }
+    const int64_t ng = t.g.back() + 1;
+    for (int64_t i = 0; i < ng; ++i) {
+      dvec v;
+      for (size_t j = 0; j < t.ks.size(); ++j)
+        if (t.g[j] == i) v.push_back(static_cast<double>(t.d[j]));
+      t.c.push_back(static_cast<int64_t>(std::nearbyint(np::sum(v) / static_cast<double>(v.size()))));
+    }
+    for (int64_t r : {600, 147}) {
+      const cdvec Z = did_spec(r);
+      auto& dst = r == 600 ? t.Z600 : t.Z147;
+      for (size_t j = 0; j < t.ks.size(); ++j) {
+        cdvec row(t.ncol);
+        const int64_t delta = t.c[static_cast<size_t>(t.g[j])] - t.d[j];
+        for (size_t i = 0; i < t.ncol; ++i) {
+          const int64_t col = static_cast<int64_t>(t.col0 + i);
+          const int64_t m = col - static_cast<int64_t>(DID_N / 2);
+          const cd z = Z[static_cast<size_t>(pymod(col - t.ks[j], static_cast<int64_t>(DID_N)))];
+          row[i] = np::cmul(std::conj(z), did_phase(2 * PI, static_cast<double>(delta * m)));
+        }
+        dst.push_back(std::move(row));
+      }
+    }
+    return t;
+  }();
+  return T;
+}
+
+struct DidVer {
+  double z600 = 0, z147 = 0, frac = 0;
+  int64_t k = 0, body = 0;
+};
+
+// python _droneid_verify(y, b)
+std::optional<DidVer> droneid_verify(const cdvec& y, int64_t b) {
+  const DidTables& T = did_tables();
+  const int64_t cmax = *std::max_element(T.c.begin(), T.c.end()), cmin = *std::min_element(T.c.begin(), T.c.end());
+  if (b - cmax < 0 || b - cmin + static_cast<int64_t>(DID_ZC_GAP + DID_N) > static_cast<int64_t>(y.size()))
+    return std::nullopt;
+  const size_t nk = T.ks.size(), ng = T.c.size();
+  std::optional<DidVer> best;
+  for (double frac : {0.0, 0.5}) {
+    cdvec rot(DID_N);
+    for (size_t n = 0; n < DID_N; ++n) rot[n] = did_phase(-2 * PI * frac, static_cast<double>(n));
+    dvec qs[2];
+    for (int ri = 0; ri < 2; ++ri) {
+      const size_t gap = ri == 0 ? 0 : DID_ZC_GAP;
+      const auto& Z = ri == 0 ? T.Z600 : T.Z147;
+      std::vector<cdvec> X(ng);
+      std::vector<dvec> cp(ng);
+      for (size_t gi = 0; gi < ng; ++gi) {
+        cdvec W(DID_N);
+        const size_t s = static_cast<size_t>(b - T.c[gi]) + gap;
+        for (size_t n = 0; n < DID_N; ++n) W[n] = np::cmul(y[s + n], rot[n]);
+        const cdvec F = fft::fftshift(fft::fft(W));
+        X[gi].assign(F.begin() + static_cast<ptrdiff_t>(T.col0), F.begin() + static_cast<ptrdiff_t>(T.col0 + T.ncol));
+        cp[gi].assign(T.ncol + 1, 0.0);
+        for (size_t i = 0; i < T.ncol; ++i) cp[gi][i + 1] = cp[gi][i] + np::cabs2(X[gi][i]);
+      }
+      qs[ri].resize(nk);
+      for (size_t j = 0; j < nk; ++j) {
+        const cdvec& x = X[static_cast<size_t>(T.g[j])];
+        cd acc[13];
+        for (auto& a : acc) a = cd(0.0, 0.0);
+        for (size_t i = 0; i < T.ncol; ++i) {
+          const cd a = np::cmul(x[i], Z[j][i]);
+          const cd* e = &T.E[i * 13];
+          for (int l = 0; l < 13; ++l) acc[l] += a * e[l];
+        }
+        double q = 0;
+        for (const auto& a : acc) q = std::max(q, np::cabs(a));
+        const size_t jj = static_cast<size_t>(T.ks[j] + DID_VER_K);
+        const dvec& c_ = cp[static_cast<size_t>(T.g[j])];
+        const double en = std::sqrt(c_[jj + 601] - c_[jj]);
+        qs[ri][j] = q / (en + 1e-30);
+      }
+    }
+    size_t i = 0;
+    for (size_t j = 1; j < nk; ++j)
+      if (qs[0][j] + qs[1][j] > qs[0][i] + qs[1][i]) i = j;
+    if (!best || qs[0][i] + qs[1][i] > best->z600 + best->z147)
+      best = DidVer{qs[0][i], qs[1][i], frac, T.ks[i], b - T.d[i]};
+  }
+  return best;
+}
+
+// python _did_pass(v): both ZC symbols present, at consistent strength
+bool did_pass(const std::optional<DidVer>& v) {
+  if (!v) return false;
+  const double lo = std::min(v->z600, v->z147), hi = std::max(v->z600, v->z147);
+  return lo >= DID_VER_THR[0] && lo + hi >= DID_VER_THR[1] && lo >= DID_VER_THR[2] * hi;
+}
+
+// python _droneid_local_cp(y, p, w=8): (best CP schedule score within +-w, its start)
+std::pair<double, int64_t> droneid_local_cp(const cdvec& y, int64_t p, int64_t w = 8) {
+  const int64_t a = std::max<int64_t>(p - w, 0);
+  const int64_t e = std::min<int64_t>(p + w + static_cast<int64_t>(DID_LEN), static_cast<int64_t>(y.size()));
+  if (e <= a) return {0.0, p};
+  const dvec sc = droneid_cp_score(cdvec(y.begin() + a, y.begin() + e));
+  if (sc.empty()) return {0.0, p};
+  const size_t i = np::argmax(sc);
+  return {sc[i], a + static_cast<int64_t>(i)};
+}
+
 std::vector<Emission> detect_droneid(const FastSlicer& ch, double fc, const Snr& snr, double usable_half,
                                      bool decode, double cp_thr = 0.2, double step = 3e6) {
   const double ofs = 15.36e6;
   const dvec offs = np::arange(-usable_half + 4.5e6, usable_half - 4.5e6 + 1, step);
-  using C = std::tuple<double, double, double, int64_t, double, double, int64_t>;
-  const std::vector<std::vector<C>> per = pmap(offs, [&](double off) {
-    std::vector<C> cs;
+  // matched-filter template spectrum for this slice length (python _DID_MF[("T", M)])
+  const size_t M = static_cast<size_t>(ch.slice_len(ofs));
+  cdvec Tm;
+  {
+    const cdvec t = fft::ifft(fft::ifftshift(did_spec(600)));
+    const cdvec F = fft::fft(t.data(), t.size(), M);
+    Tm.resize(M);
+    for (size_t i = 0; i < M; ++i) Tm[i] = std::conj(F[i]);
+  }
+  did_tables();  // built once, before the threads
+  struct Cand {
+    double sum, off;
+    int64_t p;
+    DidVer v;
+    double mf;
+  };
+  const std::vector<std::vector<Cand>> per = pmap(offs, [&](double off) {
+    std::vector<Cand> cs;
+    const cdvec Y = ch.spectrum(off, 5.0e6, ofs);
+    if (Y.size() < DID_LEN + DID_N) return cs;
+    auto pk = droneid_mf(Y, Tm, DID_MF_THR);
+    if (pk.size() > DID_MF_MAX) pk.resize(DID_MF_MAX);
+    if (pk.empty()) return cs;
     const cdvec y = ch.slice(off, 5.0e6, ofs);
-    const dvec sc = droneid_cp_score(y);
-    if (sc.empty()) return cs;
-    sig::PeakOpts po;
-    po.height_min = cp_thr;
-    po.distance = static_cast<double>(DID_LEN / 2);
-    for (int64_t p : sig::find_peaks(sc, po).peaks) {
-      // the CP score is ambiguous by one symbol: the ZC pair is tested at p and one symbol either side (PLAN D4)
-      DidZc z;
-      int64_t q = p;
-      bool first = true;
-      for (int64_t qq : {p, p + static_cast<int64_t>(DID_N + DID_CP[0]), p - static_cast<int64_t>(DID_N + DID_CP[1])}) {
-        const DidZc zz = droneid_zc(y, qq);
-        if (first || zz.z600 + zz.z147 > z.z600 + z.z147) z = zz, q = qq;
-        first = false;
-      }
-      if (z.z600 > 0.25 && z.z147 > 0.2)
-        cs.emplace_back(z.z600 + z.z147, sc[static_cast<size_t>(p)], off, q, z.z600, z.z147, z.kb);
+    for (const auto& [b, mfv] : pk) {
+      const auto v = droneid_verify(y, b);
+      if (!did_pass(v)) continue;
+      const int64_t p = v->body - static_cast<int64_t>(DID_ZC1);
+      if (p >= 0 && p <= static_cast<int64_t>(y.size()) - static_cast<int64_t>(DID_LEN))
+        cs.push_back(Cand{v->z600 + v->z147, off, p, *v, mfv});
     }
     return cs;
   });
-  std::vector<C> cands;
+  std::vector<Cand> cands;
   for (const auto& v : per) cands.insert(cands.end(), v.begin(), v.end());
-  std::stable_sort(cands.begin(), cands.end(), [](const C& a, const C& b) { return b < a; });
+  std::stable_sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.sum > b.sum; });
   std::vector<Emission> out;
   dvec seen;
   size_t offs_s[9];
   offs_s[0] = 0;
   for (int i = 1; i < 9; ++i) offs_s[i] = offs_s[i - 1] + DID_N + DID_CP[i - 1];
-  for (const auto& [sum_, score, off, p, z600, z147, kb] : cands) {
-    const double t0 = static_cast<double>(p) / ofs;
+  for (const Cand& cd_ : cands) {
+    const double off = cd_.off;
+    const DidVer& v = cd_.v;
+    int64_t p = cd_.p;
     bool dup = false;
-    for (double s : seen) dup = dup || std::fabs(t0 - s) < 0.5e-3;
+    for (double s : seen) dup = dup || std::fabs(static_cast<double>(p) / ofs - s) < 0.5e-3;
     if (dup) continue;
+    seen.push_back(static_cast<double>(p) / ofs);
     const cdvec y = ch.slice(off, 5.0e6, ofs);
-    seen.push_back(t0);
+    const auto [score, pc] = droneid_local_cp(y, p);
+    if (score >= cp_thr) p = pc;  // the CP schedule's own start where the CP is visible
+    const DidZc zc = droneid_zc(y, p);
+    const bool classic = zc.z600 > 0.25 && zc.z147 > 0.2;
+    const double z600 = classic ? zc.z600 : v.z600, z147 = classic ? zc.z147 : v.z147;
+    const double t0 = static_cast<double>(p) / ofs;
+    // carrier: the verifier's bin (+ half-bin hypothesis), the fraction from the CP phase nearest to it
+    const double scs = ofs / static_cast<double>(DID_N);
+    const double coarse = (static_cast<double>(v.k) + v.frac) * scs;
     // pp = y[N:] * conj(y[:-N]) (elided: conj(y[:-N]) * y[N:])
     const bool swap = y.size() - DID_N >= ELIDE_CPLX;
     cd cs(0.0, 0.0);
@@ -1835,15 +2284,9 @@ std::vector<Emission> detect_droneid(const FastSlicer& ch, double fc, const Snr&
       }
       cs += np::sum(seg);
     }
-    const double frac = std::atan2(cs.imag(), cs.real()) / (2 * PI) * (ofs / static_cast<double>(DID_N));
-    double car = fc + off + static_cast<double>(kb) * ofs / static_cast<double>(DID_N) + frac;
-    // re-slice on the coarse carrier (a 3 MHz-step slice can cut the 9 MHz band) and take the integer bin again
-    for (int it = 0; it < 3; ++it) {  // until the band sits in the slice centre (|bin| <= 1)
-      const double off2 = std::nearbyint((car - fc) / 1e3) * 1e3;
-      const int64_t kb2 = droneid_zc(ch.slice(off2, 5.0e6, ofs), p).kb;
-      car = fc + off2 + static_cast<double>(kb2) * ofs / static_cast<double>(DID_N) + frac;
-      if (std::llabs(kb2) <= 1) break;
-    }
+    double fine = std::atan2(cs.imag(), cs.real()) / (2 * PI) * scs;
+    fine += std::nearbyint((coarse - fine) / scs) * scs;
+    const double car = fc + off + (std::fabs(fine - coarse) <= 0.35 * scs ? fine : coarse);
     // 9 symbols (OcuSync 2/3) or 8 (legacy: the first symbol dropped): an OFDM symbol in the first slot?
     double c0 = 0.0;
     {
@@ -1864,7 +2307,9 @@ std::vector<Emission> detect_droneid(const FastSlicer& ch, double fc, const Snr&
         c0 = std::abs(acc) / std::sqrt(ea * eb + 1e-30);
       }
     }
-    const int nsym = c0 >= std::max(0.3, 0.5 * score) ? 9 : 8;
+    // below DID_FRAME_CP the symbol-0 test is unreliable: frame undetermined, 9-symbol extent reported
+    const bool known = score >= DID_FRAME_CP;
+    const int nsym = (c0 >= std::max(0.3, 0.5 * score) || !known) ? 9 : 8;
     const double t0f = nsym == 8 ? static_cast<double>(p + static_cast<int64_t>(DID_N + DID_CP[0])) / ofs : t0;
     const double t1 = t0f + static_cast<double>(nsym == 9 ? DID_LEN : DID_LEN - DID_N - DID_CP[1]) / ofs;
     const double cen = car / 1e6;
@@ -1879,13 +2324,17 @@ std::vector<Emission> detect_droneid(const FastSlicer& ch, double fc, const Snr&
     f["zc_root"] = Json::array({600, 147});
     f["zc_corr"] = Json::array({py_round(z600, 2), py_round(z147, 2)});
     f["cp_score"] = py_round(score, 2);
-    f["droneid_frame"] = nsym == 9 ? "9-symbol (OcuSync 2/3 generation: Mini 2, Air 2 and later)"
-                                   : "8-symbol (first symbol absent: Mavic Pro / Mavic 2 family, and measured on the DJI Mini 4 Pro (O4); payload not decoded)";
+    f["droneid_frame"] = !known ? "undetermined (CP too weak to tell 9 from 8 symbols; 9-symbol extent reported)"
+                         : nsym == 9 ? "9-symbol (OcuSync 2/3 generation: Mini 2, Air 2 and later)"
+                                     : "8-symbol (first symbol absent: Mavic Pro / Mavic 2 family, and measured on the DJI Mini 4 Pro (O4); payload not decoded)";
     f["symbol0_cp"] = py_round(c0, 2);
+    f["sync"] = classic ? "zc_pair" : "zc_matched_filter";
+    f["zc_mf"] = Json::array({py_round(v.z600, 2), py_round(v.z147, 2)});
     f = cfo_feats(car, std::move(f));
     // The payload decoder (droneid-decoder-reference) is not ported (no licence, no
     // verification vector): status as Python reports it when that decoder is absent.
-    if (decode && nsym == 9) f["decode_status"] = "import_failed: No module named 'droneid_api'";
+    const bool try_dec = decode && nsym == 9 && (known || (z600 + z147) / 2 >= DID_DEC_ZC);
+    if (try_dec) f["decode_status"] = "import_failed: No module named 'droneid_api'";
     Emission e;
     e.family = "dji_droneid";
     e.label = "droneid";
@@ -1895,7 +2344,7 @@ std::vector<Emission> detect_droneid(const FastSlicer& ch, double fc, const Snr&
     e.f_hi_mhz = np::round(cen + 4.5, 3);
     e.center_mhz = np::round(cen, 4);
     e.snr_db = snr(t0f * 1e6, t1 * 1e6, cen - 4, cen + 4);
-    e.confidence = 0.85;
+    e.confidence = classic ? 0.85 : 0.75;
     e.features = std::move(f);
     out.push_back(std::move(e));
   }

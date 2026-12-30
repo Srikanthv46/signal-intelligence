@@ -7,5 +7,6 @@ bursts (training sequence by coherent GMSK correlation).
 
 Depends on spectrum_intel.core only. See README.md.
 """
-from .sch import GSM_BANDS, OFS, crc10_ok, demod_sch, find_fcch, find_fcch_cfo, sch_fields, viterbi  # noqa: F401
+from .sch import (GSM_BANDS, OFS, crc10_ok, demod_sch, demod_sch_mlse, find_fcch, find_fcch_cfo,  # noqa: F401
+                  sch_fields, viterbi)
 from .uplink import TSC, tsc_match, ul_arfcn  # noqa: F401

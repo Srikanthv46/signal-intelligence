@@ -10,6 +10,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from . import contract as K
+from . import identity as ID
 
 _TIMING_FEATURES = {"bursts", "duty_cycle", "burst_period_s", "n_bursts", "continuous", "decoder"}
 
@@ -57,7 +58,8 @@ def signal(s: dict, fc: float, start: datetime | None, detail: str = "full") -> 
         "modulation": s["modulation"],
         "decode": {"status": dec["status"], "reason": dec.get("reason") or "", "method": dec.get("method"),
                    "fields": fields},
-        "identifiers": {k: fields[k] for k in K.identifier_keys() if fields.get(k) not in (None, [], {}, "")},
+        "identifiers": dict({k: fields[k] for k in K.identifier_keys() if fields.get(k) not in (None, [], {}, "")},
+                            **ID.derive(fields, f.get("decoder"))),
         "validation": K.validation(tech, f.get("decoder"), fields),
         "evidence": s["evidence"],
         "band_allocation": s["band_allocation_india"],

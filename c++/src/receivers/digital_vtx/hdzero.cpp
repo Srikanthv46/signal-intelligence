@@ -20,6 +20,7 @@ using detail::expj;
 
 constexpr double MAX_PPM = 25.0;
 constexpr double PILOT_MIN = 0.2, PILOT_CONTRAST = 4.0;
+constexpr double PILOT_Z_MIN = 40.0, PILOT_RATIO_LOW = 1.6;   // python: low-SNR path (all pilots coherently)
 constexpr int64_t MIN_SYMBOLS = 24;
 constexpr double PREAMBLE_RHO = 0.3;
 constexpr int64_t FRAME_LO = 300, FRAME_HI = 800;
@@ -77,6 +78,36 @@ double coherence(const std::vector<cdvec>& S, const std::vector<int64_t>& cols) 
     coh[j] = np::cabs(np::mean(q)) / (np::mean(a) + 1e-30);
   }
   return np::mean(coh);
+}
+
+// python _pilot_z: q = S[n+1, c] conj(S[n, c]); per carrier scaled by max(mean_n |q|, 0.25 median_c + 1e-30);
+// z = |sum q|^2 / sum |q|^2
+double pilot_z(const std::vector<cdvec>& S, const std::vector<int64_t>& cols) {
+  const size_t M = S.size(), C = cols.size();
+  dvec m(C, 0.0);
+  std::vector<cdvec> q(C, cdvec(M - 1));
+  for (size_t j = 0; j < C; ++j) {
+    const size_t c = static_cast<size_t>(cols[j]);
+    double a = 0.0;
+    for (size_t n = 0; n + 1 < M; ++n) {
+      q[j][n] = np::cmul(S[n + 1][c], std::conj(S[n][c]));
+      a += np::cabs(q[j][n]);
+    }
+    m[j] = a / static_cast<double>(M - 1);
+  }
+  dvec tmp = m;
+  const double floor_ = 0.25 * np::median_inplace(tmp.data(), tmp.size()) + 1e-30;
+  cd s(0.0, 0.0);
+  double e = 0.0;
+  for (size_t j = 0; j < C; ++j) {
+    const double d = std::max(m[j], floor_);
+    for (size_t n = 0; n + 1 < M; ++n) {
+      const cd v(q[j][n].real() / d, q[j][n].imag() / d);
+      s += v;
+      e += v.real() * v.real() + v.imag() * v.imag();
+    }
+  }
+  return np::cabs2(s) / (e + 1e-30);
 }
 
 }  // namespace
@@ -167,20 +198,24 @@ std::vector<Link> hdzero_links(const Slicer& sl, double fs, double fc, double us
     }
     if (S.size() < 2) continue;
     const int64_t smax = static_cast<int64_t>(std::ceil(MAX_PPM * 1e-6 * ch.mhz * 1e6 / SCS)) + 1;
-    int64_t shift = 0;
-    double coh = -1, ref = 0;
+    // integer carrier offset: the one where the continual pilots add up coherently (python argmax of the pilot z)
     std::vector<int64_t> cols;
+    int64_t shift = -smax;
+    double zp = -1.0;
     for (int64_t s = -smax; s <= smax; ++s) {
       cols.clear();
       for (int c : CONTINUAL) cols.push_back(col(c, s));
-      const double cp_ = coherence(S, cols);
-      cols.clear();
-      for (int64_t c : ref_carriers()) cols.push_back(col(c, s));
-      const double rf = coherence(S, cols);
-      if (coh < 0 || cp_ > coh) shift = s, coh = cp_, ref = rf;
+      const double z = pilot_z(S, cols);
+      if (z > zp) shift = s, zp = z;
     }
-    const bool ok = coh >= PILOT_MIN && coh >= PILOT_CONTRAST * ref;
-    if (log) log->push_back({ch.name, contrast, coh, ref, shift, ok});
+    cols.clear();
+    for (int c : CONTINUAL) cols.push_back(col(c, shift));
+    const double coh = coherence(S, cols);
+    cols.clear();
+    for (int64_t c : ref_carriers()) cols.push_back(col(c, shift));
+    const double ref = coherence(S, cols);
+    const bool ok = (coh >= PILOT_CONTRAST * ref && coh >= PILOT_MIN) || (zp >= PILOT_Z_MIN && coh >= PILOT_RATIO_LOW * ref);
+    if (log) log->push_back({ch.name, contrast, coh, ref, shift, ok, zp});
     if (!ok) continue;
     const double cfo = static_cast<double>(shift) * rate / static_cast<double>(nw) + cfo_frac;
     dvec p(static_cast<size_t>(L));
@@ -238,6 +273,7 @@ std::vector<Link> hdzero_links(const Slicer& sl, double fs, double fc, double us
     lk.pilot_coherence = coh;
     lk.data_coherence = ref;
     lk.fold_contrast = contrast;
+    lk.pilot_z = zp;
     lk.p_band = p_band;
     lk.half_bw = span;
     lk.n_symbols = static_cast<int64_t>(M);

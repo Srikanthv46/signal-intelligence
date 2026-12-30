@@ -77,20 +77,31 @@ WEAK_NOTE = ("energy-only burst detections below 6 dB in-band SNR with no decode
              "listed for completeness but not reported as signals")
 
 
-def is_weak(s: dict) -> bool:
+EDGE_T_S = 0.3e-3          # a burst within this of the capture's start or end ...
+EDGE_WEAK_SNR_DB = 9.0     # ... is weak below this: the floor rises ~6 dB in the last 0.5 ms of a Pluto buffer
+                           # (bench 2026-12-16, LIVE_FLRC_1M3_IDLE_2440MHz: a 15 kHz x 0.5 ms box at 6.3 dB)
+
+
+def is_weak(s: dict, duration_s: float | None = None) -> bool:
     if s["decoded"]["status"] != "not_possible":
-        return False
-    if "continuous" in s["detection"].get("kinds", []):
         return False
     if {"lo_leakage", "receiver_spur"} & set(s["flags"]):
         return False
-    return (s["snr_db"] or 0) < WEAK_SNR_DB
+    snr = s["snr_db"] or 0
+    if "continuous" in s["detection"].get("kinds", []):
+        # a weak always-on rise cut by the band edge is the converter's noise shaping, not an emitter
+        # (bench 2026-12-15/16: 10-11 MHz wide boxes at 4.8-5.1 dB against both band edges)
+        return "truncated_at_capture_edge" in s["flags"] and snr < WEAK_SNR_DB
+    if duration_s and (s["t_start_s"] <= EDGE_T_S or s["t_end_s"] >= duration_s - EDGE_T_S) \
+            and snr < EDGE_WEAK_SNR_DB:
+        return True
+    return snr < WEAK_SNR_DB
 
 
 def split_weak(rep: dict) -> dict:
     keep, weak = [], list(rep.get("weak_detections", []))
     for s in rep["signals"]:
-        if is_weak(s):
+        if is_weak(s, rep.get("duration_s")):
             weak.append({"t_start_s": s["t_start_s"], "t_end_s": s["t_end_s"], "f_low_hz": s["f_low_hz"],
                          "f_high_hz": s["f_high_hz"], "snr_db": s["snr_db"], "rule_label": s["label"],
                          "flags": s["flags"]})

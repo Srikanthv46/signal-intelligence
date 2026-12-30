@@ -1,0 +1,351 @@
+{
+ "fs": 7680000.0,
+ "fc": 2414000000.0,
+ "parse": [
+  [
+   "150002001bfea922fb000a02af6415",
+   {
+    "protocol": "Pelikan RC (A7105)",
+    "variant": "Pro / Lite",
+    "packet_name": "channels",
+    "tx_id": "0022af64",
+    "channel_group": "1-4",
+    "channels": {
+     "ch1": 514,
+     "ch2": 512,
+     "ch3": 539,
+     "ch4": 510
+    },
+    "channels_pct": {
+     "ch1": 0.6,
+     "ch2": 0.0,
+     "ch3": 7.5,
+     "ch4": -0.6
+    },
+    "hop_index": 10,
+    "packet_counter": 2,
+    "packet_hex": "150002001bfea922fb000a02af6415",
+    "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok"
+   }
+  ],
+  [
+   "150000000000aa22e1aa0a03af648c",
+   {
+    "protocol": "Pelikan RC (A7105)",
+    "variant": "Pro / Lite",
+    "packet_name": "channels",
+    "tx_id": "0022af64",
+    "channel_group": "5-8",
+    "channels": {
+     "ch5": 512,
+     "ch6": 512,
+     "ch7": 512,
+     "ch8": 512
+    },
+    "channels_pct": {
+     "ch5": 0.0,
+     "ch6": 0.0,
+     "ch7": 0.0,
+     "ch8": 0.0
+    },
+    "hop_index": 10,
+    "packet_counter": 3,
+    "packet_hex": "150000000000aa22e1aa0a03af648c",
+    "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok"
+   }
+  ],
+  [
+   "150002001bfea922fb000a04af6417",
+   {
+    "protocol": "Pelikan RC (A7105)",
+    "variant": "Pro / Lite",
+    "packet_name": "channels",
+    "tx_id": "0022af64",
+    "channel_group": "1-4",
+    "channels": {
+     "ch1": 514,
+     "ch2": 512,
+     "ch3": 539,
+     "ch4": 510
+    },
+    "channels_pct": {
+     "ch1": 0.6,
+     "ch2": 0.0,
+     "ch3": 7.5,
+     "ch4": -0.6
+    },
+    "hop_index": 10,
+    "packet_counter": 4,
+    "packet_hex": "150002001bfea922fb000a04af6417",
+    "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok"
+   }
+  ],
+  [
+   "150000000000aa22e1aa0b00af648a",
+   {
+    "protocol": "Pelikan RC (A7105)",
+    "variant": "Pro / Lite",
+    "packet_name": "channels",
+    "tx_id": "0022af64",
+    "channel_group": "5-8",
+    "channels": {
+     "ch5": 512,
+     "ch6": 512,
+     "ch7": 512,
+     "ch8": 512
+    },
+    "channels_pct": {
+     "ch5": 0.0,
+     "ch6": 0.0,
+     "ch7": 0.0,
+     "ch8": 0.0
+    },
+    "hop_index": 11,
+    "packet_counter": 0,
+    "packet_hex": "150000000000aa22e1aa0b00af648a",
+    "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok"
+   }
+  ],
+  [
+   "15040022af64050055a8",
+   {
+    "protocol": "Pelikan RC (A7105)",
+    "variant": "Pro",
+    "packet_name": "bind",
+    "tx_id": "0022af64",
+    "packet_hex": "15040022af64050055a8",
+    "checksum": "sum(bytes 0-8) ok"
+   }
+  ],
+  [
+   "15650022af6455aa5503",
+   {
+    "protocol": "Pelikan RC (A7105)",
+    "variant": "SCX24",
+    "packet_name": "bind",
+    "tx_id": "0022af64",
+    "packet_hex": "15650022af6455aa5503",
+    "checksum": "sum(bytes 0-8) ok"
+   }
+  ],
+  [
+   "1100012c22010000c80301af6440",
+   {
+    "protocol": "Pelikan RC (A7105)",
+    "variant": "SCX24",
+    "packet_name": "channels",
+    "tx_id": "0022af64",
+    "channels": {
+     "ch1": 600,
+     "ch2": 512,
+     "ch3": 400
+    },
+    "hop_index": 3,
+    "packet_counter": 1,
+    "packet_hex": "1100012c22010000c80301af6440",
+    "checksum": "sum(bytes 0-12) ok"
+   }
+  ],
+  [
+   "150002011bfea922fb000a02af6415",
+   null
+  ]
+ ],
+ "labels": [
+  "pelikan",
+  "pelikan",
+  "pelikan",
+  "pelikan"
+ ],
+ "decoded": [
+  {
+   "protocol": "Pelikan RC (A7105)",
+   "variant": "Pro / Lite",
+   "packet_name": "channels",
+   "tx_id": "0022af64",
+   "channel_group": "1-4",
+   "channels": {
+    "ch1": 514,
+    "ch2": 512,
+    "ch3": 539,
+    "ch4": 510
+   },
+   "channels_pct": {
+    "ch1": 0.6,
+    "ch2": 0.0,
+    "ch3": 7.5,
+    "ch4": -0.6
+   },
+   "hop_index": 10,
+   "packet_counter": 2,
+   "packet_hex": "150002001bfea922fb000a02af6415",
+   "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok",
+   "id_code": "0x06230623",
+   "id_bit_errors": 0,
+   "polarity_inverted": false,
+   "crc_ok": true,
+   "role": "control",
+   "role_certainty": "high",
+   "role_basis": "channel / bind packet: only the transmitter sends it (the Pelikan link is one-way)",
+   "a7105_channel": 34
+  },
+  {
+   "protocol": "Pelikan RC (A7105)",
+   "variant": "Pro / Lite",
+   "packet_name": "channels",
+   "tx_id": "0022af64",
+   "channel_group": "5-8",
+   "channels": {
+    "ch5": 512,
+    "ch6": 512,
+    "ch7": 512,
+    "ch8": 512
+   },
+   "channels_pct": {
+    "ch5": 0.0,
+    "ch6": 0.0,
+    "ch7": 0.0,
+    "ch8": 0.0
+   },
+   "hop_index": 10,
+   "packet_counter": 3,
+   "packet_hex": "150000000000aa22e1aa0a03af648c",
+   "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok",
+   "id_code": "0x06230623",
+   "id_bit_errors": 0,
+   "polarity_inverted": false,
+   "crc_ok": true,
+   "role": "control",
+   "role_certainty": "high",
+   "role_basis": "channel / bind packet: only the transmitter sends it (the Pelikan link is one-way)",
+   "a7105_channel": 34
+  },
+  {
+   "protocol": "Pelikan RC (A7105)",
+   "variant": "Pro / Lite",
+   "packet_name": "channels",
+   "tx_id": "0022af64",
+   "channel_group": "1-4",
+   "channels": {
+    "ch1": 514,
+    "ch2": 512,
+    "ch3": 539,
+    "ch4": 510
+   },
+   "channels_pct": {
+    "ch1": 0.6,
+    "ch2": 0.0,
+    "ch3": 7.5,
+    "ch4": -0.6
+   },
+   "hop_index": 10,
+   "packet_counter": 4,
+   "packet_hex": "150002001bfea922fb000a04af6417",
+   "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok",
+   "id_code": "0x06230623",
+   "id_bit_errors": 0,
+   "polarity_inverted": false,
+   "crc_ok": true,
+   "role": "control",
+   "role_certainty": "high",
+   "role_basis": "channel / bind packet: only the transmitter sends it (the Pelikan link is one-way)",
+   "a7105_channel": 34
+  },
+  {
+   "protocol": "Pelikan RC (A7105)",
+   "variant": "Pro / Lite",
+   "packet_name": "channels",
+   "tx_id": "0022af64",
+   "channel_group": "5-8",
+   "channels": {
+    "ch5": 512,
+    "ch6": 512,
+    "ch7": 512,
+    "ch8": 512
+   },
+   "channels_pct": {
+    "ch5": 0.0,
+    "ch6": 0.0,
+    "ch7": 0.0,
+    "ch8": 0.0
+   },
+   "hop_index": 11,
+   "packet_counter": 0,
+   "packet_hex": "150000000000aa22e1aa0b00af648a",
+   "checksum": "sum(bytes 0-7) and sum(bytes 0-13) ok",
+   "id_code": "0x06230623",
+   "id_bit_errors": 0,
+   "polarity_inverted": false,
+   "crc_ok": true,
+   "role": "control",
+   "role_certainty": "high",
+   "role_basis": "channel / bind packet: only the transmitter sends it (the Pelikan link is one-way)",
+   "a7105_channel": 24
+  }
+ ],
+ "symbol_rates": [
+  250000.0,
+  250000.0,
+  250000.0,
+  250000.0
+ ],
+ "fields": {
+  "pelikan": {
+   "packets": 4,
+   "tx_ids": [
+    "0022af64"
+   ],
+   "variants": [
+    "Pro (packet counter > 0: hops every 5 packets; Lite hops every packet)"
+   ],
+   "packet_kinds": [
+    "channels"
+   ],
+   "hop_indices": [
+    10,
+    11
+   ],
+   "a7105_channels": [
+    24,
+    34
+   ],
+   "channels": {
+    "ch1": 514,
+    "ch2": 512,
+    "ch3": 539,
+    "ch4": 510,
+    "ch5": 512,
+    "ch6": 512,
+    "ch7": 512,
+    "ch8": 512
+   },
+   "channels_pct": {
+    "ch1": 0.6,
+    "ch2": 0.0,
+    "ch3": 7.5,
+    "ch4": -0.6,
+    "ch5": 0.0,
+    "ch6": 0.0,
+    "ch7": 0.0,
+    "ch8": 0.0
+   },
+   "roles": {
+    "control": 4
+   }
+  },
+  "model": {
+   "family": "Pelikan",
+   "model": null,
+   "candidates": [
+    "Pelikan Pro / Lite / SCX24 transmitter",
+    "CADET PRO V4",
+    "multiprotocol module"
+   ],
+   "basis": "decoded",
+   "evidence": [
+    "A7105 ID code 0x06230623, packet checksums verified, TX ID 0022af64"
+   ],
+   "unresolved_reason": "the air protocol does not carry the transmitter model"
+  }
+ }
+}

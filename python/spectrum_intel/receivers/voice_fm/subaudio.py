@@ -24,6 +24,8 @@ DCS_RATE = 134.4
 G = 0xC75
 MASK23 = 0x7FFFFF
 SUB_FS = 2000.0                    # sub-audio analysis rate
+CTCSS_MIN_DEV = 60.0               # Hz: CTCSS is sent at 250-750 Hz deviation (TIA-603); a clock spur's mains-hum FM
+                                   # is a few Hz. 60 Hz leaves room for the below-threshold compression of the tone
 
 
 def golay_syndrome(w: int, g: int = G) -> int:
@@ -123,6 +125,10 @@ def ctcss(a: np.ndarray, min_s: float = 0.3) -> dict | None:
     snr = 10 * np.log10(A[k] / (np.median(A[band]) + 1e-30))
     if snr < 15:
         return None
+    w = np.hanning(len(a))
+    amp = 2 * np.sqrt(A[k]) / np.sum(w)                                  # tone peak deviation, Hz
+    if amp < CTCSS_MIN_DEV:
+        return None                                                       # a spur's hum FM, not a squelch tone
     y0, y1, y2 = np.log(A[k - 1:k + 2] + 1e-30)                           # parabolic peak interpolation
     f = F[k] + 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2 + 1e-30) * (F[1] - F[0])
     std = min(CTCSS, key=lambda c: abs(c - f))

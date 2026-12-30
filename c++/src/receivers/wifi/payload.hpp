@@ -40,6 +40,11 @@ struct NonHt {
   int n_sym = 0;
 };
 NonHt decode_nonht_payload(const ofdm::RxState& rx, int rate_mbps, int length);
+// python CPE_SMOOTH_MAX / CPE_SMOOTH_SNR / smooth_cpe: per-symbol pilot CPE phasors averaged over +-K symbols after
+// removing the mean phase ramp, at L-LTF SNR below 12 dB (K from 4 at 0 dB down to 1); unchanged above
+inline constexpr int kCpeSmoothMax = 4;
+inline constexpr double kCpeSmoothSnr = 15.848931924611133;  // 10 ** (12 / 10)
+cdvec smooth_cpe(const cdvec& c, double snr_lin);
 
 // python HT_MCS, ht_rate_mbps, ht_decodable, HT_MAX_LENGTH
 bool ht_mcs_known(std::optional<int> mcs);
@@ -61,8 +66,18 @@ struct Ht {
   bool ldpc = false;
   int n_codewords = 0, n_codewords_ok = 0;
 };
+// vht_npld >= 0: a VHT LDPC PPDU (python decode_ht_payload(..., vht_npld=))
 Ht decode_ht_payload(const ofdm::RxState& rx, int mcs, int length, bool short_gi, bool aggregation, int n_ess,
-                     double chan_offset_hz, double usable_half_hz, int stbc, int ldpc, int smoothing);
+                     double chan_offset_hz, double usable_half_hz, int stbc, int ldpc, int smoothing,
+                     int64_t vht_npld = -1);
+
+// python VHT_MAX_LENGTH, vht_decodable, vht_nsym, decode_vht_payload: 20 MHz single-stream VHT, LDPC, MCS 0-7
+constexpr int kVhtMaxLength = 16384;
+std::pair<bool, std::string> vht_decodable(double bw_mhz, int nss, int ldpc, std::optional<int> mcs, int stbc,
+                                           double fs);
+int vht_nsym(int lsig_length, bool short_gi, int sgi_disambiguation, int n_ltf = 1);
+Ht decode_vht_payload(const ofdm::RxState& rx, int mcs, int lsig_length, bool short_gi, int sgi_disambiguation,
+                      int ldpc_extra, double chan_offset_hz, double usable_half_hz);
 
 // python vht_uplink_paid(bssid)
 int vht_uplink_paid(const std::string& bssid);

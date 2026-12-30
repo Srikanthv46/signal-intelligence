@@ -1,0 +1,2350 @@
+{
+ "boxes": [
+  {
+   "name": "ack_24mbps",
+   "receivers": [
+    "wifi"
+   ],
+   "fs": 61440000.0,
+   "fc": 2437000000.0,
+   "span_low_hz": 2428750000.0,
+   "span_high_hz": 2445250000.0,
+   "response": {
+    "schema_version": "1.8.0",
+    "kind": "spectrum_intel.analysis",
+    "request_id": null,
+    "status": "ok",
+    "input": {
+     "source_id": "ack_24mbps",
+     "center_frequency_hz": 2437000000.0,
+     "center_frequency_used_hz": 2437000000.0,
+     "sample_rate_hz": 61440000.0,
+     "bandwidth_hz": 16500000.0,
+     "n_samples": 1720,
+     "duration_s": 2.8e-05,
+     "start_time_utc": null,
+     "gain_db": null,
+     "receiver_ppm": null,
+     "analysed_band_hz": [
+      2428750000,
+      2445250000
+     ],
+     "box": {
+      "span_low_hz": 2428750000.0,
+      "span_high_hz": 2445250000.0,
+      "span_requested_hz": [
+       2428750000.0,
+       2445250000.0
+      ],
+      "receivers_skipped": []
+     }
+    },
+    "quality": {
+     "adc_clipping": false,
+     "clipped_fraction": 0.0,
+     "peak_abs": 13.5,
+     "full_scale": 2048.0,
+     "rms_dbfs": -51.3,
+     "noise_floor_dbfs_per_bin_median": null,
+     "frequency_label_check": {
+      "status": "not_checked",
+      "note": "no plugin evidence (e.g. CRC-valid BLE adverts)"
+     }
+    },
+    "coverage": [
+     {
+      "receiver": "wifi",
+      "status": "ran",
+      "in_band": true,
+      "sample_rate_ok": false,
+      "duration_ok": false,
+      "full_duration": false,
+      "min_sample_rate_hz": 20000000.0,
+      "min_duration_s": 0.0002,
+      "recommended_duration_s": 0.1024,
+      "note": "one OFDM PPDU (preamble 20 us) or one 802.11b PPDU (192 us preamble); every AP beacons once per 102.4 ms. Non-standard-clock links are searched in any band."
+     }
+    ],
+    "summary": {
+     "n_signals": 1,
+     "n_weak_detections": 0,
+     "n_artifacts": 0,
+     "n_unknown": 0,
+     "by_status": {
+      "success": 1
+     },
+     "by_family": {
+      "wlan": 1
+     },
+     "technologies": [
+      "wifi_ofdm"
+     ]
+    },
+    "signals": [
+     {
+      "id": 0,
+      "category": "emission",
+      "technology": "wifi_ofdm",
+      "family": "wlan",
+      "label": "Wi-Fi 802.11 OFDM (NON_HT) 2g6",
+      "description": "Wi-Fi (802.11a/g/n/ac/ax) from routers, phones, laptops and other devices. The decoded fields list the networks (names, security, standard) and the devices heard, and what they are doing.",
+      "confidence": 0.97,
+      "inferred": false,
+      "frequency": {
+       "center_hz": 2437001000,
+       "low_hz": 2428701000,
+       "high_hz": 2445301000,
+       "bandwidth_hz": 16600000,
+       "offset_hz": 1000
+      },
+      "time": {
+       "start_s": 0.0,
+       "end_s": 2.8e-05,
+       "duration_s": 2.8e-05,
+       "start_utc": null,
+       "end_utc": null,
+       "n_bursts": 1,
+       "duty_cycle": 1.0,
+       "burst_period_s": null,
+       "continuous": false,
+       "bursts": [
+        {
+         "start_s": 0.0,
+         "end_s": 2.8e-05,
+         "low_hz": 2428701000,
+         "high_hz": 2445301000,
+         "snr_db": 22.6
+        }
+       ]
+      },
+      "snr_db": 22.6,
+      "modulation": "OFDM 64-pt, 312.5 kHz SCS (BPSK..1024-QAM)",
+      "decode": {
+       "status": "success",
+       "reason": "",
+       "method": "receivers.wifi ofdm_rx + payload (research receiver)",
+       "fields": {
+        "n_ppdus": 1,
+        "formats": {
+         "NON_HT": 1
+        },
+        "channels": {
+         "2g6": 1
+        },
+        "bandwidths_mhz": {
+         "20": 1
+        },
+        "n_fcs_ok": 1,
+        "n_mpdus": 1,
+        "bssids": [],
+        "ssids": [],
+        "transmitters": [],
+        "n_attributed": 0,
+        "ppdus": [
+         {
+          "channel": "2g6",
+          "center_mhz": 2437.001,
+          "fmt": "NON_HT",
+          "bw_mhz": 20,
+          "rate_mbps": 24.0,
+          "length": 14,
+          "mcs": null,
+          "sig_crc_ok": null,
+          "snr_db": 22.6,
+          "cfo_khz": 0.86,
+          "start_us": 0.0,
+          "dur_us": 28.0,
+          "power_db": 14.9,
+          "fcs_ok": true,
+          "scrambler_seed": 93,
+          "seed_ok": true,
+          "mac": {
+           "type": "ctrl",
+           "subtype": "ack",
+           "protocol_version": 0,
+           "to_ds": 0,
+           "from_ds": 0,
+           "more_frag": 0,
+           "retry": 0,
+           "pwr_mgmt": 0,
+           "more_data": 0,
+           "protected": 0,
+           "order": 0,
+           "length_bytes": 14,
+           "duration_us": 44,
+           "addr1_ra": "02:aa:bb:cc:dd:ee",
+           "ra": "02:aa:bb:cc:dd:ee",
+           "addr1_ra_vendor": "locally-administered (randomized/private)",
+           "ra_vendor": "locally-administered (randomized/private)",
+           "summary": "ack 02:aa:bb:cc:dd:ee"
+          },
+          "macs": [
+           {
+            "type": "ctrl",
+            "subtype": "ack",
+            "protocol_version": 0,
+            "to_ds": 0,
+            "from_ds": 0,
+            "more_frag": 0,
+            "retry": 0,
+            "pwr_mgmt": 0,
+            "more_data": 0,
+            "protected": 0,
+            "order": 0,
+            "length_bytes": 14,
+            "duration_us": 44,
+            "addr1_ra": "02:aa:bb:cc:dd:ee",
+            "ra": "02:aa:bb:cc:dd:ee",
+            "addr1_ra_vendor": "locally-administered (randomized/private)",
+            "ra_vendor": "locally-administered (randomized/private)",
+            "summary": "ack 02:aa:bb:cc:dd:ee"
+           }
+          ]
+         }
+        ]
+       },
+       "steps": [
+        "capture-wide 802.11 legacy-preamble scan (receivers.wifi.ofdm_rx.WifiDetector.run): every 20 MHz channel resampled to 20 MSps, L-STF autocorrelation plateau, L-LTF channel estimate, L-SIG Viterbi + parity + bit-agreement check, HT-SIG/VHT-SIG-A CRC-8, HE-SIG-A CRC-4 (BSS colour, UL/DL, MCS, streams, TXOP)",
+        "off the standard grid / outside the Wi-Fi bands: 20 MHz slices every 5 MHz with the decoded PPDUs blanked; >= 3 adjacent slices with a 3.2 us CP correlation -> blind 1 MHz centres around them (ofdm_rx.offgrid_plan)",
+        "1 PPDUs in capture, 0 preambles rejected; 1 attributed to this signal",
+        "non-HT PPDUs: OFDM demod, deinterleave, Viterbi, descramble, CRC-32 FCS (receivers.wifi.payload)",
+        "HT (802.11n) MCS 0-7, 20 MHz: channel per space-time stream from the HT-LTFs (smoothed when the HT-SIG allows), Alamouti combining for STBC, pilots p_3.. with the rotating HT pattern, per-symbol phase and timing-drift tracking; BCC: N_COL=13 deinterleave + Viterbi; LDPC: 802.11 codeword layout (shortening/puncturing/repetition), log-MAP LLRs, min-sum decoding, data-aided channel re-estimation from codewords that pass their parity checks; descramble; an A-MPDU is split on its delimiters and every MPDU checked on its own FCS",
+        "MAC dissection (mac80211.py) incl. Remote ID (ASTM F3411 / DJI) when a drone broadcasts it",
+        "transmitter attribution (links.py): MAC header, control responses (ACK/BA/CTS RA), sequential scrambler-seed counters read from the SERVICE field; received power as a weak hint"
+       ]
+      },
+      "identifiers": {},
+      "validation": {
+       "level": "proven",
+       "proof": "testdata/wifi, LIVE_WIFI_5755MHz, D_20260916-171343 (FCS-valid frames)"
+      },
+      "evidence": "1 802.11 PPDUs decoded (L-SIG parity/agreement); 1 MPDUs pass CRC-32 FCS",
+      "band_allocation": "2.4 GHz ISM (delicensed): Wi-Fi, BLE/BT, Zigbee, drones, microwave ovens",
+      "flags": [],
+      "detection": {
+       "method": "protocol receiver (wifi_ofdm)",
+       "description": "defined by 1 burst(s) the wifi_ofdm receiver synchronised to and decoded (preamble/sync correlation + header checks), not by energy alone; box mode (one detection box, no block front end)",
+       "n_bursts": 1
+      },
+      "features": {
+       "symbol_rate": null,
+       "burst_dur_s_median": 2.7994791666666667e-05
+      }
+     }
+    ],
+    "weak_detections": [],
+    "emitters": [],
+    "devices": [],
+    "findings": [],
+    "extensions": {},
+    "warnings": [],
+    "errors": []
+   }
+  },
+  {
+   "name": "narrow_box",
+   "receivers": [
+    "wifi"
+   ],
+   "fs": 61440000.0,
+   "fc": 2462000000.0,
+   "span_low_hz": 2455250000.0,
+   "span_high_hz": 2468750000.0,
+   "response": {
+    "schema_version": "1.8.0",
+    "kind": "spectrum_intel.analysis",
+    "request_id": null,
+    "status": "ok",
+    "input": {
+     "source_id": "narrow_box",
+     "center_frequency_hz": 2462000000.0,
+     "center_frequency_used_hz": 2462000000.0,
+     "sample_rate_hz": 61440000.0,
+     "bandwidth_hz": 13500000.0,
+     "n_samples": 4178,
+     "duration_s": 6.8e-05,
+     "start_time_utc": null,
+     "gain_db": null,
+     "receiver_ppm": null,
+     "analysed_band_hz": [
+      2455250000,
+      2468750000
+     ],
+     "box": {
+      "span_low_hz": 2455250000.0,
+      "span_high_hz": 2468750000.0,
+      "span_requested_hz": [
+       2455250000.0,
+       2468750000.0
+      ],
+      "receivers_skipped": []
+     }
+    },
+    "quality": {
+     "adc_clipping": false,
+     "clipped_fraction": 0.0,
+     "peak_abs": 22.8,
+     "full_scale": 2048.0,
+     "rms_dbfs": -47.2,
+     "noise_floor_dbfs_per_bin_median": null,
+     "frequency_label_check": {
+      "status": "not_checked",
+      "note": "no plugin evidence (e.g. CRC-valid BLE adverts)"
+     }
+    },
+    "coverage": [
+     {
+      "receiver": "wifi",
+      "status": "ran",
+      "in_band": true,
+      "sample_rate_ok": false,
+      "duration_ok": false,
+      "full_duration": false,
+      "min_sample_rate_hz": 20000000.0,
+      "min_duration_s": 0.0002,
+      "recommended_duration_s": 0.1024,
+      "note": "one OFDM PPDU (preamble 20 us) or one 802.11b PPDU (192 us preamble); every AP beacons once per 102.4 ms. Non-standard-clock links are searched in any band."
+     }
+    ],
+    "summary": {
+     "n_signals": 1,
+     "n_weak_detections": 0,
+     "n_artifacts": 0,
+     "n_unknown": 0,
+     "by_status": {
+      "success": 1
+     },
+     "by_family": {
+      "wlan": 1
+     },
+     "technologies": [
+      "wifi_ofdm"
+     ]
+    },
+    "signals": [
+     {
+      "id": 0,
+      "category": "emission",
+      "technology": "wifi_ofdm",
+      "family": "wlan",
+      "label": "Wi-Fi 802.11 OFDM (NON_HT) 2g11",
+      "description": "Wi-Fi (802.11a/g/n/ac/ax) from routers, phones, laptops and other devices. The decoded fields list the networks (names, security, standard) and the devices heard, and what they are doing.",
+      "confidence": 0.97,
+      "inferred": false,
+      "frequency": {
+       "center_hz": 2462000000,
+       "low_hz": 2453700000,
+       "high_hz": 2470300000,
+       "bandwidth_hz": 16600000,
+       "offset_hz": 0
+      },
+      "time": {
+       "start_s": 0.0,
+       "end_s": 6.8e-05,
+       "duration_s": 6.8e-05,
+       "start_utc": null,
+       "end_utc": null,
+       "n_bursts": 1,
+       "duty_cycle": 1.0,
+       "burst_period_s": null,
+       "continuous": false,
+       "bursts": [
+        {
+         "start_s": 0.0,
+         "end_s": 6.8e-05,
+         "low_hz": 2453700000,
+         "high_hz": 2470300000,
+         "snr_db": 28.3
+        }
+       ]
+      },
+      "snr_db": 28.3,
+      "modulation": "OFDM 64-pt, 312.5 kHz SCS (BPSK..1024-QAM)",
+      "decode": {
+       "status": "success",
+       "reason": "",
+       "method": "receivers.wifi ofdm_rx + payload (research receiver)",
+       "fields": {
+        "n_ppdus": 1,
+        "formats": {
+         "NON_HT": 1
+        },
+        "channels": {
+         "2g11": 1
+        },
+        "bandwidths_mhz": {
+         "20": 1
+        },
+        "n_fcs_ok": 1,
+        "n_mpdus": 1,
+        "bssids": [
+         "10:11:12:13:14:15"
+        ],
+        "ssids": [],
+        "transmitters": [
+         {
+          "ta": "0a:0b:0c:0d:0e:0f",
+          "vendor": "locally-administered (randomized/private)",
+          "n_ppdus": 1,
+          "evidence": {
+           "mac header": 1
+          },
+          "formats": {
+           "NON_HT": 1
+          },
+          "frame_types": {
+           "assoc-req": 1
+          },
+          "power_db_median": 19.1,
+          "power_db_spread": null,
+          "cfo_khz_median": 0.06,
+          "scrambler_counter": null,
+          "seeds": [
+           93
+          ],
+          "t_first_ms": 0.0,
+          "t_last_ms": 0.0,
+          "n_likely_by_power": 0
+         }
+        ],
+        "n_attributed": 1,
+        "ppdus": [
+         {
+          "channel": "2g11",
+          "center_mhz": 2462.0,
+          "fmt": "NON_HT",
+          "bw_mhz": 20,
+          "rate_mbps": 12.0,
+          "length": 64,
+          "mcs": null,
+          "sig_crc_ok": null,
+          "snr_db": 28.3,
+          "cfo_khz": 0.06,
+          "start_us": 0.0,
+          "dur_us": 68.0,
+          "power_db": 19.1,
+          "fcs_ok": true,
+          "scrambler_seed": 93,
+          "seed_ok": true,
+          "mac": {
+           "type": "mgmt",
+           "subtype": "assoc-req",
+           "protocol_version": 0,
+           "to_ds": 1,
+           "from_ds": 0,
+           "more_frag": 0,
+           "retry": 0,
+           "pwr_mgmt": 0,
+           "more_data": 0,
+           "protected": 0,
+           "order": 0,
+           "length_bytes": 64,
+           "duration_us": 770,
+           "addr1": "04:05:06:07:08:09",
+           "addr2": "0a:0b:0c:0d:0e:0f",
+           "addr3": "10:11:12:13:14:15",
+           "seq": 369,
+           "frag": 6,
+           "ra": "04:05:06:07:08:09",
+           "ta": "0a:0b:0c:0d:0e:0f",
+           "bssid": "10:11:12:13:14:15",
+           "capabilities": [
+            "privacy",
+            "spectrum-mgmt",
+            "APSD",
+            "radio-measurement"
+           ],
+           "listen_interval": 6938,
+           "element_ids": [
+            28
+           ],
+           "security": "WEP",
+           "addr1_vendor": "unknown OUI",
+           "addr2_vendor": "locally-administered (randomized/private)",
+           "addr3_vendor": "unknown OUI",
+           "bssid_vendor": "unknown OUI",
+           "ra_vendor": "unknown OUI",
+           "ta_vendor": "locally-administered (randomized/private)",
+           "summary": "assoc-req 0a:0b:0c:0d:0e:0f -> 04:05:06:07:08:09"
+          },
+          "macs": [
+           {
+            "type": "mgmt",
+            "subtype": "assoc-req",
+            "protocol_version": 0,
+            "to_ds": 1,
+            "from_ds": 0,
+            "more_frag": 0,
+            "retry": 0,
+            "pwr_mgmt": 0,
+            "more_data": 0,
+            "protected": 0,
+            "order": 0,
+            "length_bytes": 64,
+            "duration_us": 770,
+            "addr1": "04:05:06:07:08:09",
+            "addr2": "0a:0b:0c:0d:0e:0f",
+            "addr3": "10:11:12:13:14:15",
+            "seq": 369,
+            "frag": 6,
+            "ra": "04:05:06:07:08:09",
+            "ta": "0a:0b:0c:0d:0e:0f",
+            "bssid": "10:11:12:13:14:15",
+            "capabilities": [
+             "privacy",
+             "spectrum-mgmt",
+             "APSD",
+             "radio-measurement"
+            ],
+            "listen_interval": 6938,
+            "element_ids": [
+             28
+            ],
+            "security": "WEP",
+            "addr1_vendor": "unknown OUI",
+            "addr2_vendor": "locally-administered (randomized/private)",
+            "addr3_vendor": "unknown OUI",
+            "bssid_vendor": "unknown OUI",
+            "ra_vendor": "unknown OUI",
+            "ta_vendor": "locally-administered (randomized/private)",
+            "summary": "assoc-req 0a:0b:0c:0d:0e:0f -> 04:05:06:07:08:09"
+           }
+          ],
+          "ta": "0a:0b:0c:0d:0e:0f",
+          "ta_evidence": "mac header"
+         }
+        ],
+        "wifi_links": [
+         {
+          "bssid": "10:11:12:13:14:15",
+          "clients": [
+           "04:05:06:07:08:09",
+           "0a:0b:0c:0d:0e:0f"
+          ],
+          "n_clients": 2,
+          "beacons": 0,
+          "ap_vendor": "unknown OUI",
+          "downlink": {
+           "ppdus": 0,
+           "data_ppdus": 0,
+           "airtime_ms": 0.0,
+           "data_airtime_ms": 0.0,
+           "bytes": 0,
+           "big_ppdus": 0,
+           "median_bytes": null
+          },
+          "uplink": {
+           "ppdus": 1,
+           "data_ppdus": 1,
+           "airtime_ms": 0.068,
+           "data_airtime_ms": 0.068,
+           "bytes": 64,
+           "big_ppdus": 0,
+           "median_bytes": 64
+          },
+          "data_airtime_pct": 100.0,
+          "downlink_mbps": 0.0,
+          "video_frames": 0,
+          "assessment": {
+           "role": "no drone evidence",
+           "confidence": null,
+           "basis": null,
+           "clues": []
+          }
+         }
+        ]
+       },
+       "steps": [
+        "capture-wide 802.11 legacy-preamble scan (receivers.wifi.ofdm_rx.WifiDetector.run): every 20 MHz channel resampled to 20 MSps, L-STF autocorrelation plateau, L-LTF channel estimate, L-SIG Viterbi + parity + bit-agreement check, HT-SIG/VHT-SIG-A CRC-8, HE-SIG-A CRC-4 (BSS colour, UL/DL, MCS, streams, TXOP)",
+        "off the standard grid / outside the Wi-Fi bands: 20 MHz slices every 5 MHz with the decoded PPDUs blanked; >= 3 adjacent slices with a 3.2 us CP correlation -> blind 1 MHz centres around them (ofdm_rx.offgrid_plan)",
+        "1 PPDUs in capture, 0 preambles rejected; 1 attributed to this signal",
+        "non-HT PPDUs: OFDM demod, deinterleave, Viterbi, descramble, CRC-32 FCS (receivers.wifi.payload)",
+        "HT (802.11n) MCS 0-7, 20 MHz: channel per space-time stream from the HT-LTFs (smoothed when the HT-SIG allows), Alamouti combining for STBC, pilots p_3.. with the rotating HT pattern, per-symbol phase and timing-drift tracking; BCC: N_COL=13 deinterleave + Viterbi; LDPC: 802.11 codeword layout (shortening/puncturing/repetition), log-MAP LLRs, min-sum decoding, data-aided channel re-estimation from codewords that pass their parity checks; descramble; an A-MPDU is split on its delimiters and every MPDU checked on its own FCS",
+        "MAC dissection (mac80211.py) incl. Remote ID (ASTM F3411 / DJI) when a drone broadcasts it",
+        "transmitter attribution (links.py): MAC header, control responses (ACK/BA/CTS RA), sequential scrambler-seed counters read from the SERVICE field; received power as a weak hint"
+       ]
+      },
+      "identifiers": {
+       "bssids": [
+        "10:11:12:13:14:15"
+       ]
+      },
+      "validation": {
+       "level": "proven",
+       "proof": "testdata/wifi, LIVE_WIFI_5755MHz, D_20260916-171343 (FCS-valid frames)",
+       "research_fields": [
+        "wifi_links"
+       ],
+       "research_sources": [
+        "research/drone_transmitters/18_wifi_field_gaps.md"
+       ]
+      },
+      "evidence": "1 802.11 PPDUs decoded (L-SIG parity/agreement); 1 MPDUs pass CRC-32 FCS",
+      "band_allocation": "2.4 GHz ISM (delicensed): Wi-Fi, BLE/BT, Zigbee, drones, microwave ovens",
+      "flags": [],
+      "detection": {
+       "method": "protocol receiver (wifi_ofdm)",
+       "description": "defined by 1 burst(s) the wifi_ofdm receiver synchronised to and decoded (preamble/sync correlation + header checks), not by energy alone; box mode (one detection box, no block front end)",
+       "n_bursts": 1
+      },
+      "features": {
+       "symbol_rate": null,
+       "burst_dur_s_median": 6.800130208333334e-05
+      }
+     }
+    ],
+    "weak_detections": [],
+    "emitters": [],
+    "devices": [],
+    "findings": [],
+    "extensions": {},
+    "warnings": [],
+    "errors": []
+   }
+  },
+  {
+   "name": "clock_5mhz",
+   "receivers": [
+    "wifi"
+   ],
+   "fs": 20000000.0,
+   "fc": 5746000000.0,
+   "span_low_hz": 5744000000.0,
+   "span_high_hz": 5748000000.0,
+   "response": {
+    "schema_version": "1.8.0",
+    "kind": "spectrum_intel.analysis",
+    "request_id": null,
+    "status": "ok",
+    "input": {
+     "source_id": "clock_5mhz",
+     "center_frequency_hz": 5746000000.0,
+     "center_frequency_used_hz": 5746000000.0,
+     "sample_rate_hz": 20000000.0,
+     "bandwidth_hz": 4000000.0,
+     "n_samples": 8320,
+     "duration_s": 0.000416,
+     "start_time_utc": null,
+     "gain_db": null,
+     "receiver_ppm": null,
+     "analysed_band_hz": [
+      5744000000,
+      5748000000
+     ],
+     "box": {
+      "span_low_hz": 5744000000.0,
+      "span_high_hz": 5748000000.0,
+      "span_requested_hz": [
+       5744000000.0,
+       5748000000.0
+      ],
+      "receivers_skipped": []
+     }
+    },
+    "quality": {
+     "adc_clipping": false,
+     "clipped_fraction": 0.0,
+     "peak_abs": 45.3,
+     "full_scale": 2048.0,
+     "rms_dbfs": -41.6,
+     "noise_floor_dbfs_per_bin_median": null,
+     "frequency_label_check": {
+      "status": "not_checked",
+      "note": "no plugin evidence (e.g. CRC-valid BLE adverts)"
+     }
+    },
+    "coverage": [
+     {
+      "receiver": "wifi",
+      "status": "ran",
+      "in_band": true,
+      "sample_rate_ok": false,
+      "duration_ok": true,
+      "full_duration": false,
+      "min_sample_rate_hz": 20000000.0,
+      "min_duration_s": 0.0002,
+      "recommended_duration_s": 0.1024,
+      "note": "one OFDM PPDU (preamble 20 us) or one 802.11b PPDU (192 us preamble); every AP beacons once per 102.4 ms. Non-standard-clock links are searched in any band."
+     }
+    ],
+    "summary": {
+     "n_signals": 1,
+     "n_weak_detections": 0,
+     "n_artifacts": 0,
+     "n_unknown": 0,
+     "by_status": {
+      "success": 1
+     },
+     "by_family": {
+      "wlan": 1
+     },
+     "technologies": [
+      "wifi_nonstandard_clock"
+     ]
+    },
+    "signals": [
+     {
+      "id": 0,
+      "category": "emission",
+      "technology": "wifi_nonstandard_clock",
+      "family": "wlan",
+      "label": "Wi-Fi 802.11a/g-type link, 5 MHz channel at 5746.00 MHz (Sz Dji Technology Co.,Ltd)",
+      "description": "DJI drone Wi-Fi link (DJI 'Enhanced Wi-Fi'): a DJI drone such as the Spark, Mavic Air or Mavic Mini talking to its remote controller over Wi-Fi run on a narrow, non-standard channel. Seeing it means one of these DJI drones or its controller is switched on nearby.",
+      "confidence": 0.97,
+      "inferred": false,
+      "frequency": {
+       "center_hz": 5746000000,
+       "low_hz": 5743925000,
+       "high_hz": 5748075000,
+       "bandwidth_hz": 4150000,
+       "offset_hz": 0
+      },
+      "time": {
+       "start_s": 0.0,
+       "end_s": 0.000416,
+       "duration_s": 0.000416,
+       "start_utc": null,
+       "end_utc": null,
+       "n_bursts": 1,
+       "duty_cycle": 1.0,
+       "burst_period_s": null,
+       "continuous": false,
+       "bursts": [
+        {
+         "start_s": 0.0,
+         "end_s": 0.000416,
+         "low_hz": 5743925000,
+         "high_hz": 5748075000,
+         "snr_db": 33.0
+        }
+       ]
+      },
+      "snr_db": 33.0,
+      "modulation": "OFDM 64-pt, 78.12 kHz SCS (802.11 at a 5 MHz clock)",
+      "decode": {
+       "status": "success",
+       "reason": "",
+       "method": "receivers.wifi ofdm_scaled + ofdm_rx + payload (time-scaled 802.11)",
+       "fields": {
+        "n_ppdus": 1,
+        "formats": {
+         "NON_HT": 1
+        },
+        "channels": {
+         "5746.00MHz@5MHz": 1
+        },
+        "bandwidths_mhz": {
+         "5.0": 1
+        },
+        "n_fcs_ok": 1,
+        "n_mpdus": 1,
+        "bssids": [
+         "60:60:1f:12:34:56"
+        ],
+        "ssids": [
+         "DJI-TEST"
+        ],
+        "transmitters": [
+         {
+          "ta": "60:60:1f:12:34:56",
+          "vendor": "Sz Dji Technology Co.,Ltd",
+          "n_ppdus": 1,
+          "evidence": {
+           "mac header": 1
+          },
+          "formats": {
+           "NON_HT": 1
+          },
+          "frame_types": {
+           "beacon": 1
+          },
+          "power_db_median": 24.7,
+          "power_db_spread": null,
+          "cfo_khz_median": -0.03,
+          "scrambler_counter": null,
+          "seeds": [
+           93
+          ],
+          "t_first_ms": 0.0,
+          "t_last_ms": 0.0,
+          "n_likely_by_power": 0
+         }
+        ],
+        "n_attributed": 1,
+        "ppdus": [
+         {
+          "channel": "5746.00MHz@5MHz",
+          "center_mhz": 5746.0,
+          "fmt": "NON_HT",
+          "bw_mhz": 5.0,
+          "rate_mbps": 1.5,
+          "length": 59,
+          "mcs": null,
+          "sig_crc_ok": null,
+          "snr_db": 33.0,
+          "cfo_khz": -0.033,
+          "start_us": 0.0,
+          "dur_us": 416.0,
+          "power_db": 24.7,
+          "fcs_ok": true,
+          "scrambler_seed": 93,
+          "seed_ok": true,
+          "mac": {
+           "type": "mgmt",
+           "subtype": "beacon",
+           "protocol_version": 0,
+           "to_ds": 0,
+           "from_ds": 0,
+           "more_frag": 0,
+           "retry": 0,
+           "pwr_mgmt": 0,
+           "more_data": 0,
+           "protected": 0,
+           "order": 0,
+           "length_bytes": 59,
+           "duration_us": 0,
+           "addr1": "ff:ff:ff:ff:ff:ff",
+           "addr2": "60:60:1f:12:34:56",
+           "addr3": "60:60:1f:12:34:56",
+           "seq": 1,
+           "frag": 0,
+           "ra": "ff:ff:ff:ff:ff:ff",
+           "ta": "60:60:1f:12:34:56",
+           "bssid": "60:60:1f:12:34:56",
+           "tsf_us": 123456789,
+           "ap_uptime": "0d 00:02:03",
+           "beacon_interval_tu": 100,
+           "beacon_interval_ms": 102.4,
+           "capabilities": [
+            "ESS",
+            "short-preamble"
+           ],
+           "element_ids": [
+            0,
+            1,
+            3
+           ],
+           "ssid": "DJI-TEST",
+           "ds_channel": 149,
+           "rates_mbps": [
+            1.0,
+            2.0,
+            5.5,
+            11.0
+           ],
+           "basic_rates_mbps": [
+            1.0,
+            2.0,
+            5.5,
+            11.0
+           ],
+           "security": "open",
+           "phy": "802.11b",
+           "addr1_vendor": "broadcast",
+           "addr2_vendor": "Sz Dji Technology Co.,Ltd",
+           "addr3_vendor": "Sz Dji Technology Co.,Ltd",
+           "bssid_vendor": "Sz Dji Technology Co.,Ltd",
+           "ra_vendor": "broadcast",
+           "ta_vendor": "Sz Dji Technology Co.,Ltd",
+           "drone": {
+            "platform": "DJI-like",
+            "evidence": "IEEE OUI registered to Sz Dji Technology Co.,Ltd; SSID 'DJI-TEST' matches DJI",
+            "confidence": 0.9,
+            "source": "platform signature (no Remote ID in this frame)"
+           },
+           "summary": "beacon BSSID 60:60:1f:12:34:56 [Sz Dji] SSID 'DJI-TEST' ch149 open 802.11b up 0d 00:02:03 [DJI-like]"
+          },
+          "macs": [
+           {
+            "type": "mgmt",
+            "subtype": "beacon",
+            "protocol_version": 0,
+            "to_ds": 0,
+            "from_ds": 0,
+            "more_frag": 0,
+            "retry": 0,
+            "pwr_mgmt": 0,
+            "more_data": 0,
+            "protected": 0,
+            "order": 0,
+            "length_bytes": 59,
+            "duration_us": 0,
+            "addr1": "ff:ff:ff:ff:ff:ff",
+            "addr2": "60:60:1f:12:34:56",
+            "addr3": "60:60:1f:12:34:56",
+            "seq": 1,
+            "frag": 0,
+            "ra": "ff:ff:ff:ff:ff:ff",
+            "ta": "60:60:1f:12:34:56",
+            "bssid": "60:60:1f:12:34:56",
+            "tsf_us": 123456789,
+            "ap_uptime": "0d 00:02:03",
+            "beacon_interval_tu": 100,
+            "beacon_interval_ms": 102.4,
+            "capabilities": [
+             "ESS",
+             "short-preamble"
+            ],
+            "element_ids": [
+             0,
+             1,
+             3
+            ],
+            "ssid": "DJI-TEST",
+            "ds_channel": 149,
+            "rates_mbps": [
+             1.0,
+             2.0,
+             5.5,
+             11.0
+            ],
+            "basic_rates_mbps": [
+             1.0,
+             2.0,
+             5.5,
+             11.0
+            ],
+            "security": "open",
+            "phy": "802.11b",
+            "addr1_vendor": "broadcast",
+            "addr2_vendor": "Sz Dji Technology Co.,Ltd",
+            "addr3_vendor": "Sz Dji Technology Co.,Ltd",
+            "bssid_vendor": "Sz Dji Technology Co.,Ltd",
+            "ra_vendor": "broadcast",
+            "ta_vendor": "Sz Dji Technology Co.,Ltd",
+            "drone": {
+             "platform": "DJI-like",
+             "evidence": "IEEE OUI registered to Sz Dji Technology Co.,Ltd; SSID 'DJI-TEST' matches DJI",
+             "confidence": 0.9,
+             "source": "platform signature (no Remote ID in this frame)"
+            },
+            "summary": "beacon BSSID 60:60:1f:12:34:56 [Sz Dji] SSID 'DJI-TEST' ch149 open 802.11b up 0d 00:02:03 [DJI-like]"
+           }
+          ],
+          "ta": "60:60:1f:12:34:56",
+          "ta_evidence": "mac header"
+         }
+        ],
+        "center_mhz": 5746.0,
+        "clock_mhz": 5.0,
+        "channel_width_mhz": 5.0,
+        "subcarrier_spacing_khz": 78.125,
+        "spectrum_inverted": false,
+        "numerology": {
+         "center_hz": 5746000000.0,
+         "occupied_hz": 4000000.0,
+         "tu_s": 1.2795789174586935e-05,
+         "ts_s": 1.5976919179356883e-05,
+         "guard": 0.249,
+         "cp_corr": 0.254,
+         "cp_corr_over_median": 10.7,
+         "symbol_line_over_median": 6.7,
+         "clock_hz": 5000000.0,
+         "clock_measured_hz": 5007223.176253198,
+         "occupied_over_clock": 0.8
+        },
+        "standard_equivalent": "802.11 quarter-clocked (5 MHz) channel"
+       },
+       "steps": [
+        "bursty wideband bands with repeatable edges from a ~60 kHz spectrogram (ofdm_scaled.find_bands)",
+        "numerology of the band: CP autocorrelation peak at T_u = 12.796 us (0.25, 10.7x median), symbol T_s = 15.977 us, guard 0.249 of T_u (802.11: 0.25) -> 64-subcarrier clock 5.0072 MHz, taken as 5 MHz; occupied 4.00 MHz = 0.8 x clock",
+        "capture time-scaled by 20/5 into a standard 20 MHz channel; ofdm_rx: L-STF plateau, L-LTF, L-SIG parity + bit agreement, HT-SIG CRC",
+        "1 PPDUs, 2 preambles rejected",
+        "non-HT PPDUs: OFDM demod, deinterleave, Viterbi, descramble, CRC-32 FCS (receivers.wifi.payload)",
+        "HT (802.11n) MCS 0-7, 20 MHz: channel per space-time stream from the HT-LTFs (smoothed when the HT-SIG allows), Alamouti combining for STBC, pilots p_3.. with the rotating HT pattern, per-symbol phase and timing-drift tracking; BCC: N_COL=13 deinterleave + Viterbi; LDPC: 802.11 codeword layout (shortening/puncturing/repetition), log-MAP LLRs, min-sum decoding, data-aided channel re-estimation from codewords that pass their parity checks; descramble; an A-MPDU is split on its delimiters and every MPDU checked on its own FCS",
+        "MAC dissection (mac80211.py) incl. Remote ID (ASTM F3411 / DJI) when a drone broadcasts it",
+        "transmitter attribution (links.py): MAC header, control responses (ACK/BA/CTS RA), sequential scrambler-seed counters read from the SERVICE field; received power as a weak hint"
+       ]
+      },
+      "identifiers": {
+       "ssids": [
+        "DJI-TEST"
+       ],
+       "bssids": [
+        "60:60:1f:12:34:56"
+       ],
+       "clock_mhz": 5.0,
+       "center_mhz": 5746.0
+      },
+      "validation": {
+       "level": "proven",
+       "proof": "D_20260211-161341 (Microhard, 11 MHz clock), LIVE_MIMOSA_4880MHz"
+      },
+      "evidence": "1 PPDUs with parity/CRC-checked SIG fields at a 5 MHz OFDM clock; 1 PPDUs carry CRC-32-valid MPDUs; transmitters 60:60:1f:12:34:56",
+      "band_allocation": "5.8 GHz ISM / Wi-Fi U-NII-3 (delicensed): Wi-Fi, FPV video, DJI",
+      "flags": [],
+      "detection": {
+       "method": "protocol receiver (wifi_ofdm_scaled)",
+       "description": "defined by 1 burst(s) the wifi_ofdm_scaled receiver synchronised to and decoded (preamble/sync correlation + header checks), not by energy alone; box mode (one detection box, no block front end)",
+       "n_bursts": 1
+      },
+      "features": {
+       "symbol_rate": null,
+       "burst_dur_s_median": 0.000416
+      }
+     }
+    ],
+    "weak_detections": [],
+    "emitters": [],
+    "devices": [],
+    "findings": [],
+    "extensions": {},
+    "warnings": [],
+    "errors": []
+   }
+  },
+  {
+   "name": "dsss_beacon_cut",
+   "receivers": [
+    "wifi"
+   ],
+   "fs": 30720000.0,
+   "fc": 2437000000.0,
+   "span_low_hz": 2426000000.0,
+   "span_high_hz": 2448000000.0,
+   "response": {
+    "schema_version": "1.8.0",
+    "kind": "spectrum_intel.analysis",
+    "request_id": null,
+    "status": "ok",
+    "input": {
+     "source_id": "dsss_beacon_cut",
+     "center_frequency_hz": 2437000000.0,
+     "center_frequency_used_hz": 2437000000.0,
+     "sample_rate_hz": 30720000.0,
+     "bandwidth_hz": 22000000.0,
+     "n_samples": 19722,
+     "duration_s": 0.000642,
+     "start_time_utc": null,
+     "gain_db": null,
+     "receiver_ppm": null,
+     "analysed_band_hz": [
+      2426000000,
+      2448000000
+     ],
+     "box": {
+      "span_low_hz": 2426000000.0,
+      "span_high_hz": 2448000000.0,
+      "span_requested_hz": [
+       2426000000.0,
+       2448000000.0
+      ],
+      "receivers_skipped": []
+     }
+    },
+    "quality": {
+     "adc_clipping": false,
+     "clipped_fraction": 0.0,
+     "peak_abs": 11.7,
+     "full_scale": 2048.0,
+     "rms_dbfs": -47.6,
+     "noise_floor_dbfs_per_bin_median": null,
+     "frequency_label_check": {
+      "status": "not_checked",
+      "note": "no plugin evidence (e.g. CRC-valid BLE adverts)"
+     }
+    },
+    "coverage": [
+     {
+      "receiver": "wifi",
+      "status": "ran",
+      "in_band": true,
+      "sample_rate_ok": true,
+      "duration_ok": true,
+      "full_duration": false,
+      "min_sample_rate_hz": 20000000.0,
+      "min_duration_s": 0.0002,
+      "recommended_duration_s": 0.1024,
+      "note": "one OFDM PPDU (preamble 20 us) or one 802.11b PPDU (192 us preamble); every AP beacons once per 102.4 ms. Non-standard-clock links are searched in any band."
+     }
+    ],
+    "summary": {
+     "n_signals": 1,
+     "n_weak_detections": 0,
+     "n_artifacts": 0,
+     "n_unknown": 0,
+     "by_status": {
+      "partial": 1
+     },
+     "by_family": {
+      "wlan": 1
+     },
+     "technologies": [
+      "wifi_dsss"
+     ]
+    },
+    "signals": [
+     {
+      "id": 0,
+      "category": "emission",
+      "technology": "wifi_dsss",
+      "family": "wlan",
+      "label": "Wi-Fi 802.11b DSSS ch6",
+      "description": "2.4 GHz Wi-Fi in its oldest mode (802.11b), used mostly for network beacons and short management frames by routers, phones and other devices. The decoded fields list the networks and devices heard.",
+      "confidence": 0.9,
+      "inferred": false,
+      "frequency": {
+       "center_hz": 2437000000,
+       "low_hz": 2426000000,
+       "high_hz": 2448000000,
+       "bandwidth_hz": 22000000,
+       "offset_hz": 0
+      },
+      "time": {
+       "start_s": 0.0,
+       "end_s": 0.000642,
+       "duration_s": 0.000642,
+       "start_utc": null,
+       "end_utc": null,
+       "n_bursts": 1,
+       "duty_cycle": 1.0,
+       "burst_period_s": null,
+       "continuous": false,
+       "bursts": [
+        {
+         "start_s": 0.0,
+         "end_s": 0.000642,
+         "low_hz": 2426000000,
+         "high_hz": 2448000000,
+         "snr_db": 0.0
+        }
+       ]
+      },
+      "snr_db": 0.0,
+      "modulation": "DSSS Barker-11 DBPSK/DQPSK, CCK",
+      "decode": {
+       "status": "partial",
+       "reason": "frames cut by the box before their FCS: beacon / probe-response headers kept on their own consistency checks (header only)",
+       "method": "802.11b DSSS/CCK receiver (this package)",
+       "fields": {
+        "channel": 6,
+        "center_mhz": 2437.0,
+        "n_ppdus": 1,
+        "n_fcs_ok": 0,
+        "n_fcs_corrected": 0,
+        "rates_mbps": {
+         "1.0": 1
+        },
+        "preambles": {
+         "long": 1
+        },
+        "channels": {
+         "6": 1
+        },
+        "snr_db_inband_median": 20.6,
+        "cfo_hz_median": 34,
+        "bssids": [
+         "1c:3b:f3:aa:bb:cc"
+        ],
+        "ssids": [
+         "HomeNet-2G"
+        ],
+        "frame_types": {
+         "beacon": 1
+        },
+        "n_frames": 1,
+        "n_header_only": 1,
+        "bss": [
+         {
+          "bssid": "1c:3b:f3:aa:bb:cc",
+          "vendor": "Tp-Link Technologies Co.,Ltd.",
+          "n_frames": 1,
+          "frame_types": {
+           "beacon": 1
+          },
+          "stations": [],
+          "snr_db": 20.6,
+          "channel": 6,
+          "cfo_hz": 34,
+          "ssid": "HomeNet-2G",
+          "ap_uptime": "0d 00:02:03",
+          "beacon_interval_ms": 102.4,
+          "capabilities": [
+           "ESS",
+           "privacy",
+           "short-preamble"
+          ],
+          "rates_mbps": [
+           1.0,
+           2.0,
+           5.5,
+           11.0
+          ],
+          "basic_rates_mbps": [
+           1.0,
+           2.0,
+           5.5,
+           11.0
+          ]
+         }
+        ],
+        "stations": [],
+        "frames": [
+         {
+          "t_ms": -0.0,
+          "rate_mbps": 1.0,
+          "preamble": "long",
+          "length_us": 664,
+          "snr_db": 20.6,
+          "cfo_khz": 0.0,
+          "fcs_ok": false,
+          "symbols_corrected": 0,
+          "summary": "beacon BSSID 1c:3b:f3:aa:bb:cc [Tp-Link] SSID 'HomeNet-2G' up 0d 00:02:03"
+         }
+        ],
+        "ppdus": [
+         {
+          "preamble": "long",
+          "sync_bits_agree": 1.0,
+          "cfo_hz": 34,
+          "snr_db": 20.6,
+          "start_s": -1.7754993823397092e-08,
+          "snr_db_symbol": 31.0,
+          "plcp_crc_ok": true,
+          "signal": 10,
+          "rate_mbps": 1.0,
+          "service": 4,
+          "length_us": 664,
+          "locked_clocks": true,
+          "header_demod": "coherent",
+          "psdu_bytes": 83,
+          "truncated": true,
+          "truncated_by": "box",
+          "mac": {
+           "type": "mgmt",
+           "subtype": "beacon",
+           "protocol_version": 0,
+           "to_ds": 0,
+           "from_ds": 0,
+           "more_frag": 0,
+           "retry": 0,
+           "pwr_mgmt": 0,
+           "more_data": 0,
+           "protected": 0,
+           "order": 0,
+           "length_bytes": 60,
+           "duration_us": 0,
+           "addr1": "ff:ff:ff:ff:ff:ff",
+           "addr2": "1c:3b:f3:aa:bb:cc",
+           "addr3": "1c:3b:f3:aa:bb:cc",
+           "seq": 1,
+           "frag": 0,
+           "ra": "ff:ff:ff:ff:ff:ff",
+           "ta": "1c:3b:f3:aa:bb:cc",
+           "bssid": "1c:3b:f3:aa:bb:cc",
+           "tsf_us": 123456789,
+           "ap_uptime": "0d 00:02:03",
+           "beacon_interval_tu": 100,
+           "beacon_interval_ms": 102.4,
+           "capabilities": [
+            "ESS",
+            "privacy",
+            "short-preamble"
+           ],
+           "element_ids": [
+            0,
+            1
+           ],
+           "ssid": "HomeNet-2G",
+           "elements_truncated": true,
+           "rates_mbps": [
+            1.0,
+            2.0,
+            5.5,
+            11.0
+           ],
+           "basic_rates_mbps": [
+            1.0,
+            2.0,
+            5.5,
+            11.0
+           ],
+           "addr1_vendor": "broadcast",
+           "addr2_vendor": "Tp-Link Technologies Co.,Ltd.",
+           "addr3_vendor": "Tp-Link Technologies Co.,Ltd.",
+           "bssid_vendor": "Tp-Link Technologies Co.,Ltd.",
+           "ra_vendor": "broadcast",
+           "ta_vendor": "Tp-Link Technologies Co.,Ltd.",
+           "summary": "beacon BSSID 1c:3b:f3:aa:bb:cc [Tp-Link] SSID 'HomeNet-2G' up 0d 00:02:03",
+           "header_only": true,
+           "header_checks": [
+            "protocol version 0",
+            "beacon / probe response",
+            "address 2 = address 3 (BSSID)",
+            "unicast BSSID",
+            "to broadcast",
+            "beacon interval 100 TU",
+            "SSID element first",
+            "Supported Rates valid"
+           ]
+          },
+          "fcs_ok": null,
+          "psdu_demod": "coherent Barker, first 56 of 83 bytes (header only, no FCS)",
+          "mpdu_hex": "80000000ffffffffffff1c3bf3aabbcc1c3bf3aabbcc100015cd5b070000000064003100000a486f6d654e65742d3247010482848b960301",
+          "channel": 6,
+          "ch_freq_mhz": 2437.0,
+          "barker_amplitude": 340.6,
+          "end_s": 0.0008559822450061766,
+          "coherence": 0.897,
+          "seen_on_channels": [
+           6
+          ],
+          "channel_source": "strongest Barker coherence among channels within +-15 MHz"
+         }
+        ]
+       },
+       "steps": [
+        "channelise each 2.4 GHz channel: 22 MSps (detection) and 44 MSps (4 samples/chip, decoding)",
+        "detect: |Barker-11 matched filter|^2 summed over 16 symbols at each of the 22 sample phases; DSSS where the best phase stands out (peak/mean > 2.8, noise < 2.6); runs split where the best phase moves",
+        "acquire SFD-first: Barker symbols on a 1 us grid at every sample phase, DBPSK, descramble x^7+x^4+1, SFD (long 0xF3A0 / short 0x05CF, <= 1 bit error) after a SYNC run; sidelobe hits merged",
+        "track each PPDU from its own SYNC (early/late loop gated on its amplitude); rebuild the scrambled SYNC+SFD exactly (best of 128 scrambler states) -> data-aided CFO, phase, SNR",
+        "PLCP header coherent (phase-tracked), differential fallback; CRC-16",
+        "PSDU: 1/2 Mb/s coherent Barker symbols; 5.5/11 Mb/s CCK on a CFO-locked chip grid through a 9-tap LS equaliser trained on preamble + header chips, ML codeword + phi1 decisions",
+        "descramble, CRC-32 FCS; on failure FCS-guided correction of <= 4 of the 20 least reliable symbol decisions, then STFT interference excision and a re-decode",
+        "MAC dissection (mac80211.py): addresses and roles, IEs, security, capabilities, WPS / P2P identity, EAPOL / ARP / IP headers when unencrypted; vendor from the IEEE registry",
+        "dedup: a PPDU seen on neighbouring channels is kept where its Barker amplitude is highest; a beacon's DS parameter names the channel",
+        "box mode (one detection box): a frame cut by the box's end is decoded up to the cut; a beacon / probe response start is kept without its FCS only when self-consistent (mac80211.header_only: version 0, address 2 = address 3, unicast BSSID, broadcast receiver, beacon interval 16-2048 TU, SSID then Supported Rates elements), marked header_only",
+        "1 PLCP headers with valid CRC-16 in capture; 1 attributed to this signal"
+       ]
+      },
+      "identifiers": {
+       "channel": 6,
+       "ssids": [
+        "HomeNet-2G"
+       ],
+       "bssids": [
+        "1c:3b:f3:aa:bb:cc"
+       ],
+       "center_mhz": 2437.0
+      },
+      "validation": {
+       "level": "proven",
+       "proof": "live sweep captures (FCS-valid 802.11b)"
+      },
+      "evidence": "1 802.11b PLCP headers with valid CRC-16; 1 beacon headers without FCS (cut by the box); 1 BSS: 'HomeNet-2G'",
+      "band_allocation": "2.4 GHz ISM (delicensed): Wi-Fi, BLE/BT, Zigbee, drones, microwave ovens",
+      "flags": [],
+      "detection": {
+       "method": "protocol receiver (wifi_dsss)",
+       "description": "defined by 1 burst(s) the wifi_dsss receiver synchronised to and decoded (preamble/sync correlation + header checks), not by energy alone; box mode (one detection box, no block front end)",
+       "n_bursts": 1
+      },
+      "features": {
+       "symbol_rate": null,
+       "burst_dur_s_median": 0.0006419921875
+      }
+     }
+    ],
+    "weak_detections": [],
+    "emitters": [],
+    "devices": [],
+    "findings": [],
+    "extensions": {},
+    "warnings": [],
+    "errors": []
+   }
+  },
+  {
+   "name": "noise",
+   "receivers": [
+    "wifi"
+   ],
+   "fs": 61440000.0,
+   "fc": 2437000000.0,
+   "span_low_hz": 2427000000.0,
+   "span_high_hz": 2447000000.0,
+   "response": {
+    "schema_version": "1.8.0",
+    "kind": "spectrum_intel.analysis",
+    "request_id": null,
+    "status": "ok",
+    "input": {
+     "source_id": "noise",
+     "center_frequency_hz": 2437000000.0,
+     "center_frequency_used_hz": 2437000000.0,
+     "sample_rate_hz": 61440000.0,
+     "bandwidth_hz": 20000000.0,
+     "n_samples": 12288,
+     "duration_s": 0.0002,
+     "start_time_utc": null,
+     "gain_db": null,
+     "receiver_ppm": null,
+     "analysed_band_hz": [
+      2427000000,
+      2447000000
+     ],
+     "box": {
+      "span_low_hz": 2427000000.0,
+      "span_high_hz": 2447000000.0,
+      "span_requested_hz": [
+       2427000000.0,
+       2447000000.0
+      ],
+      "receivers_skipped": []
+     }
+    },
+    "quality": {
+     "adc_clipping": true,
+     "clipped_fraction": 0.5289713541666666,
+     "peak_abs": 3.9,
+     "full_scale": 1.0,
+     "rms_dbfs": 2.9,
+     "noise_floor_dbfs_per_bin_median": null,
+     "frequency_label_check": {
+      "status": "not_checked",
+      "note": "no plugin evidence (e.g. CRC-valid BLE adverts)"
+     }
+    },
+    "coverage": [
+     {
+      "receiver": "wifi",
+      "status": "ran",
+      "in_band": true,
+      "sample_rate_ok": true,
+      "duration_ok": true,
+      "full_duration": false,
+      "min_sample_rate_hz": 20000000.0,
+      "min_duration_s": 0.0002,
+      "recommended_duration_s": 0.1024,
+      "note": "one OFDM PPDU (preamble 20 us) or one 802.11b PPDU (192 us preamble); every AP beacons once per 102.4 ms. Non-standard-clock links are searched in any band."
+     }
+    ],
+    "summary": {
+     "n_signals": 0,
+     "n_weak_detections": 0,
+     "n_artifacts": 0,
+     "n_unknown": 0,
+     "by_status": {},
+     "by_family": {},
+     "technologies": []
+    },
+    "signals": [],
+    "weak_detections": [],
+    "emitters": [],
+    "devices": [],
+    "findings": [],
+    "extensions": {},
+    "warnings": [
+     {
+      "code": "ADC_CLIPPING",
+      "receiver": null,
+      "message": "52.9 % of samples at ADC full scale: intermodulation products may appear as signals; lower the gain"
+     }
+    ],
+    "errors": []
+   }
+  },
+  {
+   "name": "ble_adv",
+   "receivers": [
+    "rc_link"
+   ],
+   "fs": 61440000.0,
+   "fc": 2402000000.0,
+   "span_low_hz": 2400500000.0,
+   "span_high_hz": 2403500000.0,
+   "response": {
+    "schema_version": "1.8.0",
+    "kind": "spectrum_intel.analysis",
+    "request_id": null,
+    "status": "ok",
+    "input": {
+     "source_id": "ble_adv",
+     "center_frequency_hz": 2402000000.0,
+     "center_frequency_used_hz": 2402000000.0,
+     "sample_rate_hz": 61440000.0,
+     "bandwidth_hz": 3000000.0,
+     "n_samples": 9339,
+     "duration_s": 0.000152,
+     "start_time_utc": null,
+     "gain_db": null,
+     "receiver_ppm": null,
+     "analysed_band_hz": [
+      2400500000,
+      2403500000
+     ],
+     "box": {
+      "span_low_hz": 2400500000.0,
+      "span_high_hz": 2403500000.0,
+      "span_requested_hz": [
+       2400500000.0,
+       2403500000.0
+      ],
+      "receivers_skipped": []
+     }
+    },
+    "quality": {
+     "adc_clipping": true,
+     "clipped_fraction": 0.9875789699111254,
+     "peak_abs": 2.6,
+     "full_scale": 1.0,
+     "rms_dbfs": 7.1,
+     "noise_floor_dbfs_per_bin_median": null,
+     "frequency_label_check": {
+      "status": "not_checked",
+      "note": "no plugin evidence (e.g. CRC-valid BLE adverts)"
+     }
+    },
+    "coverage": [
+     {
+      "receiver": "rc_link",
+      "status": "ran",
+      "in_band": true,
+      "sample_rate_ok": true,
+      "duration_ok": false,
+      "full_duration": false,
+      "min_sample_rate_hz": 2000000.0,
+      "min_duration_s": 0.0004,
+      "recommended_duration_s": 0.5,
+      "note": "a BLE advert is <= 376 us; a LoRa packet needs its 8-symbol preamble + header (SF7/125 kHz: ~12 ms; SF12: ~0.3 s)."
+     }
+    ],
+    "summary": {
+     "n_signals": 1,
+     "n_weak_detections": 0,
+     "n_artifacts": 0,
+     "n_unknown": 0,
+     "by_status": {
+      "success": 1
+     },
+     "by_family": {
+      "short_range": 1
+     },
+     "technologies": [
+      "ble"
+     ]
+    },
+    "signals": [
+     {
+      "id": 0,
+      "category": "emission",
+      "technology": "ble",
+      "family": "short_range",
+      "label": "Bluetooth LE advertising (ADV_NONCONN_IND)",
+      "description": "Bluetooth Low Energy advertising: everyday devices such as phones, watches, earbuds, fitness bands and item trackers announcing themselves. The decoded fields give the device address and, when sent, its name and maker.",
+      "confidence": 0.97,
+      "inferred": false,
+      "frequency": {
+       "center_hz": 2402005312,
+       "low_hz": 2401470245,
+       "high_hz": 2402540378,
+       "bandwidth_hz": 1070133,
+       "offset_hz": 5312
+      },
+      "time": {
+       "start_s": 1.6e-06,
+       "end_s": 0.0001506,
+       "duration_s": 0.000149,
+       "start_utc": null,
+       "end_utc": null,
+       "n_bursts": 1,
+       "duty_cycle": 0.98,
+       "burst_period_s": null,
+       "continuous": false,
+       "bursts": [
+        {
+         "start_s": 1.6e-06,
+         "end_s": 0.0001506,
+         "low_hz": 2401470245,
+         "high_hz": 2402540378,
+         "snr_db": 21.652946670837224
+        }
+       ]
+      },
+      "snr_db": 21.7,
+      "modulation": "gfsk",
+      "decode": {
+       "status": "success",
+       "reason": "",
+       "method": "receivers.rc_link (research receiver)",
+       "fields": {
+        "n_bursts": 1,
+        "labels": {
+         "ble_adv": 1
+        },
+        "bursts": [
+         {
+          "t_start_s": 1.621506019129292e-06,
+          "t_end_s": 0.00015058450600996775,
+          "f_center_hz": 2402013952.0,
+          "label": "ble_adv",
+          "snr_db": 21.652946670837224,
+          "features": {
+           "modulation": "gfsk",
+           "bw_hz": 1052851.6310066644,
+           "bw_mhz": 1.0528516310066645,
+           "burst_us": 148.96299999083845,
+           "symbol_rate": 999689.9104927448,
+           "dev_hz": 167173.59375,
+           "mod_index": 0.334450900554657,
+           "const_env_rho": 0.9966856446241511,
+           "sym_conc": 0.7246122584781948,
+           "clock_ppm": -310.0895072551957,
+           "symbol_us": 1.0003101856925838,
+           "cfo_hz": 13952.0,
+           "cfo_ppm": 5.80849292256453
+          },
+          "decoded": {
+           "aa": "8E89BED6",
+           "crc_ok": true,
+           "channel_index_rf": 37,
+           "whitening_channel": 37,
+           "channel_mismatch": false,
+           "pdu_type": 2,
+           "pdu_len": 9,
+           "pdu_name": "ADV_NONCONN_IND",
+           "tx_addr_random": true,
+           "adv_addr": "56:34:12:EE:FF:C0",
+           "adv_data_hex": "020106",
+           "ad": {
+            "flags": 6
+           },
+           "demod": "coherent",
+           "bit_corrections": 0,
+           "aa_bit_errors": 0,
+           "mod_index": 0.5,
+           "aa_ncorr": 1.0
+          }
+         }
+        ],
+        "ble_coherent": {
+         "adverts": 1,
+         "bit_corrections": 0,
+         "mod_index": 0.5
+        }
+       },
+       "steps": [
+        "LoRa: blind dechirp scan per sub-band (critically sampled, K-symbol coherent FFT), 2.25-downchirp SFD verification, symbol walk -> SF/BW/preamble/payload length, ELRS channel-grid match",
+        "GFSK/FSK: matched-area energy at 3 widths, narrowband flank test, constant-envelope test, inst.-frequency clusters (deviation), symbol rate from transition timing",
+        "1 Mb/s h~0.5 bursts: BLE preamble + access address 0x8E89BED6, de-whitening, CRC-24",
+        "2.4 GHz 0.5-3 MHz bursts: 2 Mb/s GFSK slicing, >= 16-bit 0101 preamble -> ESB-like packet; packets sharing a sync word: CRC-16/CCITT end and init found jointly (>= 3 distinct packets on one CRC)",
+        "2.4 GHz 1.2-1.4 Mbaud bursts: FHSS dwell re-cut at +6 dB, 1.3 Mb/s slicing behind a >= 16-bit 0xAA preamble -> Semtech FLRC packet; packets sharing a sync word: CRC-32 0xF4ACFB13 span and seeds found jointly (a packet is verified when another distinct packet shares its seed)"
+       ]
+      },
+      "identifiers": {},
+      "validation": {
+       "level": "proven",
+       "proof": "LIVE_ISM_2452MHz, D_20260916-171343 (CRC-valid adverts)",
+       "research_fields": [
+        "ble_coherent"
+       ],
+       "research_sources": [
+        "bench/ble_lowsnr (PLAN L1)"
+       ]
+      },
+      "evidence": "1 burst(s) matched by LoRa/FSK/BLE/ESB/FLRC receiver: {'ble_adv': 1}; 1 CRC-verified payload(s)",
+      "band_allocation": "2.4 GHz ISM (delicensed): Wi-Fi, BLE/BT, Zigbee, drones, microwave ovens",
+      "flags": [
+       "adc_clipping_in_capture"
+      ],
+      "detection": {
+       "method": "protocol receiver (rc_link)",
+       "description": "defined by 1 burst(s) the rc_link receiver synchronised to and decoded (preamble/sync correlation + header checks), not by energy alone; box mode (one detection box, no block front end)",
+       "n_bursts": 1
+      },
+      "features": {
+       "symbol_rate": null,
+       "burst_dur_s_median": 0.00014896299999083847
+      }
+     }
+    ],
+    "weak_detections": [],
+    "emitters": [],
+    "devices": [],
+    "findings": [],
+    "extensions": {},
+    "warnings": [
+     {
+      "code": "ADC_CLIPPING",
+      "receiver": null,
+      "message": "98.8 % of samples at ADC full scale: intermodulation products may appear as signals; lower the gain"
+     }
+    ],
+    "errors": []
+   }
+  },
+  {
+   "name": "afhds2a",
+   "receivers": [
+    "rc_link"
+   ],
+   "fs": 61440000.0,
+   "fc": 2440000000.0,
+   "span_low_hz": 2439250000.0,
+   "span_high_hz": 2440750000.0,
+   "response": {
+    "schema_version": "1.8.0",
+    "kind": "spectrum_intel.analysis",
+    "request_id": null,
+    "status": "ok",
+    "input": {
+     "source_id": "afhds2a",
+     "center_frequency_hz": 2440000000.0,
+     "center_frequency_used_hz": 2440000000.0,
+     "sample_rate_hz": 61440000.0,
+     "bandwidth_hz": 1500000.0,
+     "n_samples": 77661,
+     "duration_s": 0.001264,
+     "start_time_utc": null,
+     "gain_db": null,
+     "receiver_ppm": null,
+     "analysed_band_hz": [
+      2439250000,
+      2440750000
+     ],
+     "box": {
+      "span_low_hz": 2439250000.0,
+      "span_high_hz": 2440750000.0,
+      "span_requested_hz": [
+       2439250000.0,
+       2440750000.0
+      ],
+      "receivers_skipped": []
+     }
+    },
+    "quality": {
+     "adc_clipping": true,
+     "clipped_fraction": 0.011846357888773001,
+     "peak_abs": 1.1,
+     "full_scale": 1.0,
+     "rms_dbfs": -1.7,
+     "noise_floor_dbfs_per_bin_median": null,
+     "frequency_label_check": {
+      "status": "not_checked",
+      "note": "no plugin evidence (e.g. CRC-valid BLE adverts)"
+     }
+    },
+    "coverage": [
+     {
+      "receiver": "rc_link",
+      "status": "ran",
+      "in_band": true,
+      "sample_rate_ok": false,
+      "duration_ok": true,
+      "full_duration": false,
+      "min_sample_rate_hz": 2000000.0,
+      "min_duration_s": 0.0004,
+      "recommended_duration_s": 0.5,
+      "note": "a BLE advert is <= 376 us; a LoRa packet needs its 8-symbol preamble + header (SF7/125 kHz: ~12 ms; SF12: ~0.3 s)."
+     }
+    ],
+    "summary": {
+     "n_signals": 1,
+     "n_weak_detections": 0,
+     "n_artifacts": 0,
+     "n_unknown": 0,
+     "by_status": {
+      "success": 1
+     },
+     "by_family": {
+      "drone": 1
+     },
+     "technologies": [
+      "afhds2a"
+     ]
+    },
+    "signals": [
+     {
+      "id": 0,
+      "category": "emission",
+      "technology": "afhds2a",
+      "family": "drone",
+      "label": "FlySky AFHDS 2A (A7105)",
+      "description": "FlySky AFHDS 2.4 GHz radio control used by low-cost hobby drones and RC models. A drone or model and its pilot are nearby.",
+      "confidence": 0.95,
+      "inferred": false,
+      "frequency": {
+       "center_hz": 2440020438,
+       "low_hz": 2439662678,
+       "high_hz": 2440378199,
+       "bandwidth_hz": 715521,
+       "offset_hz": 20438
+      },
+      "time": {
+       "start_s": 2.9e-06,
+       "end_s": 0.0012628,
+       "duration_s": 0.0012599,
+       "start_utc": null,
+       "end_utc": null,
+       "n_bursts": 1,
+       "duty_cycle": 0.997,
+       "burst_period_s": null,
+       "continuous": false,
+       "bursts": [
+        {
+         "start_s": 2.9e-06,
+         "end_s": 0.0012628,
+         "low_hz": 2439662678,
+         "high_hz": 2440378199,
+         "snr_db": 13.815410033760022
+        }
+       ]
+      },
+      "snr_db": 13.8,
+      "modulation": "gfsk",
+      "decode": {
+       "status": "success",
+       "reason": "",
+       "method": "receivers.rc_link (research receiver)",
+       "fields": {
+        "n_bursts": 1,
+        "labels": {
+         "afhds2a": 1
+        },
+        "bursts": [
+         {
+          "t_start_s": 2.876185624871347e-06,
+          "t_end_s": 0.0012627974615807686,
+          "f_center_hz": 2440007936.0,
+          "label": "afhds2a",
+          "snr_db": 13.815410033760022,
+          "features": {
+           "modulation": "gfsk",
+           "bw_hz": 690516.4270922898,
+           "bw_mhz": 0.6905164270922898,
+           "burst_us": 1259.9212759558973,
+           "symbol_rate": 499942.597539317,
+           "dev_hz": 182133.734375,
+           "mod_index": 0.7286185622215271,
+           "const_env_rho": 0.957510731532759,
+           "sym_conc": 0.9050047397401568,
+           "clock_ppm": -114.8049213660629,
+           "symbol_us": 2.0002296362060985
+          },
+          "decoded": {
+           "protocol": "FlySky AFHDS 2A (A7105)",
+           "id_code": "0x5475C52A",
+           "id_bit_errors": 2,
+           "polarity_inverted": false,
+           "crc_ok": true,
+           "packet_type": "0x58",
+           "packet_name": "sticks",
+           "tx_id": "01020304",
+           "rx_id": "05060708",
+           "binding": false,
+           "fec_corrections": 25,
+           "packet_hex": "580102030405060708000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c",
+           "convention": {
+            "fec": "a7105",
+            "nibble": "high first",
+            "crc_poly": "0x1021",
+            "crc_init": "0x1D0F"
+           },
+           "convention_verified": true,
+           "demod": "soft",
+           "id_ncorr": 0.966,
+           "channels_us": [
+            256,
+            770,
+            1284,
+            1798,
+            2312,
+            2826,
+            3340,
+            3854,
+            272,
+            786,
+            1300,
+            1814,
+            2328,
+            2842
+           ],
+           "channel_high_nibbles": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+           ],
+           "role": "control",
+           "role_certainty": "certain",
+           "role_basis": "type 0x58 (sticks): only the transmitter sends it"
+          }
+         }
+        ],
+        "protocol_candidates": [
+         {
+          "protocol": "WFLY2 (A7105)",
+          "score": 3,
+          "matched": [
+           "rate 500 kb/s",
+           "deviation 186 kHz",
+           "band"
+          ],
+          "conflicts": [],
+          "note": "64 ch at 1 MHz (2408-2471 MHz), receiver replies"
+         },
+         {
+          "protocol": "Joysway (A7105)",
+          "score": 3,
+          "matched": [
+           "rate 500 kb/s",
+           "deviation 186 kHz",
+           "band"
+          ],
+          "conflicts": [],
+          "note": "2 ch, ID code top byte 0xF8"
+         },
+         {
+          "protocol": "Kyosho FHSS / Syncro (A7105)",
+          "score": 3,
+          "matched": [
+           "rate 500 kb/s",
+           "deviation 186 kHz",
+           "band"
+          ],
+          "conflicts": [],
+          "note": "ID code 0x5475C52A, 32 ch 2401-2437 MHz"
+         }
+        ],
+        "afhds2a": {
+         "packets": 1,
+         "crc_ok": 1,
+         "tx_ids": [
+          "01020304"
+         ],
+         "rx_ids": [
+          "05060708"
+         ],
+         "packet_types": [
+          "0x58"
+         ],
+         "binding": false,
+         "convention": {
+          "fec": "a7105",
+          "nibble": "high first",
+          "crc_poly": "0x1021",
+          "crc_init": "0x1D0F"
+         },
+         "channels_us": [
+          256,
+          770,
+          1284,
+          1798,
+          2312,
+          2826,
+          3340,
+          3854,
+          272,
+          786,
+          1300,
+          1814,
+          2328,
+          2842
+         ],
+         "roles": {
+          "control": 1
+         }
+        },
+        "model": {
+         "family": "FlySky AFHDS 2A",
+         "model": null,
+         "candidates": [
+          "FS-i6",
+          "FS-i6X",
+          "other AFHDS 2A TX / multiprotocol module"
+         ],
+         "basis": "decoded",
+         "evidence": [
+          "A7105 ID code, CRC-verified packets"
+         ],
+         "unresolved_reason": "every AFHDS 2A transmitter uses the same air protocol"
+        }
+       },
+       "steps": [
+        "LoRa: blind dechirp scan per sub-band (critically sampled, K-symbol coherent FFT), 2.25-downchirp SFD verification, symbol walk -> SF/BW/preamble/payload length, ELRS channel-grid match",
+        "GFSK/FSK: matched-area energy at 3 widths, narrowband flank test, constant-envelope test, inst.-frequency clusters (deviation), symbol rate from transition timing",
+        "1 Mb/s h~0.5 bursts: BLE preamble + access address 0x8E89BED6, de-whitening, CRC-24",
+        "2.4 GHz 0.5-3 MHz bursts: 2 Mb/s GFSK slicing, >= 16-bit 0101 preamble -> ESB-like packet; packets sharing a sync word: CRC-16/CCITT end and init found jointly (>= 3 distinct packets on one CRC)",
+        "2.4 GHz 1.2-1.4 Mbaud bursts: FHSS dwell re-cut at +6 dB, 1.3 Mb/s slicing behind a >= 16-bit 0xAA preamble -> Semtech FLRC packet; packets sharing a sync word: CRC-32 0xF4ACFB13 span and seeds found jointly (a packet is verified when another distinct packet shares its seed)"
+       ]
+      },
+      "identifiers": {
+       "link_ids": [
+        "afhds2a.tx:01020304"
+       ]
+      },
+      "validation": {
+       "level": "proven",
+       "proof": "testdata/live/LIVE_AFHDS2A_2440MHz (CRC-verified sticks packets, TX ID 1bb24477)",
+       "sources": "research/drone_transmitters/10_cc2500_a7105_xn297_flarm_xbee.md",
+       "research_fields": [
+        "protocol_candidates",
+        "afhds2a",
+        "model"
+       ],
+       "research_sources": [
+        "research/drone_transmitters/03_rc_links.md",
+        "research/drone_transmitters/10_cc2500_a7105_xn297_flarm_xbee.md",
+        "research/drone_transmitters/11_model_level_identification.md"
+       ]
+      },
+      "evidence": "1 burst(s) matched by LoRa/FSK/BLE/ESB/FLRC receiver: {'afhds2a': 1}; 1 CRC-verified payload(s)",
+      "band_allocation": "2.4 GHz ISM (delicensed): Wi-Fi, BLE/BT, Zigbee, drones, microwave ovens",
+      "flags": [
+       "adc_clipping_in_capture"
+      ],
+      "detection": {
+       "method": "protocol receiver (rc_link)",
+       "description": "defined by 1 burst(s) the rc_link receiver synchronised to and decoded (preamble/sync correlation + header checks), not by energy alone; box mode (one detection box, no block front end)",
+       "n_bursts": 1
+      },
+      "features": {
+       "symbol_rate": null,
+       "burst_dur_s_median": 0.0012599212759558972
+      }
+     }
+    ],
+    "weak_detections": [],
+    "emitters": [],
+    "devices": [],
+    "findings": [],
+    "extensions": {},
+    "warnings": [
+     {
+      "code": "ADC_CLIPPING",
+      "receiver": null,
+      "message": "1.18 % of samples at ADC full scale: intermodulation products may appear as signals; lower the gain"
+     }
+    ],
+    "errors": []
+   }
+  }
+ ],
+ "noise": {
+  "pseudo_normal_64": [
+   [
+    -0.148097028815099,
+    -0.0009475047361798275
+   ],
+   [
+    0.5005026475700963,
+    0.3969517685526784
+   ],
+   [
+    0.026731010820527007,
+    0.01767248905510146
+   ],
+   [
+    0.5572264907855956,
+    0.6064344071742771
+   ],
+   [
+    -0.05883168659946436,
+    0.7722058059625241
+   ],
+   [
+    0.38336960633739803,
+    0.976745603272551
+   ],
+   [
+    1.006822721053653,
+    0.21459474910797166
+   ],
+   [
+    0.8691879968222269,
+    -0.5794842759851826
+   ],
+   [
+    0.4212519291067,
+    1.3725538571447946
+   ],
+   [
+    -0.5006125213986813,
+    0.7413803987995142
+   ],
+   [
+    0.2482521520772478,
+    -1.0028629850784383
+   ],
+   [
+    -0.1717070462443259,
+    0.12049048475621534
+   ],
+   [
+    0.21944458880667714,
+    -0.4836431651226745
+   ],
+   [
+    -0.2289120075630787,
+    0.4967644564338357
+   ],
+   [
+    -0.6295603073395472,
+    -0.7038906512583292
+   ],
+   [
+    0.602041406385202,
+    -0.11517256249274747
+   ],
+   [
+    -1.2483088568904706,
+    -0.5230334841597398
+   ],
+   [
+    0.15657593474844736,
+    0.4232708676186893
+   ],
+   [
+    0.35850261101526865,
+    0.24770037802504924
+   ],
+   [
+    -1.3968306633295746,
+    0.6750063462056534
+   ],
+   [
+    -0.016757291353804566,
+    -0.19599391714982767
+   ],
+   [
+    -0.13652180670902359,
+    0.41695440134939604
+   ],
+   [
+    -0.8535073748556755,
+    0.25259586637987264
+   ],
+   [
+    0.6381300708765222,
+    0.4427003321254199
+   ],
+   [
+    0.7379132759277633,
+    0.603964362093714
+   ],
+   [
+    -0.21654245712620077,
+    0.20122474029651646
+   ],
+   [
+    0.5032545118245636,
+    -0.6455164042457164
+   ],
+   [
+    1.144127033355121,
+    -0.635450578796449
+   ],
+   [
+    0.07016155193907134,
+    -0.006360885489472882
+   ],
+   [
+    0.7886261857422251,
+    -0.5953494336191864
+   ],
+   [
+    -0.8446854504795009,
+    -0.7701991802030337
+   ],
+   [
+    0.4609064906040511,
+    0.8732624370120946
+   ],
+   [
+    -0.1704359311597958,
+    0.84662547413009
+   ],
+   [
+    0.5163077414768569,
+    0.3170242863416488
+   ],
+   [
+    -0.33560294036366717,
+    0.8140901874708374
+   ],
+   [
+    0.3977774708660598,
+    0.07258257922055568
+   ],
+   [
+    0.09090781031033054,
+    0.7331064393728189
+   ],
+   [
+    0.5062951119494099,
+    0.6748479337318771
+   ],
+   [
+    -0.09096934669300036,
+    1.6544489348145668
+   ],
+   [
+    0.05515334912123416,
+    -0.6066104481077946
+   ],
+   [
+    -0.27201339149372583,
+    -0.16520428718622335
+   ],
+   [
+    -1.1697876476709392,
+    -0.5483002388690101
+   ],
+   [
+    -0.14186010219442885,
+    0.08380739313152315
+   ],
+   [
+    -0.27702757900081576,
+    -0.15564553507052825
+   ],
+   [
+    -0.07957151399428715,
+    -0.8947131982504428
+   ],
+   [
+    0.6095435153042926,
+    0.07920788296979837
+   ],
+   [
+    1.6683738625817346,
+    1.542465794066968
+   ],
+   [
+    -0.6788176826567296,
+    -0.37475936822946004
+   ],
+   [
+    -0.3078416593070614,
+    -0.6209831290412039
+   ],
+   [
+    -0.06672351091312796,
+    -0.17795128104412308
+   ],
+   [
+    -0.8797480148000038,
+    -0.25859862472068185
+   ],
+   [
+    0.946518726099765,
+    0.15942551532070295
+   ],
+   [
+    -0.2392721011781327,
+    0.3721388625510383
+   ],
+   [
+    -0.2320949588270755,
+    -0.632706336025613
+   ],
+   [
+    0.8658515700707973,
+    -0.494169629785317
+   ],
+   [
+    0.7100745903573764,
+    -0.9094624671515407
+   ],
+   [
+    0.4589929418559616,
+    0.2210512182114972
+   ],
+   [
+    -1.1358376924014664,
+    -0.2543034929563976
+   ],
+   [
+    0.8388758054800808,
+    0.6602973193168279
+   ],
+   [
+    -1.3589011450512543,
+    0.09288655394397023
+   ],
+   [
+    -0.3494548409480867,
+    0.23516936316053805
+   ],
+   [
+    0.3548483255300367,
+    0.6270224678763353
+   ],
+   [
+    -0.7207101262875283,
+    1.2769828152503182
+   ],
+   [
+    -0.4173752450287868,
+    0.5280859144897567
+   ]
+  ],
+  "ble_floor": 1.8613270442001715,
+  "ble_padded_head": [
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ],
+   [
+    0.26408758759498596,
+    0.24129371345043182
+   ]
+  ]
+ }
+}

@@ -10,6 +10,8 @@
   ofdm_scene.cf32 + ofdm_scene.json   a synthetic capture (ofdm_tx.scene, 30.72 MSps at 2437 MHz:
                      non-HT 6/24/54 Mb/s, HT MCS7 BCC A-MPDU, HT MCS7 LDPC + STBC, HT MCS3 short GI,
                      one with a CFO) with WifiDetector.run()'s packets and plugin_ofdm._records()
+  ofdm_vht.cf32 + ofdm_vht.json       20 MHz single-stream VHT LDPC PPDUs (ofdm_tx.vht_ppdu, 20 MSps at 5240 MHz:
+                     MCS 0 / 4 / 7, one with the LDPC extra symbol) with the detector's packets and records
   ofdm_scaled.cf32 + ofdm_scaled.json  802.11 at a 10 MHz clock off the channel grid (ofdm_tx.timescale)
                      with ofdm_scaled.find_bands / numerology / scan and the scaled records
 """
@@ -164,6 +166,42 @@ def scene_main(rng):
     return len(pk), [r.get("fcs_ok") for r in recs]
 
 
+def _ldpc_extra_size(mcs):
+    """An MPDU body size whose one-subframe A-MPDU needs the LDPC extra symbol at this MCS."""
+    nbpsc, (p, q) = P.HT_MCS[mcs]
+    ndbps = 52 * nbpsc * p // q
+    for n in range(40, 600):
+        apep = len(T.ampdu([mac_frame("qos", bytes(6), bytes(6), bytes(n))]))
+        si = int(np.ceil((8 * apep + 16) / ndbps))
+        if LD.params(0, 52 * nbpsc, (p, q), 1, npld=si * ndbps)["nsym"] > si:
+            return n
+    raise ValueError(mcs)
+
+
+def scene_vht(rng):
+    fs, fc, n = 20e6, 5240e6, 36000
+    ap, sta = bytes.fromhex("2cc3e66dd191"), bytes.fromhex("8ac6e8a38059")
+    pp, t = [], 30e-6
+    for mcs, bodies, seed in ((0, [bytes(range(60))], 0x21), (4, [bytes(range(100)), bytes(range(50, 200))], 0x42),
+                              (7, [bytes(range(200))] * 3, 0x63), (1, [bytes(_ldpc_extra_size(1))], 0x0B)):
+        s = T.vht_ppdu(T.ampdu([mac_frame("qos", ap, sta, b) for b in bodies]), mcs=mcs, scramble_seed=seed)
+        pp.append(dict(samples=s, f_hz=fc, t_s=t, snr_db=26))
+        t += len(s) / 20e6 + 60e-6
+    x = T.scene(pp, n, fs=fs, fc=fc, seed=7)
+    pk = W.WifiDetector(fs, fc).run(x)
+    recs = PO._records(pk, SimpleNamespace(fs=fs))
+    PO._attribute_vht(recs)
+    pkts = [{"fmt": p.fmt, "start_sample": p.start_sample, "lsig_length": p.lsig_length, "mcs": p.mcs,
+             "nsts_su": p.extra.get("nsts_su"), "ldpc": p.extra.get("ldpc"), "short_gi": p.extra.get("short_gi"),
+             "sgi_disambiguation": p.extra.get("sgi_disambiguation"), "ldpc_extra": p.extra.get("ldpc_extra")}
+            for p in pk]
+    x.astype(np.complex64).tofile(HERE / "ofdm_vht.cf32")
+    json.dump(clean({"fs": fs, "fc": fc, "packets": pkts, "records": recs}), open(HERE / "ofdm_vht.json", "w"),
+              indent=0)
+    return [(p["fmt"], p["mcs"], p["ldpc_extra"]) for p in pkts], [(r.get("n_fcs_ok"), r.get("ldpc_codewords_ok"))
+                                                                  for r in recs]
+
+
 def scene_scaled(rng):
     fs, fc, n, clock = 30.72e6, 2100e6, 52000, 10e6
     ap, sta = bytes.fromhex("00c0ca778899"), bytes.fromhex("001122aabbcc")
@@ -199,3 +237,4 @@ if __name__ == "__main__":
     json.dump(clean(blocks()), open(HERE / "ofdm_blocks.json", "w"))
     print("scene:", scene_main(rng))
     print("scaled:", scene_scaled(rng))
+    print("vht:", scene_vht(rng))

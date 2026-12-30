@@ -26,11 +26,16 @@
        0.69,
        0.67
       ],
-      "cp_score": 0.67,
+      "cp_score": 0.6,
       "droneid_frame": "9-symbol (OcuSync 2/3 generation: Mini 2, Air 2 and later)",
-      "symbol0_cp": 0.69,
+      "symbol0_cp": 0.63,
+      "sync": "zc_pair",
+      "zc_mf": [
+       0.76,
+       0.76
+      ],
       "carrier_mhz": 2441.30015,
-      "cfo_hz": 147.5,
+      "cfo_hz": 146.3,
       "cfo_ppm": 0.06
      }
     }
@@ -63,6 +68,11 @@
       "cp_score": 0.68,
       "droneid_frame": "8-symbol (first symbol absent: Mavic Pro / Mavic 2 family, and measured on the DJI Mini 4 Pro (O4); payload not decoded)",
       "symbol0_cp": 0.18,
+      "sync": "zc_pair",
+      "zc_mf": [
+       0.8,
+       0.79
+      ],
       "carrier_mhz": 2438.20005,
       "cfo_hz": 49.3,
       "cfo_ppm": 0.02

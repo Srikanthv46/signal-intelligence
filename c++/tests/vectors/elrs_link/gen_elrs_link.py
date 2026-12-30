@@ -4,7 +4,7 @@ detector._elrs_link; bench 2026-12-08, testdata/live/LIVE_ELRS_DUAL150_915MHz): 
 rc_link detect on a 7.68 MSps capture (fc 915.8 MHz) with three dual-band 150 Hz packets (TX, RX telemetry, TX),
 slot_roles cases (research/drone_transmitters/23_control_vs_telemetry.md Part A), and a second capture with a SYNC
 packet (TLM 1:4) plus two packets the SYNC verifies (capture_sync.cf32); SX1280 long-interleaving decode cases and a
-2.4 GHz dual-band 150 Hz capture (capture_li.cf32).
+2.4 GHz dual-band 150 Hz capture (capture_li.cf32); OTA8 / cut-packet cases and capture_ota8.cf32 (bench 2026-12-21).
 
     nice -n 19 .venv/bin/python -I c++/tests/vectors/elrs_link/gen_elrs_link.py
 """
@@ -144,8 +144,8 @@ ref["capture_li"] = dict(fs=fs, fc=fc, decoded=[e.decoded for e in em if (e.deco
 print("li capture", [d["role"] for d in ref["capture_li"]["decoded"]])
 
 # single packets (research file 24): uid5_bit0 sign, single_role on built packets, and a capture with two lone packets
-ref["uid5_bit0"] = [dict(mode=m, inv=v, out=E.uid5_bit0(m, v)) for m in ("dual_150hz_2g4", "2g4_500hz")
-                    for v in (True, False)]
+ref["uid5_bit0"] = [dict(mode=m, inv=v, out=E.uid5_bit0(m, v))
+                    for m in ("dual_150hz_2g4", "2g4_500hz", "2g4_100hz_8ch", "900_100hz") for v in (True, False)]
 bodies = [bytes([0x00, 0xCA, 0xD2, 0xE4, 0x23, 0x00]), bytes([0x00, 0xA2, 0x38, 0x36, 0x80, 0x85]),
           bytes([0x01, 0x50, 0x7F, 0x83, 0x0D, 0x00])]
 ref["single_role"] = []
@@ -172,4 +172,84 @@ ref["capture_single"] = dict(fs=fs, fc=fc,
                              decoded=[e.decoded for e in em if (e.decoded or {}).get("crc_basis") == "single"],
                              labels=[e.label for e in em if (e.decoded or {}).get("crc_basis") == "single"])
 print("single capture", [d["role"] for d in ref["capture_single"]["decoded"]])
+# Gemini (bench 2026-12-09, bench/elrs_gemini): one packet on channels 19 and 59 at once (fc at their mirror point, the
+# second radio 6 dB weaker); both decoded, unverified, marked as a pair (capture_gemini.cf32; python test_elrs_gemini)
+band, sf, bw, cw, pre, pl, hop, ival = D.ELRS_LORA["2g4_50hz"]
+g = np.random.default_rng(3)
+fs, fc = 46.08e6, 2439.4e6
+x = S.noise_capture(1 << 20, g)
+sym = S.lora_li_symbols(bytes.fromhex("340002f83f8078ab"), sf, cw)
+bursts = []
+for ch in (19, 59):
+    iq, _ = S.lora_packet(sf, bw, n_pre=pre, payload=sym, sync_word=0x12, iq_invert=True, cfo_hz=0.0, fs=fs, rng=g,
+                          phase=0.0)
+    bursts.append(dict(t0_us=2000.0, f_hz=(2400.4e6 + ch * 1e6) * (1 + 6.6e-6), iq=iq, bw_hz=bw))
+y, _ = S.embed(x, fs, fc, bursts, [18, 12])
+y = y.astype(np.complex64)
+y.tofile(OUT / "capture_gemini.cf32")
+em = D.detect(y, fs, fc)
+# SF8 50 Hz is an SX1280 rate: its IQ-polarity sign is measured since 2026-12-21, so the pair is "single" (role control)
+ref["capture_gemini"] = dict(fs=fs, fc=fc,
+                             decoded=[e.decoded for e in em if (e.decoded or {}).get("crc_basis") == "single"],
+                             labels=[e.label for e in em if (e.decoded or {}).get("crc_basis") == "single"])
+print("gemini capture", [(d["payload_hex"], d["gemini"]["pair_channel"]) for d in ref["capture_gemini"]["decoded"]])
+
+# OTA8 (13 B, SX1280 100 Hz 8ch) and packets cut by the capture end (bench 2026-12-21, bench/elrs_sx1280): partial LI
+# decode cases (python lora_phy.decode_li_partial), ota8_fields, single_role on OTA8, and a capture with a control
+# packet, a telemetry data packet and a data packet cut by the end of the block (capture_ota8.cf32)
+from spectrum_intel.receivers.rc_link import lora_phy as P   # noqa: E402
+cut = [17, 101, 121, 77, 121, 85, 49, 37, 104, 66, 55, 39, 25, 93, 54, 39, 8, 88, 109, 66, 62, 94]
+pr = np.random.default_rng(21)
+ref["li_partial"] = []
+for sf_, cw_, n_ in ((7, 8, 13), (7, 8, 8), (7, 6, 8), (5, 8, 13)):
+    p = bytes(pr.integers(0, 256, n_).tolist())
+    s_ = S.lora_li_symbols(p, sf_, cw_)
+    for k in sorted({P.li_partial_need(sf_, n_) - 1, P.li_partial_need(sf_, n_), len(s_) - 3, len(s_)}):
+        v = list(s_[:k])
+        if k > 3:
+            v[2] = (v[2] + 8) % (1 << sf_)                       # one symbol error in the data rows
+        for vals in (s_[:k], v):
+            d = P.decode_li_partial(vals, sf_, cw_, n_)
+            ref["li_partial"].append(dict(vals=list(map(int, vals)), sf=sf_, cw=cw_, n=n_, out=None if d is None else dict(
+                payload=d["payload"].hex(), errs=d["fec_detected_errors"], checked=d["parity_checked"],
+                unchecked=d["data_bits_unchecked"], weak=d["codewords_partly_checked"], present=d["symbols_present"], needed=d["symbols_needed"])))
+d = P.decode_li_partial(cut, 7, 8, 13)
+ref["li_partial"].append(dict(vals=cut, sf=7, cw=8, n=13, out=dict(
+    payload=d["payload"].hex(), errs=d["fec_detected_errors"], checked=d["parity_checked"],
+    unchecked=d["data_bits_unchecked"], weak=d["codewords_partly_checked"], present=d["symbols_present"], needed=d["symbols_needed"])))
+uid8 = bytes([0x11, 0x22, 0x33, 0x44, 0x27 ^ 4, 0x9C])
+rcb = bytes.fromhex("895b011f7cf0c1071f7c")
+ref["ota8"] = []
+for typ, body, hi in ((0, rcb, 0x38), (0, bytes.fromhex("f0c1c71e7c89276e45e2"), 0x28), (1, bytes([0x51]) + bytes(9), 2),
+                      (0, bytes([0x30, 0x41, 0x64, 0x1E]) + bytes(6), 0x0B)):
+    for nonce in (44, 45):
+        p = E.build_packet8(body, typ, uid8, nonce, byte0_high=hi)
+        init = E.crc_init(p)[0]
+        ref["ota8"].append(dict(hex=p.hex(), typ=typ, body=body.hex(), hi=hi, nonce=nonce, init=init,
+                                up=E.ota8_fields(p, True), down=E.ota8_fields(p, False),
+                                role=[None if r is None else list(r) for r in (E.single_role(p, init, b) for b in (0, 1))]))
+band, sf, bw, cw, pre, pl, hop, ival = D.ELRS_LORA["2g4_100hz_8ch"]
+fs, fc, n = 7.68e6, 2440e6, 1 << 18
+g = np.random.default_rng(5)
+x = S.noise_capture(n, g)
+sym_us = 128 / bw * 1e6
+pk = [(E.build_packet8(rcb, 0, uid8, 41, byte0_high=0x38), 2000, 2441.4e6),
+      (E.build_packet8(bytes([0x51]) + bytes(9), 1, uid8, 44, byte0_high=2), 12000, 2438.4e6),
+      (E.build_packet8(bytes([0x33]) + bytes(9), 1, uid8, 48, byte0_high=2),
+       n / fs * 1e6 - (12 + 4.25 + 24) * sym_us, 2437.4e6)]
+bursts = []
+for p, t0, f in pk:
+    iq, _ = S.lora_packet(sf, bw, n_pre=pre, payload=S.lora_li_symbols(p, sf, cw), sync_word=0x12, iq_invert=True,
+                          cfo_hz=7e-6 * f, fs=fs, rng=g)
+    bursts.append(dict(t0_us=t0, f_hz=f, iq=iq, bw_hz=bw))
+y, _ = S.embed(x, fs, fc, bursts, 8)
+y = y.astype(np.complex64)
+y.tofile(OUT / "capture_ota8.cf32")
+em = D.detect(y, fs, fc)
+ref["capture_ota8"] = dict(fs=fs, fc=fc,
+                           decoded=[e.decoded for e in em if (e.decoded or {}).get("crc_basis") == "single"],
+                           labels=[e.label for e in em if (e.decoded or {}).get("crc_basis") == "single"],
+                           cut=[bool(e.features.get("cut_by_capture_end")) for e in em
+                                if (e.decoded or {}).get("crc_basis") == "single"])
+print("ota8 capture", [(d["role"], d.get("truncated")) for d in ref["capture_ota8"]["decoded"]])
 (OUT / "cases.json").write_text(json.dumps(ref, indent=1, default=float))

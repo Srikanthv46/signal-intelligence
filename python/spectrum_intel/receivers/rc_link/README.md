@@ -1,4 +1,4 @@
-# rc_link — LoRa / ExpressLRS, GFSK/FSK RC links, BLE advertising, 2 Mb/s ESB-like links
+# rc_link — LoRa / ExpressLRS, GFSK/FSK RC links, BLE advertising, 2 Mb/s ESB-like links, 1.3 Mb/s FLRC links
 
 **Detects**
 - LoRa / ExpressLRS CSS packets;
@@ -6,6 +6,8 @@
 - 1 Mb/s GFSK bursts (BLE);
 - 2 Mb/s GFSK packets of the Enhanced ShockBurst family (nRF24 / nRF52 ESB and clones: wireless mice,
   keyboards, game controllers, toy RC), "2.4 GHz GFSK link (ESB-like, 2 Mb/s)".
+- Semtech FLRC 1.3 Mb/s packets (SX1280 / SX1281-class two-way FHSS links), "Semtech FLRC link (1.3 Mb/s,
+  SX1280-class)" with CRC-32 0xF4ACFB13 verified frames, or "Semtech FLRC-like link (1.3 Mb/s)" without.
 
 **Decodes**
 - **LoRa:** SF, BW, preamble and payload length; for explicit-header packets also the payload (`lora_phy.py`):
@@ -37,6 +39,29 @@
   data channel or a BR/EDR hop (live 2026-10-16, `testdata/live/LIVE_ISM_2452MHz`: 4 hops at 2463–2472 MHz were
   "advertising-like"). The modulation index measured on CRC-valid adverts spans 0.27–0.65, so it cannot tell
   BLE (h 0.5) from BR (h 0.32).
+- **Pelikan RC (proven, 2026-12-19, `pelikan.py`; bench/pelikan_2417):** an AMICCOM A7105 link at 2-FSK 250 kb/s
+  (~±190 kHz, h ≈ 1.5), channels 2400 + 0.5 ch MHz. A 0.55–1.1 ms, 0.4–1.1 MHz-wide 2.4 GHz burst with a measured
+  deviation of 40–280 kHz (a mostly-zero payload reads ~65 kHz) and no AFHDS / Hubsan / XN297 / BLE decode is sliced
+  ±440 kHz at 8 samples/bit (`demod_bits_mid`, two-level threshold) and searched for the 32-bit ID code 0x06230623
+  (≤ 3 bit errors, after ≥ 6 of 7 alternating bits). The bytes after it must be a known packet whose sums all pass:
+  channels (15 bytes, 0x15, sums of bytes 0–7 and 0–13), SCX24 (14 bytes, 0x11) or bind (10 bytes) → label `pelikan`,
+  "Pelikan RC (A7105)", TX ID, channels (10-bit, 153 / 512 / 871 = −100 / 0 / +100 %), hop index, packet counter,
+  A7105 channel; `fields.pelikan` merges a link's packets (variant Pro when a packet counter is > 0: Pro hops every
+  5 packets, Lite every packet). The burst's `symbol_rate` is the protocol's 250 kb/s (the measured one, 0.25–1 MBd
+  on the live packets, is kept as `symbol_rate_measured`). Frame format from the DIY-Multiprotocol project
+  (`Pelikan_a7105.ino`, GPL, read as a reference only). Live: 4/4 packets with both sums, 0 ID-code bit errors, one of
+  them under a Wi-Fi OFDM burst. Not covered: Pelikan Lite after binding (per-TX ID code), the hop-table derivation.
+- **BLE connections (research, 2026-12-17, `ble_conn.py`; live OLEE2 2440 MHz captures):** a ~1 Mbaud burst on a
+  data channel (2404–2478 MHz, 2 MHz raster, not 2426) with no other decode is sliced +-0.75 MHz at 8 samples/bit.
+  A candidate needs >= 7 alternating preamble bits running into a valid access address (not 0x8E89BED6, <= 6 equal
+  bits in a row) and a de-whitened header (channel index) whose LLID is valid and whose length ends the packet
+  0–24 bits before the cut burst does. The CRCInit is recovered from each packet by running the CRC-24 backwards
+  (Ryan, WOOT 2013), as read and with the last CRC bit flipped (the ramp-down can flip it). Candidates are claimed
+  only jointly (`verify_links`): >= 2 packets of distinct content sharing the access address and one CRCInit ->
+  label `ble_connection`, "Bluetooth LE connection (AA …)", `fields.ble_connection` (access addresses, CRCInits,
+  channel indices, packets, empty PDUs), one signal per data channel. Live: a central / peripheral exchange on
+  2422 MHz, AA 0x50654AAD, CRCInit 0xADF3B1, two empty PDUs 134 us apart, NESN 0 -> 1. Not read: LE 2M / Coded data
+  packets, encrypted payloads, the hop pattern (needs the connection request).
 - **Low-SNR BLE decoding (research, 2026-10-21, PLAN L1; `gfsk_coherent.py`, bench `bench/ble_lowsnr`):** at
   8 samples/bit the coherent detector runs first and the hard-decision slicer is the fallback (for the other 39
   whitening channels, i.e. shifted frequency labels).
@@ -62,6 +87,20 @@
     one coherent attempt too. Nothing is reported without the CRC.
   - Not yet: combining repeated adverts (the counter byte changes between them).
 
+- **FLRC links (`flrc.py`, bench `bench/flrc_1m3`):** 1.3 Mb/s GMSK (FLRC_BR_1_300_BW_1_2), no FEC, no whitening. The
+  frame starts after the 0xAA preamble (32-bit sync on bits 4..35). Packets whose sync words differ by ≤ 2 bits form
+  one link; per sync word (node) the CRC-32 (poly 0xF4ACFB13, MSB first) end E is the span where the most distinct
+  packets share K = CRC0(m[:E]) ^ m[E:E+32]. Unlike ESB, several seeds per node are allowed (the bench link uses 2
+  per direction); a packet is verified when another distinct packet shares its K. Fields per packet: `sync_hex`,
+  `crc_ok`, `crc_span_bits`, `crc_init_hex`, `frame_hex`, `crc_hex`; per signal `flrc_link`: packets, CRC-ok count,
+  hop channels, dwell period and the nodes (sync, CRC span, seeds, packets per dwell) with a `role_hint`
+  ("control-like" = fewer, shorter frames per dwell; "telemetry/video-like" = the other) inferred from the frame
+  schedule only. One signal per hop channel (0.5 MHz bins). Before slicing, each 1.2–1.4 Mbaud candidate box is re-cut
+  per dwell (±1 MHz at 13 MSps, 10 µs envelope > 4 × floor, runs ≥ 80 µs), so the weak uplink frame beside the strong
+  downlink frames is kept; FLRC is tried before the ESB slicer.
+  Bench 2026-12-15 (`testdata/live/LIVE_FLRC_1M3_2440MHz`): 20 / 20 packets CRC-valid on 4 channels, dwell 4.90 ms,
+  spans 308 (34 B uplink) / 1068 bits (129 B downlink); before, 2 dwells "unknown BPSK-like" and 2 missed. Cost on that
+  block (Python): dwell re-cut 0.43 s, slicing 0.08 s, CRC search 0.03 s; nothing on blocks without 1.2–1.4 Mbaud bursts.
 - **ESB-like links (`esb.py`):** CRC-16/CCITT verified frames. Products differ in what the CRC covers and how it
   starts (address bytes, a fixed scrambling pattern), so the packets of one link (same 16-bit sync word) are
   checked together: K = CRC0(m[:E]) ^ m[E:E+16] is the same for every valid packet (CRC0 = init 0), so the CRC end
@@ -120,7 +159,34 @@
     attitude, status text, radio RSSI).
   - **Synthetic results** (`python/tests/test_sik_telemetry.py`): full decode at 20 / 12 / 9 dB; ~0.5 ms per attempt.
     C++ = Python (`c++/tests/vectors/sik`).
-  - **Not decoded:** Golay mode (ECC=1) and AES-encrypted links.
+  - **Not decoded:** AES-encrypted links, Manchester mode.
+- **SiK / MAVLink at low SNR (research, 2026-12-22; `sik_lowsnr.py`, `detector._sik_weak`).** Plain words first: a weak
+  telemetry packet is too faint for the energy detector to cut out cleanly, so we look for its long, faint "hum" in
+  the SiK bands, then read its bits with a matched receiver and only report it when its checksums prove it.
+  - **Find:** spectrogram of the SiK band (414–490 / 849–935 MHz) at ~6 kHz bins; power over the floor averaged
+    over ~1 ms and each air rate's occupied width (all 10 rates 16k–250k); z = (mean − 1) × sqrt(cells) ≥ 7; the
+    rate is ranked by the burst's noise-corrected 90 % width (0.68 × (2 dev + rate)), the centre by its power centroid.
+    Regions another receiver decoded are skipped.
+  - **Sync:** two-tone non-coherent matched filter on a CFO grid ±rate/4 (rate/8 steps), 16 preamble bits + 0x2DD4
+    correlated in either polarity (score ≥ 0.45), searched only inside the burst (±1 ms).
+  - **Bits:** coherent detection with decision feedback: SiK's deviation ≈ rate (h ≈ 2) keeps the phase continuous,
+    so 8 context templates (previous / current / next bit), timing ±1.5 samples, CFO refined from the decision-removed
+    products, phase smoothed over ±16 bits (~10× fewer bit errors than non-coherent, ≈ 3 dB).
+  - **Checks (never a wrong packet):** the radio CRC-16 (16 conventions; a packet passing only that needs sync score
+    ≥ 0.58); **Golay (23,12) ECC=1** (generator 0xC75 checked against SiK's `golay23.h`, soft Chase 5 bits per word) +
+    the SiK CRC-16 (0x1021, "123456789" → 0xBEEF); a failing MAVLink frame gets a 12-bit Chase (STX, length and msgid
+    never flipped, X.25 tested vectorised) accepted only when the packet's radio CRC then passes. Frames that pass
+    their own CRC while the header does not are kept as `frames_only` (NETID null).
+  - **Output:** the same `sik_telemetry` emission (features `sik_lowsnr`, `search_z`), times from the sync; the energy
+    pieces it covers are dropped. Plugin `sik` adds `ecc_golay`, `packets_radio_crc_ok`, `packets_frames_only`.
+  - **Synthetic results (64 kb/s):** decoder alone plain 12 / 12 at 4 dB, Golay 12 / 12 at 2 dB, 10 / 12 at 0 dB;
+    rc_link detect on a 61.44 MHz block: whole packet 4 / 4 at 5 dB, 2 full + 2 frames-only at 3 dB, 4 frames-only at
+    2 dB; 0 wrong (20,000 random soft sets, 300 noise slices). `python/tests/test_mavlink_lowsnr.py`; C++ = Python
+    (`c++/tests/vectors/mavlink_lowsnr`).
+  - **Speed:** per 61.44 MHz block overlapping a SiK band ~0.47 s Python (was 0.75 s), ~0.33 s C++ (band slice
+    0.14 s, burst finder 0.11 s, decode attempts 0.09 s). The burst finder keeps per-row maxima instead of copying its
+    maps, and the sync search runs inside the burst only: same outputs. A fast FFT length for the band slice (−0.1 s)
+    moved the spectrogram grid and lost packets at 2–3 dB on 24 seeds, so it was not kept.
 
 **Frequency-label check:** a CRC-valid BLE advert only passes when de-whitened with its true channel index, so
 adverts reveal a wrong capture centre-frequency label (`label_check.check_frequency_label`). The pipeline then
@@ -140,9 +206,22 @@ re-analyses the snapshot at the corrected frequency.
   inside an LTE downlink carrier; all 13 real packets in testdata are unchanged.)
 - **GFSK/FSK:**
   - matched-area energy at 3 widths;
-  - narrowband flank and constant-envelope tests;
+  - thresholds k_sigma x 1, 10, 100, 1000 and 10000 (2026-12-17, OLEE2: a 40 dB ESB link's skirts kept it 3.1 MHz
+    wide, past the 3 MHz limit, up to 1000x; at 10000x its core is 2.6 MHz and the link decodes);
+  - narrowband flank and constant-envelope tests (2026-12-17: a busy flank 0.4–2 MHz out rejects the burst as part of a
+    wider signal only if the 0.4 MHz guard between them is busy too; a clipped BLE advert 2.4 MHz below an FLRC hop
+    had hidden that hop);
   - instantaneous-frequency clusters for the deviation;
   - symbol rate from transition timing.
+- **Rate classes (`FSK_CLASSES`, first match wins, 2.4 GHz rows not applied below 1.5 GHz):** a clean burst
+  (constant envelope, clear symbol clock, ≥ 6 dB, ≥ 64 symbols) whose rate and deviation fall in a row gets that
+  "-like" label (confidence 0.6). Radio-chip rows added 2026-12-16 (`bench/fsk_rate_table`; they named nothing
+  before, or "ExpressLRS-like" at 250 / 325 kb/s): `flrc_1m04_like` 1.02–1.065 MBd (SX1280 FLRC 1.04), `gfsk_800k_like` 770–830 kBd (SX1280 GFSK 0.8),
+  `flrc_520k_like` 510–535 kBd (SX1280 FLRC 0.52), `gfsk_400k_like` 385–415 kBd (SX1280 GFSK 0.4), `flrc_325k_like`
+  315–335 kBd (SX1280 FLRC 0.325), `gfsk_250k_like` 240–270 kBd (nRF24 / XN297 250k, CC2500 MSK 250k, SX1280 0.25 /
+  0.26), `gfsk_125k_like` 120–135 kBd (SX1280 GFSK 0.125, Futaba S-FHSS 128.1k), `fsk_100k_like` 95–105 kBd (FrSky
+  D16 LBT). These name the radio class from the
+  rate only; several chips share a rate, so all are listed in the label.
 - **BLE:** preamble + access address, de-whitening for channels 37/38/39, CRC-24.
 - **ESB-like:** a measured 2.4 GHz burst 0.5–3 MHz wide (40 µs – 1.1 ms, ≥ 6 dB) is re-sliced ±1.25 MHz at
   16 MSps from an FFT of the burst ± 50 µs only, cropped to the burst −2 / +6 µs (neighbouring packets would bias
@@ -182,6 +261,16 @@ print(check_frequency_label(ems))    # {"offset_mhz": ..., "suspect": bool, ...}
   candidates per 1.75 s dwell, 12 s of refinement; 40 is still ~-8 dB in-band SNR, SF5 decodes from ~0 dB where
   the stage-1 ratio is >= 108). `lora_refine(cache=)`: candidates of one sub-band share its full-capture slices
   (`_slice` is most of a refinement; 200 -> 87 slices on `LIVE_PMR_860.4MHz`, results bit-identical).
+- Latency (2026-12-20, results bit-identical in Python and C++): one refinement keeps a memo of its streams by
+  slice centre bin and t_adv (the hypothesis score and each CFO/timing step re-centre on the carrier; inside one bin
+  the slice is the same) and of `_sym_spec` per (stream, start) (the score and the first CFO/timing step read the
+  same symbols); the preamble profile is computed on first use. C++ also gained an exact vectorised `np::argmax` and
+  cached FFT plans for transforms up to 16384 points (`core`). One ELRS 2.4 GHz SF7 packet in a 5 ms block at
+  3.84 MSps (Mac M-series, C++): scan 0.77 -> 0.55 ms, refinement + walk 2.7 -> 1.55 ms, decode 0.02 ms; with the
+  scan limited to the known carrier (`lora_scan(f_range=)`, +-BW/4) the scan is 0.17 ms, same packet. Python:
+  ~16 -> ~12 ms. Still costly in the blind 2^20-sample case (~300 ms per block, C++): the scan over every sub-band
+  and SF (~50%) and band slices whose length has a large prime factor (13867 = 7^2 x 283 at 61.44 MSps, Bluestein;
+  ~35%).
 - Fixed on the way (2026-10-06): payload symbol values were off by N/4 (the payload grid sits 2.25 symbols after
   the SFD, a quarter symbol off the preamble grid); the CFO/timing N/2 ambiguity is now settled by walking both
   hypotheses; a stage-1 window straddling the preamble start no longer loses the packet; preamble-only ghosts one
@@ -208,6 +297,23 @@ print(check_frequency_label(ems))    # {"offset_mhz": ..., "suspect": bool, ...}
   ESB frames (5-byte address, PCF, CRC init 0xFFFF) give init 0xFFFF at the address and the exact span; random CRC
   fields never pass; a 1 kHz link on one channel for a whole block passes 16/16 at 15 dB in-band SNR, 7/16 at
   12 dB, none at 9 dB (before the box-level fix, a link that stays on one channel for the whole block was lost).
+
+## Radio-chip rate classes (2026-12-16, `bench/fsk_rate_table`)
+- **Bench:** synthetic 2.4 GHz FHSS links at every data-sheet rate of SX1280 (FLRC + GFSK), nRF24, CC2500 / A7105
+  and BLE 2M, 20 dB, 16 packets each.
+- **Measurement accuracy:** the measured rate is within 0.1 % of the true rate; deviation reads ~0.8 × true.
+- **Before:**
+  - 0.8 / 0.4 / 0.26 / 0.25 / 0.125 Mb/s and 100 kBd → `fsk_unknown`;
+  - FLRC 0.325 and nRF24 250k → `elrs_gfsk_like`;
+  - FLRC 1.04 → `bluetooth_like`;
+  - FLRC 0.52 → `afhds2a_like`.
+- **After:** each gets its own row. ELRS 300k, AFHDS 2A, FLRC 0.65 / 1.3 and FrSky D16 are unchanged. Pure
+  noise: no labels.
+- **Still missed:**
+  - 1.6 and 2.6 Mb/s: `_symbol_rate` searches only up to 1.3 MBd, so no rate is measured;
+  - 2.0 / 2.08 Mb/s go to the 2 Mb/s ESB slicer (`esb_like_2m`);
+  - nRF24 1 Mb/s (±160 kHz) measures a deviation below the Bluetooth row and stays `nb_burst` / `fsk_unknown`.
+- **Tests:** `tests/test_fsk_rate_classes.py`; C++ `tests/unit/test_fsk_rate_classes.cpp`.
 
 ## Research additions 2026-10-22 (synthetic validation; `schema/capabilities.json` research)
 - **ExpressLRS identity:**
@@ -323,13 +429,19 @@ print(check_frequency_label(ems))    # {"offset_mhz": ..., "suspect": bool, ...}
     BLE → re-slice at 4 MHz, read over the longest packet (32 + 32 + 560 bits).
   - **Identification:** the 32-bit ID code 0x5475C52A after the preamble, ≤ 3 bit errors (the chip's own tolerance),
     either polarity → label `afhds2a_id`, "FlySky AFHDS 2A-like (A7105 ID code)".
-  - **Decode:** 38 payload bytes + CRC-16, (7,4) Hamming per nibble. The bit layout and the CRC polynomial / init are
-    not verified in the datasheet, so 2 layouts × 2 nibble orders × 4 CRC variants are tried; a decode is reported
+  - **Decode:** 38 payload bytes + CRC-16, (7,4) Hamming per nibble. **Verified on a live link (bench
+    `bench/afhds2a_live`, 2026-12-16, `testdata/live/LIVE_AFHDS2A_2440MHz`):** layout "a7105" (data bits d3 d2 d1 d0
+    first, then p0 = d3^d2^d1, p1 = d2^d1^d0, p2 = d3^d2^d0; high nibble first), CRC-16 poly 0x1021 init 0x1D0F
+    (CRC-16/AUG-CCITT) over the 38 bytes, big-endian; that convention is tried first and reported with
+    `convention_verified: true`. Sticks packets (0x58 / 0x56) give 14 channels as uint16 LE, low 12 bits = µs
+    (`channels_us`; the high nibble of the last channels counts). The other layouts / CRC variants stay as fallbacks; a decode is reported
     only on a CRC pass with a known packet type (0x58 / 0x56 / 0xAA / 0xAC / 0xBB / 0xBC) and names the convention
     that passed → label `afhds2a`, "FlySky AFHDS 2A (A7105)", packet type, TX ID (bytes 1–4), RX ID (bytes 5–8,
     FF×4 = binding), FEC corrections; field `afhds2a`.
   - **Results:** synthetic (`tests/test_afhds2a.py`): decode 20/20 at 12 dB, 16–20/20 at 8 dB; 0.3–0.8 ms per burst;
-    noise gives nothing. A real capture will confirm (or rule out) the conventions.
+    noise gives nothing. Live (29 OLEE snapshots, 2026-12-15, folder label wrong): 131 hops CRC-verified (TX ID
+    1bb24477, RX ID 75e3b241, sticks 1499 / 1499 / 1476 / 1502 / 1000 / 1000 / 1500 × 8 µs, packets every ~3.85 ms),
+    49 ID-only (demodulation bit errors); one 0xAA receiver telemetry packet also passes the CRC.
 - **XN297 toy drones and Bayang** (`xn297.py`; research file 10 §4, PLAN R8):
   - **Gates:** the 1 Mb/s 2.4 GHz branch when BLE does not decode. Also any undecoded constant-envelope 2.4 GHz burst
     of 100–600 µs and 0.3–1.6 MHz, because the symbol-rate estimate fails at h ≈ 0.3 (one attempt, ~0.2 ms).
@@ -339,7 +451,11 @@ print(check_frequency_label(ems))    # {"offset_mhz": ..., "suspect": bool, ...}
   - **Verification:** Bayang verifies itself (header A1–A6 / 0x53, byte 14 = 8-bit sum) → label `bayang`, "Bayang
     (XN297)". Bind packets give the TX ID and 4 hop channels; data packets give the sticks and flags. The CRC length
     constant is unverified, so `crc_residual` is reported; it should be the same for every packet of one length.
-    Another payload protocol → `xn297_like` with the address.
+    **Measured constant (bench `bench/xn297_2462`, 2026-12-16):** a live 2462 / 2468 MHz XN297 link (4-byte address
+    50367094, 15-byte payload, ~200 µs carrier lead-in before the prefix) gives residual 0x3917 over 19 CRC-covered
+    bytes on 8 packets with different payloads (`CRC_XOR`). A packet that meets it → label `xn297`, "XN297 link (CRC
+    ok)", status success, address, payload (`crc_ok`, `payloads` in field `xn297`); the payload protocol is unknown.
+    Another payload protocol → `xn297_like` with the address (5-byte reading).
   - **Demodulation (PLAN L1c):** first the phase change over each whole bit (CPFSK at h ≈ 0.3), at every timing
     phase, with the decision level set from the 24 known prefix bits; then the discriminator slicer as a fallback.
   - **Results:** synthetic (`tests/test_xn297.py`): clean 20/20; 40/38/30/10 of 40 at 9/7/5/3 dB in 8 MHz (≈ +7 dB
@@ -369,6 +485,32 @@ print(check_frequency_label(ems))    # {"offset_mhz": ..., "suspect": bool, ...}
     `fsk_frame`: packets, the top four 24-bit sync candidates with counts, preamble lengths, known sync names.
   - **Results:** synthetic (`tests/test_fsk_frame.py`): the same unknown sync gives the same 24-bit candidate on 3/3
     hops; the A7105 ID code is named at 18 dB. Nothing is decoded or verified ("-like" names only).
+- **Catch-all for unknown FSK control / telemetry links** (2026-12-19, after the Pelikan miss; research):
+  - **Why:** a Pelikan RC link (a RadioMaster Boxer mode) stayed "unknown": no decoder existed, and the generic path
+    failed. Its packets sit mostly on one tone (h ≈ 1.5, payload mostly zero bits), so the median split of the
+    discriminator put the threshold on that tone, and noise crossings hid the symbol clock (concentration 0.13–0.48
+    at 27 dB → `nb_burst`).
+  - **Fixes:** (1) `_symbol_rate` retries at the midpoint of the two tone clusters when the median gives no clear clock
+    (< 0.5); balanced packets never reach the retry. (2) `fsk_frame` slices bits at the tone midpoint
+    (`sik.demod_bits_mid`), knows the A7105 ID codes (Pelikan, Height, MJX Bugs bind, Hubsan bind, Kyosho Hype bind,
+    WFLY2 bind; research file 19 section 6.2) and searches a 32-bit ID code in every timing phase within 12 bits of
+    the preamble end, or 8–72 bits in when no preamble run is found (≤ 1 bit error after an alternating byte).
+    (3) `fsk_refine`: at 2.4 GHz a box measured only as narrow pieces (< 300 kHz; ≥ 3, or none with a clear clock) is
+    measured again in a ±500 kHz first slice (one tone of a high-h packet), kept when it gives fewer, cleaner pieces.
+    (4) The local noise floor takes the 20th percentile when it is under half the median (a dense packet train on the
+    same channel, e.g. Kyosho Hype bind 0.83 ms every 1.42 ms). (5) `gfsk_250k_like` accepts deviation up to 260 kHz;
+    `afhds2a_like` is named "500 kb/s FSK link-like (A7105-class: …)", not FlySky. (6) An AFHDS 2A ID-code-only hit
+    (no CRC) is dropped when the blind frame finds a different published A7105 ID code (a synthetic WFLY2 bind
+    packet matched 0x5475C52A with 3 errors). (7) `protocols.py`: 11 A7105 rows; the plugin reports
+    `packet_interval_ms` and appends ", sync word <name>" to a rate-class label when one known sync word is found.
+  - **Results:** synthetic (`tests/receivers/test_fsk_catchall.py`): Height 21/21, Bugs bind 6/6, Hype bind 17–19/22,
+    WFLY2 bind 9/9 packets named with their ID codes (15 dB); weak 10 dB Pelikan-like 3–4/4; no false AFHDS claim.
+    Live `LIVE_PELIKAN_2417MHz` with the Pelikan decoder off: "250 kb/s FSK link-like (…), sync word Pelikan-like
+    (A7105 ID code)", 7.98 ms, top candidate Pelikan Pro (A7105). Phantom 4 (`vectors/rc_link`): every named label
+    unchanged. `vectors/rc_more`: an MJXQ toy packet that was missed is now decoded, and an AFHDS 1 packet's TX ID is
+    now right. Cost: `detect_fsk` +8 % on the busy Phantom 4 block (9.0 → 9.7 s), +2.5 % on the Pelikan capture.
+  - **Not covered:** real captures of Height / Bugs / Hype / WFLY2 / Joysway (only synthetic); their payloads are not
+    decoded; Joysway (ID top byte 0xF8 only) and WFLY2 / Bugs data packets (per-TX ID codes) are named only by rate.
 
 
 ## Market-gap batch 2026-10-22 (PLAN G2-G6; synthetic validation, `schema/capabilities.json` research)
@@ -396,7 +538,12 @@ independently).
   OTA4 / OTA8; a SYNC packet verifies itself (CRC with its own UID bytes) and its UID bytes must equal the sync word.
   The whitening bit order is not published: the CC2500-style PN9 bytes and their bit-reversed form are tried.
 - **MAVLink over transparent LoRa** (`lora_phy.mavlink_in`): any explicit-header LoRa payload with CRC_EXTRA-verified
-  MAVLink frames → "MAVLink over LoRa (transparent serial link)" (Ebyte E22 / E32 / E220-class links).
+  MAVLink frames → "MAVLink over LoRa (transparent serial link)" (Ebyte E22 / E32 / E220-class links). Frames cut at
+  the module's packet size are joined: packets with the same SF, BW, sync word and channel (within BW / 4) in time
+  order (`_lora_mavlink_streams`, `decoded.mavlink_stream` on the first one when the join finds more frames).
+- **ExpressLRS MAVLink link mode** (3.5+, `elrs.mavlink_from_messages`): SYNC `link_mode` from `ota_protocol`;
+  stream messages [0xFD handset / 0x12 receiver, count, raw MAVLink] joined across messages, frames verified by their
+  own CRC, head and frame direction checked against the slot role (`link.streams[].mavlink_mode`).
 - Shared: `sik.demod_bits_mid` / `two_level_threshold` (a 2-means decision level for unbalanced payloads, used by
   Hubsan and the nRF24 toys); decodes of the new protocols found on one piece of a split burst are carried to the
   merged burst (`_CARRY_KEYS`).
@@ -456,6 +603,11 @@ several packets, and the NAP is never sent: no vendor is claimed. Synthetic: 6/6
 (below that the 1 Mb/s rate gate drops the hop, as for BLE); 0 LAPs on random GFSK bursts; ~1 ms per hop. Real: hops in the Phantom 4 testdata capture
 (`testdata/DJI_Phantom_4_20251119-182450`) carry BR/EDR access codes that match with 0 bit errors (LAP DA7476,
 B4BDD9): Bluetooth Classic devices near the bench.
+**EDR packets** (bench 2026-12-16, OLEE captures, `testdata/live/LIVE_AFHDS2A_2440MHz`): the 1 Mb/s GFSK access code +
+header is followed by the 2 / 3 Mb/s DPSK payload, so the burst measures ~2 Mbaud and reached the ESB slicer; 16 of
+19 "ESB-like" bursts there carried access code E52CDC (0–2 bit errors). An ESB-sliced burst keeps its BR/EDR access
+code (found on the 1 Mb/s branch, or by one search on the nearest 1 MHz channel) → `bluetooth_bredr` with
+`edr_like: true`, never ESB. The real ESB link (`LIVE_ESB2M_2440MHz`) is unchanged.
 
 ## ExpressLRS 2.4 GHz: SX1280 long interleaving (bench 2026-12-08)
 - Every ExpressLRS 2.4 GHz LoRa rate uses the SX1280 / LR1121 "long interleaving" coding rates (CR_LI), which Semtech
@@ -486,8 +638,8 @@ B4BDD9): Bluetooth Classic devices near the bench.
 Most snapshots hold fewer than 3 packets of a link, so no link check runs. One FEC-clean OTA4 packet still gives:
 - **slot parity:** CRC seed low byte = UID5 ^ N, and UID5 bit 0 = IQ inversion (firmware: both radios invert when
   `UID[5] & 1`). The sign of our `iq_inverted` is measured per mode (`elrs.UID5_BIT0_WHEN_INVERTED`): on the LR1121
-  dual-band 2.4 GHz side, inverted ⇔ bit 0 = 0 (34 / 34 links whose nonce walk fixes the bit). Other modes: unmeasured,
-  no single-packet role;
+  dual-band 2.4 GHz side, inverted ⇔ bit 0 = 0 (34 / 34 links whose nonce walk fixes the bit); since 2026-12-21 the
+  same on the SX1280 (every 2.4 GHz LoRa mode). Sub-GHz modes: unmeasured, no single-packet role;
 - **role** (`elrs.single_role`): odd slot → control (the receiver sends only when N % TlmDenom == 0); even slot →
   content: link statistics (`link_stats_shaped`: LQ ≤ 100, SNR −80..60 quarter-dB) or a data chunk → telemetry, RC data
   → control (ExpressLRS changes the telemetry ratio while running, so the handset uses even slots too).
@@ -500,6 +652,66 @@ Most snapshots hold fewer than 3 packets of a link, so no link check runs. One F
   unknown. A small spread is NOT one oscillator: the receiver follows the handset's frequency (~0.25 ppm apart; the old
   rule labelled 9 telemetry packets control).
 - `link_check` counts distinct slots: copies of one packet on other carriers at the same time count once.
+
+## ExpressLRS 2.4 GHz OTA8 and packets cut by the capture end (2026-12-21, bench/elrs_sx1280)
+Request: decode every ExpressLRS packet at the user's signal strength (5.5 dB) or weaker, with its role. The user's
+capture `20261221_180215_753` held one packet that the pipeline matched to the wrong mode and did not decode.
+- **Why it failed:** it is a 13-byte OTA8 packet (SX1280 "100Hz Full", CR_LI 4/8, 32 symbols) and the capture ended
+  after 22 symbols. Also, a whole OTA8 packet decoded FEC-clean but was dropped: `_elrs_single` / `_elrs_unverified`
+  handled OTA4 only, and a 32 ms block holds at most 3 packets 10 ms apart, so the 3-packet link check rarely runs.
+- **Bench** (`bench/elrs_sx1280/`, 270 captures of the 2420MHz_TELEMETRY folder, `walks2420.jsonl` from
+  `bench/elrs_li/extract.py`): `decode_li(vals, 7, 8, 13)` is FEC-clean on 167 / 168 packets at SNR ≥ 0 dB and on
+  2 of 3 at −9…−3 dB; all share the CRC seed byte 0x27 (the same binding as the dual-band captures). Several
+  handsets on the same binding run at once (own nonces, own channels).
+- **Slot schedule** (rx_main `HandleSendDataDl`: the receiver sends only when `OtaNonce % TlmDenom == 0`): all 38
+  type-1 (DATA) packets sit in slots whose seed low bits are 00, RC packets in all four classes (links with telemetry
+  off or sparser). So UID5 bits 1:0 = 00 with `iq_inverted` true: the SX1280 sign equals the LR1121 one, and
+  `UID5_BIT0_WHEN_INVERTED` now covers every 2.4 GHz LoRa mode (the SX1280 driver inverts alike at every rate).
+- **Single OTA8 roles** (`single_role`): odd slot → control; even slot: data → telemetry; type 0 → **unknown** (OTA8
+  RC data reads as plausible link statistics too: bench RC packets give LQ 71, SNR 7.5 dB). Fields: `ota8_fields`
+  (OTA.h `OTA_Packet8_s`: RC data = stubbornAck, uplink power level, isHighAux, armed, two 4 × 10-bit channel blocks =
+  CRSF / 2 → µs; data / link statistics = package index bits 7:3). The link path gives OTA8 fields too, and an
+  unknown-role packet gets both readings.
+- **Cut packets** (`lora_phy.decode_li_partial`, `_li_partial`): in long interleaving bit k of every codeword is sent
+  before bit k + 1, and bits 0-3 are the data nibble, so the first 4 × (2 × bytes) coded bits (18 of 32 SF7 OTA8
+  symbols) hold the whole payload; parity rows 4-6 that arrived check it (no correction). The walk marks `cut` when
+  the capture ends while the packet is still on (`cut_by_capture_end`); `_elrs_match` then accepts any longer mode.
+  Accepted when ≥ 20 arrived parity bits all pass (`LI_PARTIAL_MIN_CHECKS`: noise passes 16 / 5955 with 6 checks,
+  0 with ≥ 20); every clean bench packet cut to 18-31 symbols gives its own bytes (3090 / 3090). Reported:
+  `truncated`, `parity_checked`, `data_bits_unchecked`, `codewords_partly_checked` (codewords missing one of their
+  parity rows 4-6: two errors in one could cancel), `symbols_present / needed`; role certainty `medium` unless no
+  codeword is partly checked. A 4/6 packet is the prefix of a 4/8 one (same data and first two parity rows), so the
+  prefix read runs only when no mode decodes whole and clean, and modes reading the same bytes share one candidate.
+- **Not done (tried):** re-reading a *whole* packet with FEC errors from its first symbols added 8 bench packets but
+  gave one wrong payload in the synthetic sweep at −9 dB (25 data bits had no check); removed.
+- **Result:** the user's packet: OTA8 DATA, package index 1, payload 0x51, role telemetry (`medium`: 22 / 32
+  symbols). Synthetic sweep (single OTA8 packets in white noise through `detect`, 40 per SNR): detected, decoded and
+  role right 40 / 40 at −3 and −5 dB, 39 / 40 at −7 dB, 22 / 40 at −9 dB, 1 / 40 at −11 dB; packets cut after 22 of 32 symbols: 40 / 40 at −3 and −5 dB, 39 / 40 at −7 dB, 19 / 40 at −9 dB (all role `medium`); no wrong payload.
+  `decode_li_partial` costs ~70 µs per call (Python), and runs only for cut packets.
+- Tests: `tests/test_elrs_ota8.py`; testdata `LIVE_ELRS_OTA8_CUT_2420MHz`, `LIVE_ELRS_OTA8_LINK_2420MHz`.
+
+## ExpressLRS Gemini pairs and unverified packets (2026-12-09, PLAN CT10; bench/elrs_gemini)
+A two-radio ExpressLRS transmitter in Gemini mode sends every packet twice at the same instant: on channel i and on
+(i + N/2) mod N (firmware `FHSSGeminiFreq`; on ISM2G4, 40 MHz apart).
+- Bench (`bench/elrs_gemini/survey.py` + `pairs.py`, the 2440 MHz control-only folder of 2026-12-08): 22 simultaneous
+  pairs exactly 40 channels apart. The weaker copy is above in 9 and below in 13, so it is not a receiver spur or a
+  reflection (a reflection arrives on the same frequency, microseconds later). Payloads are identical in 18 of 18
+  pairs where both decoded. Pairs appear in SF8 (50 Hz) and SF5 (500 Hz) modes.
+- `_elrs_gemini` (after `detect_lora`): for each decoded ELRS packet (`_elrs_ota_ok`: verified SYNC or an FEC-clean
+  candidate) it looks at the twin channel. If a decodable LoRa packet is already there it is the twin. Otherwise the
+  twin is decoded at the first copy's SFD time (`lora_walk.sfd_us`): the blind refine can pick a peak one symbol
+  early on a weaker copy and then decode nothing (sample `CONTROL_ONLY_20261208_131655_887`, row "decoded None").
+  Both get `gemini_pair_channel`, `gemini_pair_mhz`, `gemini_payload_match`.
+- `_elrs_unverified`: an FEC-clean OTA4 packet of one air mode that neither the link check nor the single-packet rule
+  covers is shown, not dropped: `crc_basis: "unverified"`, `crc_ok: null`, role / direction unknown; a type-0 packet
+  (RC data from the handset or link statistics from the receiver) gets both readings (`as_rc_data`,
+  `as_link_statistics`). Every decoded ELRS packet with a twin carries `decoded.gemini`; `elrs_identity.gemini`
+  counts the pairs; `elrs_link.packets_here` lists unverified packets with their `gemini`.
+- `suppress_images`: two LoRa packets with the same IQ polarity are never image and parent (conjugation flips the
+  chirp direction). A Gemini twin lands exactly on the mirror when the centre is midway between the two channels.
+- `_elrs_hops`: preamble-only LoRa detections (no carrier) are skipped; they made hop recovery fail next to a SYNC
+  packet and stopped rc_link on 18 snapshots of the folder.
+- Tests: `tests/test_elrs_gemini.py`; C++ `vectors/elrs_link/capture_gemini.cf32`.
 
 ## Control vs telemetry for every protocol (2026-12-08, PLAN CT1-CT6; research-driven)
 Every rule comes from `research/drone_transmitters/23_control_vs_telemetry.md` (primary sources: firmware, specs, one
@@ -542,6 +754,7 @@ protocol fields add `roles` counts (`_add_roles`). Synthetic validation except t
 - **FlySky** (`afhds2a.py`): AFHDS 2A 0x58 / 0x56 / 0xBB → control, 0xAC → telemetry (certain); 0xAA with byte 9 =
   0xFD → control (high; a receiver may echo it), other 0xAA → telemetry (high); 0xBC → unknown. AFHDS 1 data →
   control (certain), bind → control (high).
+- **Pelikan** (`pelikan.py`): every packet → control (high; the link is one-way, no receiver path is known).
 - **Hubsan** (`hubsan.py`): 0xE0 / 0xE1 → telemetry, 0x20 / 0x40 / 0xE8 / 0xE9 → control (certain); bind → unknown.
 - **Bayang** (`xn297.py`): header 0x85 + the 8-bit sum (Silverware telemetry) is now accepted → telemetry, certain
   (`telemetry_hex`); A1–A6 / 0x53 → control, certain.
@@ -554,3 +767,222 @@ protocol fields add `roles` counts (`_add_roles`). Synthetic validation except t
   OpenLRSng decoder.
 - Tests: `tests/test_elrs_link.py` (streams, CRSF), `tests/test_crossfire.py`, `tests/test_sik_telemetry.py`
   (MAVLink roles), `tests/test_rc_roles.py`, `tests/test_mlrs.py`.
+
+## Low SNR (2026-12-23, `research/lowsnr/notes_rc_link.md`)
+SNR is in-band (signal power over its on-windows / noise floor in its band, `bench/lowsnr/sweep.py`); a threshold is the lowest level passing in ≥ 2 of 3 noise seeds.
+- **LoRa refinement** (`detector._refine_walk` / `_local_peaks`): each preamble / SFD symbol's peak is searched
+  within ±max(2, N/16) bins of the bin the current CFO / timing estimate predicts, not over all N bins (at low SNR a
+  symbol's global argmax is often a noise bin). Strong packets are unchanged.
+- **Sync word only when confident** (`_sync_sure`): the "sync symbols are nibble × 8" test rejects a packet only when
+  the sync symbol was read confidently (peak / noise bin > 2 (ln N + 2)); otherwise `sync_word` is null.
+- **Payload end** (`_walk_packet`): an 8-symbol moving mean instead of 4 when the preamble tone is below twice the
+  noise-only peak (the 4-symbol mean cut weak packets to 1–3 symbols).
+- **Copies dropped:** slice-leak ghosts (`_chirp_ghost`, `GHOST_LEAK_BW` 1.5, `GHOST_LEAK_RATIO` 30); squared-chirp
+  copies from a receiver nonlinearity (`_nonlinear_copy`, `NL_COPY_DB` 20: same 2^SF/BW, other BW, preamble within
+  one symbol of a ≥ 20 dB stronger packet); SF aliases (`_twin_ratio`, `TWIN_MAX` 0.4: an SF s chirp at B read as
+  SF s+2 at 2B).
+- **FlySky AFHDS 2A soft path** (`afhds2a.try_identify_soft` / `find_id_soft` / `_bit_soft`, `detector._afhds2a_soft`):
+  the last 16 preamble bits + the 32-bit ID code (48 known bits) by normalised correlation of the bit-integrated
+  discriminator on a ±300 kHz slice (5× fewer bit errors than the old slice at 3 dB), then soft Hamming (7,4) on the
+  verified convention and CRC-16. Runs where the symbol rate was measured (replacing a hard result only with a
+  CRC-verified packet) and on 2.4 GHz pieces 0.4–1.4 MHz wide, ≥ 100 µs, with no measured rate. An ID-only report
+  needs ncorr ≥ 0.80 (noise max 0.74).
+- **Pelikan narrow slice** (`_pelikan_narrow`): `pelikan.try_decode` on a ±300 kHz slice when the wide slice fails.
+- **Speed (same values):** `fsk_scan` shares the time pass of its box filters between the three widths and stops the
+  ascending thresholds at the first one no cell exceeds; `lora_scan` builds its 2×2 bin sums without `np.roll`.
+- **Results (synthetic, direct detector call):** SF7 / 812.5 kHz walked to about −12 dB (before about −8), SF5 to
+  about −5 / −6 dB (before −4), SF6 / 500 kHz to −9 dB (before −6); no LoRa in 20 noise blocks. AFHDS 2A decoded from
+  about 3 dB, ID (-like) from about 0 dB (before 10 / 6 dB). Pelikan 9/10 decoded at 5 dB (3/10 on the old slice).
+- **Sweep (live captures + noise), detect / decode before → after:** LoRa SF5 −3 → −6 / 0 → 0 dB; ELRS 900 SF6
+  −10 → −10 / 3 → 0 dB; ELRS 2.4 GHz LI −6 → −10 / 3 → 3 dB; ELRS OTA8 decode 0 → −3 dB; AFHDS 2A > 10 → 6 dB both;
+  Pelikan, FLRC, ESB, BLE, BR/EDR unchanged. Python 3–20 s, C++ 0.9–3.8 s per block (loaded machine).
+- **Real captures:** 9 of 12 rc_link inputs identical; `LIVE_BLE_CONN_2440MHz` gains a CRC-verified AFHDS 2A packet
+  (2448.06 MHz) and an AFHDS 2A-like ID (2413.6 MHz).
+- **Limits:** payload values at the walk limit are often wrong (no soft payload decoding), so a packet walked at
+  −10 dB is detected and measured but its CRC usually fails; the AFHDS 2A soft path uses the verified convention
+  only; ESB, FLRC and BLE connection packets keep their `snr_db ≥ 6` gate.
+- **Tests:** `tests/test_rc_link_lowsnr.py`, `tests/test_lora_ghost.py`; rc_link-related pytest 851 passed.
+
+## ExpressLRS 2.4 GHz: every air mode, FSK modes, slot timing, soft decoding (2026-12-23, bench/elrs_20261223)
+Data: the 2026-12-23 signal-vault Pluto captures `2440MHz_EXPRESSELRS_*` (one capture per folder used for the before /
+after runs and the AWGN sweeps; ground truth for all 659 by an independent finder, `bench/elrs_20261223/gt.py`,
+`fsk_gt2.py`, `gt_report.py`). One binding throughout: UID4 0x23, UID5 0xF0 (the FSK sync word; the LoRa CRC-seed high
+byte 0x27 = UID4 ^ 4 agrees).
+- **FSK modes decoded (`elrs.fsk2g4_decode`, `fec_encode`, `fec_decode_soft`, `lr11xx_whitening`).** LR1121
+  K1000 / DK500 / DK250 (the folders labelled "BK"): 300 kb/s 2-FSK +-100 kHz; preamble 1010 x 8; sync word = UID5, UID4;
+  14 bytes = the 8-byte OTA4 packet Hamming(7,4)-coded (nibble 2i = low nibble of byte i; parity bits 4/5/6 =
+  d0^d2^d3, d0^d1^d3, d0^d1^d2) and bit-interleaved (air byte 2r bit j = bit r of codeword j, byte 2r+1 = codewords
+  8-15), whitened with x^9 + x^5 + 1 (state 0x100, bit 0 out). Measured, then checked against the firmware facts
+  (LR1121.cpp, lib/FEC, read as reference only): all 16 codeword syndromes agree on 33 packets only for this layout, the
+  whitening leaves zero corrections, and 3,034 packets carry CRC-14 seeds = the sync word's UID ^ (4 << 8) ^ nonce.
+  Since the sync word gives UID5, each packet's slot nonce is exact; bits are read by noncoherent tone energy at the
+  preamble's carrier +- deviation; packets of one UID4 whose nonces step with their times (1 ms) verify each other
+  (`crc_basis` "link"); a packet alone needs <= 2 FEC changes. Roles (`detector._elrs_fsk_link`): SYNC ratio when present
+  (certain), else odd nonce = control (certain), even nonce by content (link statistics / data -> telemetry, RC ->
+  control; high). A packet the energy scan missed (merged into a Wi-Fi blob, DVDA pairs on one channel) is found by the
+  guided raster search (`_elrs_fsk_guided`: every ISM2G4 channel, discriminator correlation with preamble + the decoded
+  sync word, triggered only by a decoded packet in the block).
+- **Receiver timing as role evidence (`_elrs_timing_roles`).** The handset's packets sit within +-2 us of its slot grid
+  at every LoRa rate (about 2,000 ground-truth packets); the receiver's are timed by the receiver: 100 Hz Full -1.82 ms,
+  150 Hz -231 us, 250 Hz -127 us, 333 Hz Full -98 us (5-95 % never inside +-54 us). A link packet the schedule left open
+  (OTA8 type 0 in an even slot) or read only from its content is telemetry when >= 40 us off the grid fixed by the
+  link's certain-control packets, control when within 10 us (certainty high). FSK modes are not timed (receiver -10 us).
+- **Fixed-length read (`_elrs_fixed_length`).** The receiver's telemetry packets start with ~1 ms of weak, smeared
+  symbols (PLL settling after its RX -> TX switch): the energy end cut them to 1 symbol and the SFD grid could land one
+  symbol early, so strong telemetry packets were reported as preambles only. Now each ExpressLRS 2.4 GHz mode's fixed
+  length is read at the walked start and one symbol later (kept on an FEC-clean decode, or by signal span for the soft
+  decode).
+- **Soft-decision LI decoding (`lora_phy.decode_li_soft`).** Max-log bit LLRs from the walk's per-value de-chirped power
+  (`walk["pay_soft"]`, first 64 payload symbols), ML codeword per Hamming block. No error detection of its own: a SYNC
+  must pass its CRC; any other soft packet is a candidate only a link (>= 3 packets sharing the CRC seed's UID byte and
+  nonce walk) verifies; never the single-packet rules (`_one_candidate`, `_elrs_ota_ok` skip soft candidates).
+- Results (ten captures, one per folder; ground truth = independently found, CRC-verified packets): detected 91 -> 106
+  and decoded 48 -> 106 of 109; roles right 48 -> 106 (0 wrong; before, the 60 FSK packets had no decode and no role).
+  AWGN on the same captures (per-packet in-band SNR, >= 90 % decoded): SF5 -3 -> about -4 dB, SF7 -3 -> about -6.5 dB,
+  SF8 -10 dB (unchanged), FSK not decoded -> about +10 dB (detected from +12 -> +10 dB). Noise-only blocks: no
+  ExpressLRS or LoRa packet (6 x 2 M samples).
+- Limits: the FSK decode needs ~+10 dB in-band (discriminator-correlated preamble; ELRS quotes ~+5 dB); the guided
+  search runs only after one FSK packet decoded in the block. A Gemini receiver sends two different telemetry buffers on
+  the pair channels (same nonce, both CRC-valid). DK250 / DK500 / K1000 differ only in repetition and SYNC rate_enum: the
+  air mode is named only when a SYNC is in the block. rc_link stays at 11-22 s per 2 M-sample block in Python (the
+  generic FSK path dominates); not addressed here.
+
+## Box mode (2026-12-24)
+
+`Engine.analyze_box` on one detection box (detector + extractor cut). `RcLinkDecoder.box_signals`:
+1. pads the box with pseudo-noise at the box's own floor (`core/boxnoise.noise_padded`): the burst measures
+   (`_fsk_refine_at`, `_flrc_dwell`, LoRa) take their noise from before and after the burst, which zeros would set
+   to 0 (division by zero, every gate open);
+2. runs `detect()` with `box` = the box's span: the box is the one FSK candidate (`detect_fsk(box=...)`; `fsk_scan`'s
+   per-bin floor over time is the burst itself in a box);
+3. moves every burst to box time (`EmissionReceiver.box_signals`, `box_mode = True`).
+
+| Bursts in the testdata boxes (box = span x1.5) | 61.44 MSps | 122.88 MSps |
+|---|---|---|
+| BLE adverts, CRC | 55/56 | 56/56 |
+| AFHDS 2A, CRC | 10/10 | found 10/10, packet longer than 0.81 ms |
+| Pelikan / XN297, CRC | 4/4, 1/1 | 4/4, 1/1 |
+| BR/EDR, ESB-like | 38/52, 21/34 | 36/52, 20/34 |
+| FLRC 1.3 Mb/s | 18/18 found, "FLRC-like" (CRC found jointly over packets) | same |
+| ELRS LoRa | preamble only (packet > box) | 2/16 |
+
+Bluetooth in a box (2026-12-27, Py + C++, box mode only: full-block reports unchanged). Plain words: a short
+Bluetooth packet in a box was often thrown away even when it decoded, or never decoded because its band estimate was
+off. Two fixes:
+- `_bt_box_try`: a 2.4 GHz burst left without a verified decode is decoded on fixed Bluetooth channel slices over
+  the whole box (BR/EDR: the nearest 1 MHz channel, `_bredr_try`; LE: the nearest 2 MHz channel, +-0.75 MHz at
+  8 samples/bit). On a ~0.15 ms burst the occupied-band estimate (a few 256-point PSD segments) moved 560-906 kHz
+  with the box width, and the rate-gated decode attempts followed it.
+- `box_code_verified`: the extractor's passband (1.5 x the detection width) trims the packet's spectrum, which
+  ripples its envelope, so the constant-envelope gate dropped packets the full block keeps. A BCH-verified BR/EDR
+  access code, or an LE advert whose CRC passed on the channel its whitening names (a receiver copy sits elsewhere),
+  now wins over the gate in box mode.
+
+Measured burst by burst (each burst the full block proved, cut as a
+control detection box, same packet = same advertiser address / LAP): BLE 66 → 73 of 78, BR/EDR 40 → 60 of 66, no wrong
+address, none lost; `box_parity.py --lane ctrl` 262/262 identical. ESB bursts are found in boxes (12/12) but proved
+only jointly over packets (needs the cross-box collector).
+
+A box tighter than the packet's occupied band (the decoder's own span x1.0) loses BR/EDR and ESB (15 and 11 of the
+same bursts): the extractor's filter then cuts into the signal. Not in box mode: joint verification across packets
+(FLRC CRC-32 seeds, ESB CRC-16) needs a cross-box collector (not built yet).
+
+## Identity: same transmitter / same link (2026-12-28, schema 1.8.0, Py + C++)
+
+Plain words: a hopping control link sends its packets on many channels. To know that two packets (or two hops, or
+the 900 MHz and 2.4 GHz halves of one link) come from the same transmitter, we read an identifier from the packet
+itself, and only when the packet's CRC / BCH / checksum passed in that block. We never guess one from the frequency
+or the timing.
+
+`spectrum_intel.api.identity.derive(fields, decoder)` (C++ `si::api::derive_identity`, `src/api/identity.cpp`) reads
+the summaries this plugin builds in `summarise()` and puts prefixed tokens into the signal's `identifiers`
+(`unit_ids`, `link_ids`, `partial_ids`, `configured_ids`). `api.identity_tokens(signal)` (C++ `si::identity_tokens`)
+returns them with their scope. Scopes: **unit** = one transmitter; **link** = chosen at binding / pairing or per
+connection, >= 16 bits: separates concurrent links, changes on re-pair; **partial** = a pairing value too short or
+not stable enough to be unique: different values prove different links, equal values prove nothing; **configured** = user /
+operator set, often the default. Only unit and link may merge or split tracks (EmitterTracker).
+
+| Protocol | Field (decode.fields) | Token | Scope | Gate (integrity in this block) | Evidence |
+|---|---|---|---|---|---|
+| ExpressLRS (LoRa / FSK, any band) | `elrs_sync.uid4/uid5` | `elrs.uid:<uid4><uid5>` | link (binding phrase) | SYNC CRC seeded with its own UID bytes (`elrs.parse`); not while binding (the seed is then the constant OTA version) | `LIVE_ELRS_50HZ_SF8_SYNC_2440MHz`: `elrs.uid:23f0` |
+| ExpressLRS 2.4 GHz FSK | `elrs_link.uid4/uid5` (verified link), `elrs_gfsk.uid4/uid5` | `elrs.uid:<uid4><uid5>` | link | `elrs_link.verified_by` set (CRC-14 seed = UID4, nonces stepping), or `elrs_gfsk.sync_packets` >= 1 (a CRC-verified SYNC in the signal) | `LIVE_ELRS_FSK_DK500_SYNC_2440MHz`, `LIVE_ELRS_FSK_TLM2_2440MHz`: `elrs.uid:23f0` on every hop |
+| ExpressLRS OTA8 | `elrs_link.crc_seed_uid4_xor_version` | `elrs.seed8:<byte>` | **partial** (8 bits: two links share it with probability 1/256) | verified link (>= 3 packets), or one FEC-clean packet ("unverified": the CRC is solved for the seed, so only the LoRa FEC vouches for the bits) | `LIVE_ELRS_333FULL_SF5_2440MHz`, `LIVE_ELRS_OTA8_LINK_2420MHz`: 27 (= 0x23 ^ 4) |
+| ExpressLRS OTA4 (LoRa) and 2.4 GHz FSK | `elrs_link` seed "(low 6 bits[, unverified])"; FSK: `elrs_gfsk.uid4` ^ `ota_version` | `elrs.seed6:<6 bits>` | **partial** (6 bits: 1/64 per pair of links) | LoRa as OTA8; FSK: every decoded packet passed its CRC with the seed bits of the sync word's UID4 | 150 / 250 / 500 Hz, DUAL150 2.4 GHz, FSK DK500 / TLM2: 27 |
+| FrSky D8 / D16 | `frsky.tx_ids` | `frsky.tx:<id>` | link | only CRC-ok packets enter `tx_ids` | synthetic (`test_frsky.py`) |
+| FlySky AFHDS 2A | `afhds2a.tx_ids` | `afhds2a.tx:<id>` | link | only CRC-ok packets | `LIVE_AFHDS2A_2440MHz`, `LIVE_BLE_CONN_2440MHz`: `afhds2a.tx:1bb24477` on every hop |
+| FlySky AFHDS 1 | `afhds1.tx_ids` | `afhds1.tx:<id>` | link | `afhds1.crc_ok` >= 1 (then `tx_ids` come from CRC-ok packets only) | synthetic |
+| RadioLink | `radiolink.tx_ids` | `radiolink.tx:<id>` | link | CC2500 CRC-16 (`radiolink.py` returns nothing otherwise) | synthetic |
+| HoTT / Hitec / S-FHSS | `cc2500_rc.tx_ids` | `cc2500rc.tx:<id>` | link | protocol CRC (Hitec: also sync word = TX ID) | synthetic |
+| Pelikan | `pelikan.tx_ids` | `pelikan.tx:<id>` | link | 8-bit sums (`pelikan.parse`) | `LIVE_PELIKAN_2417MHz` |
+| Bayang (XN297) | `xn297.tx_ids` | `bayang.tx:<id>` | link | Bayang checksum ok | synthetic |
+| Hubsan | `hubsan.id_codes` (not the bind codes 0x55201041 / 0xAA201041) | `hubsan.id:<code>` | link (session) | checksum + header + model constants | synthetic |
+| mLRS | `mlrs.frame_sync_words` | `mlrs.sync:<word>` | link (16 bits, per binding) | CRC (`mlrs.parse`) | synthetic |
+| Bluetooth LE connection | `ble_connection.access_addresses` | `ble.aa:<aa>` | link (per connection) | >= 2 packets of distinct content share AA + CRCInit (`ble_conn.verify_links`) | `LIVE_BLE_CONN_2440MHz` (AA 50654AAD per its README row; in the 2026-12-28 working tree that signal comes out `unknown` in Python and C++ alike, so no token there: an rc_link issue, not identity) |
+| Bluetooth BR/EDR | `bredr.laps` (not the inquiry LAPs 9E8B00–9E8B3F) | `bt.lap:<lap>` | link (piconet: master's LAP, 24 bits) | access code within 3 bits of the LAP's (64,30) BCH codeword | many 2.4 GHz captures, e.g. `LIVE_ELRS_2G4_2440MHz` |
+| Bluetooth LE advertiser | `bursts[].decoded.adv_addr` + `tx_addr_random` | `ble.addr:<addr>` | unit (public, group bit clear; a public address with the group bit set, e.g. C5:21:E8:DF:38:FE in `EXPRESSELRS_150HZ_20261223_130828_212`, is invalid: none) / link (random static, new on power cycle); resolvable / non-resolvable private: none (they rotate) | CRC ok; no token for an address that sent Remote ID, nor for a BT5 ADV_EXT_IND without AdvData (its Remote ID content may be in the AUX_ADV_IND) | `LIVE_DJI_O4_MINI4PRO_2480MHz`, `D_20251119-183758` |
+| IEEE 802.15.4 | `ieee802154.addresses` (64-bit only) | `802154.ext:<addr>` | link (the summary merges source and destination: a node of the link) | FCS ok | synthetic |
+| IEEE 802.15.4 | `ieee802154.pan_ids` | `802154.pan:<pan>` | configured | FCS ok | synthetic |
+| SiK | `sik.netid` | `sik.netid:<n>` | configured (default 25) | `sik.packets_radio_crc_ok` >= 1 | `test_sik_telemetry.py` |
+| MAVLink (any carrier) | `mavlink.sysid` | `mavlink.sysid:<n>` | configured (default 1, GCS 255) | MAVLink CRC with CRC_EXTRA | `test_sik_telemetry.py` |
+| Semtech FLRC | `flrc_link.nodes[].sync_hex` + `crc_inits` | `flrc.link:<sync>/<init>` | configured (product registers, not shown to be per unit) | CRC-32 groups only | `LIVE_FLRC_1M3_2440MHz` |
+| DJI OcuSync 2 video (15 kHz, `dji` receiver) | `bursts[].features.zc_root` of `video_*` (not `video_o4_*`) | `dji.o2.video_root:<root>` | **partial** | exact ZC correlation (`_zc_exact` ok): a correlation result, not a CRC | `LIVE_DJI_O2_MINI2SE_X4_2437MHz`: 365 / 399 / 44 / 502 = the 4 drones. **But** the 2026-12-23 fmcomms5 flights show the root depends on the video bandwidth mode of the same drone (flight 1: 20 MHz root 122, 10 MHz root 502; flight 2: 423 / 214; flight 3: 154 / 399; 61 of 61 blocks), and root values repeat across pairings (502 / 399 also on the X4 testdata drones; re-pairs gave 375, 399, 399, 375): one drone would be two links, two drones one link |
+| DJI OcuSync 2 uplink | `bursts[].features.zc_root` of `uplink` | `dji.o2.uplink_root:<root>` | **partial** (1 of 72) | two same-root ZC symbols 428.6 us apart | same capture: 6 / 4 / 54 / 22 |
+| Wi-Fi (`identity_tokens` only) | `identifiers.bssids`, `device_macs` | `wifi.bssid:<mac>`, `wifi.mac:<mac>` | unit (public), link (locally administered); group addresses: none | MAC only from FCS-ok frames; no token for a transmitter whose frames carry Remote ID / DroneID (`identity_excluded`, from the Wi-Fi receivers' `remote_id_macs`: every frame of the signal) | `LIVE_WIFI_5755MHz`, CDRF captures |
+| ADS-B / Mode S (`identity_tokens` only) | `identifiers.icao` | `icao:<addr>` | unit | CRC-24 / confirmed address-parity | `LIVE_ADSB_1090MHz` |
+| Cellular / PMR (`identity_tokens` only) | EARFCN + PCI, NR-ARFCN + PCI, ARFCN + BSIC, MCC + MNC + colour code, colour code, CTCSS, DCS | `<technology>.cell:...` etc. | configured (operator / user set, reused) | as decoded | cellular / voice testdata |
+
+**Implied partials (`implied_partials(signal, token)`, Py + C++, `identifiers.implied_ids`,
+`tests/vectors/identity_implied.json`):** a link token states the partial tokens the same transmitter shows when a
+block or box decodes only the partial. Proven relation (the receiver's own CRC seed rule, `elrs.parse`: seed =
+(UID4 << 8 | UID5) ^ (OTA version << 8)): `elrs.uid:<UID4><UID5>` implies `elrs.seed8:<UID4 ^ v>` and
+`elrs.seed6:<(UID4 ^ v) & 0x3F>` for the one OTA version v the signal's SYNC / FSK packets were decoded with
+(`elrs_sync.ota_version`, `elrs_gfsk.ota_version`); with no decoded version, or two different ones, it implies nothing.
+Real data: uid 23f0, version 4 (every SYNC in `LIVE_ELRS_50HZ_SF8_SYNC_2440MHz` and `LIVE_ELRS_FSK_DK500_SYNC_2440MHz`)
+-> seed 27, the seed of every ExpressLRS capture (2026-12-08..23). In control boxes (one packet each, testdata, 2026-12-28):
+of 63 ExpressLRS boxes, 2 carry `elrs.uid` (SYNC) and 45 of the other 61 carry a seed partial (FSK 15 / 18, LoRa
+2.4 GHz 30 / 40); 16 carry nothing (no decode in the box, and the 3 DUAL150 900 MHz packets: no single-packet seed). A tracker can use the tie
+to put a link's keyless boxes on its keyed link; two links with equal UID4 ^ version cannot be told apart this way:
+probability 1 / 64 per pair of OTA4 links, 1 / 256 per pair of OTA8 links (one version, one seed per link).
+
+**No usable identity (why):**
+- **DJI DroneID, Remote ID (ASTM F3411, BLE / Wi-Fi beacon / NAN), ADS-L and FANET broadcasters:** excluded by design
+  (user decision 2026-12-28 for ADS-L / FANET; they are still decoded and reported). A signal with
+  `remote_id` / `uas_id` / `serial` / `droneid_*` / `adsl` / `fanet` fields gives `identity_excluded: ["*"]` and no token at all; a Wi-Fi
+  frame or BLE advert carrying Remote ID puts its transmitter's addresses in `identity_excluded`, and those addresses
+  give no token. `serial` / `uas_id` stay in `identifiers` (EmitterTracker still uses them).
+- **DJI O2 ZC roots (video and uplink):** partial only (above): bandwidth-dependent, small root space, correlation
+  not CRC.
+- **DJI O4 / O4+ video roots** (`video_o4_*`, digital_vtx sync roots): the sync sequences are per model / firmware
+  (Mini 4 Pro root 155 vs 291 by firmware), common to all units: no link identity.
+- **TBS Crossfire:** packets not CRC-verified (per-hop CRC init unknown); the sync word is a protocol constant.
+- **FrSky / Crossfire `sync`, AFHDS 2A / Pelikan ID code, toy-drone addresses (MJXQ, JJRC, CX10, H8 3D):** protocol
+  constants shared by every unit.
+- **Toy drones (`toy_drone`):** the summary mixes checksum-less packets (CX10) and falls back to the constant address.
+- **XN297 `addresses`:** taken from prefix-only packets too (not verified).
+- **OGN, FLARM:** no CRC / FEC check is run (LDPC not checked; FLARM payload obfuscated).
+- **ExpressLRS `elrs_identity.uid5_bit0`:** one bit from the IQ polarity.
+- **`fsk_frame` sync candidates, `protocol_candidates`:** blind framing, no integrity check.
+- **ESB / unknown GFSK links, analog video, jammers, LoRa without a known protocol:** nothing decoded identifies the
+  transmitter.
+
+Limitations: the ELRS CRC seed is only 6 (OTA4) or 8 (OTA8) bits (partial): an ELRS LoRa link gets a link token only
+in blocks holding a verified SYNC packet (`elrs.uid`). DJI O2 links have no link token. `elrs_link` summarises only
+the first link of a signal. DJI uplink roots (72 values) are partial. Advertiser addresses come from the first 100
+bursts of a signal (the `bursts` list).
+
+## Symbol-rate clock needs 16 symbols (2026-12-28, Py + C++)
+
+Plain words: the Bluetooth LE connection in `LIVE_BLE_CONN_2440MHz` (AA 50654AAD at 2422 MHz) was lost. Its first
+packet is an 81 us empty PDU, mostly zero bits. The tone-midpoint retry of the symbol-rate estimate (added for Pelikan,
+2026-12-19) found a "clock" of 21 kHz there (concentration 0.62): fewer than 2 symbols in the burst. The rate gate of
+the connection decoder then skipped the packet, and one verified packet is not enough for `ble_conn.verify_links`.
+Now the midpoint result replaces the median one only when the burst holds at least `MIN_CLOCK_SYMBOLS` (16) of its
+symbols (`_symbol_rate`; C++ `symbol_rate` in `fsk.cpp`). Result: the connection decodes again (`success`, AA 50654AAD,
+identity `ble.aa:50654aad`); on 13 rc_link captures (BLE, BR/EDR, AFHDS 2A, Pelikan, ESB, FLRC, ELRS LoRa / FSK / Gemini,
+ISM, 868 MHz, Walksnail uplink) nothing was lost; one more BCH-verified BR/EDR packet (LAP 53381D at 2455.9 MHz) in
+`LIVE_ISM_2452MHz`; parity rc_link 11 / 11 identical.
+On the 2026-12-23 capture `EXPRESSELRS_500HZ_20261223_130133_325` (signal-vault-data) the rule removes a "2.4 GHz GFSK
+link (ESB-like, 2 Mb/s)" `partial` at 2452.82 MHz (18.35-18.63 ms, no CRC, no address). It was not a link: the burst is
+the end of a 1.6+ ms emission centred near 2452 MHz (802.11b channel 9; the energy pipeline reports a Wi-Fi 802.11b
+DSSS-like region 2437-2462 MHz there) whose first measurement had no clock (median 51 kHz at 0.37, midpoint 45 kHz at
+0.55 over 274 us = 12 symbols). The old midpoint clock led to the 1 Mbaud ESB guess. The rule is kept.

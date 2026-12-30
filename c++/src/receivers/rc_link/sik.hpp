@@ -2,6 +2,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "core/types.hpp"
@@ -22,5 +24,7 @@ double two_level_threshold(const std::vector<double>& v, int iters = 6);
 std::vector<std::pair<double, std::vector<uint8_t>>> demod_bits_mid(const cfvec& y, double ofs, double rate);
 // python WHITEN["pn9_msb_first"] (260 bytes)
 const std::vector<uint8_t>& whiten_pn9_msb();
+// python WHITEN in its order: ("pn9_lsb_first", 260 bytes), ("pn9_msb_first", 260 bytes)
+const std::vector<std::pair<std::string, std::vector<uint8_t>>>& whitenings();
 
 }  // namespace si::rx::rc_link::sik

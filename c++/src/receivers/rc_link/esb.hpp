@@ -30,8 +30,10 @@ struct Packet {
   double f_carrier = 0;        // set by the caller (fc + slice offset + f_off_hz)
 };
 
-// python slice_packet(y, ofs) on y[0..n)
-std::optional<Packet> slice_packet(const cf* y, size_t n, double ofs);
+// python slice_packet(y, ofs, rate, min_preamble, preamble_start, min_after) on y[0..n); the defaults are ESB's
+// (flrc.cpp slices 1.3 Mb/s FLRC with its own values)
+std::optional<Packet> slice_packet(const cf* y, size_t n, double ofs, double rate = kRate, int min_preamble = kMinPreamble,
+                                   int preamble_start = kPreambleStart, int min_after = kMinSpan + 16);
 
 // python verify_links(frames, starts_us): one decoded dict per frame
 std::vector<Json> verify_links(const std::vector<std::vector<uint8_t>>& frames, const std::vector<double>& starts_us);

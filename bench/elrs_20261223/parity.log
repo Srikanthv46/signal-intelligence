@@ -1,0 +1,20 @@
+[slot heavy0] start
+OK   LIVE_ELRS_150HZ_SF7_2440MHz: python 21 / C++ 21 signals; 0 field diffs, 0 missing, 0 extra (C++ 3.39 s, python 8.7 s)
+OK   LIVE_ELRS_250HZ_SF6_2440MHz: python 31 / C++ 31 signals; 0 field diffs, 0 missing, 0 extra (C++ 5.40 s, python 16.4 s)
+OK   LIVE_ELRS_2G4_2440MHz: python 36 / C++ 36 signals; 0 field diffs, 0 missing, 0 extra (C++ 6.05 s, python 15.9 s)
+OK   LIVE_ELRS_333FULL_SF5_2440MHz: python 21 / C++ 21 signals; 0 field diffs, 0 missing, 0 extra (C++ 2.42 s, python 6.7 s)
+OK   LIVE_ELRS_500HZ_SF5_2440MHz: python 20 / C++ 20 signals; 0 field diffs, 0 missing, 0 extra (C++ 1.82 s, python 5.4 s)
+OK   LIVE_ELRS_50HZ_SF8_SYNC_2440MHz: python 22 / C++ 22 signals; 0 field diffs, 0 missing, 0 extra (C++ 1.93 s, python 5.5 s)
+OK   LIVE_ELRS_DUAL150_2G4_2440MHz: python 10 / C++ 10 signals; 0 field diffs, 0 missing, 0 extra (C++ 3.77 s, python 10.1 s)
+OK   LIVE_ELRS_DUAL150_915MHz: python 14 / C++ 14 signals; 0 field diffs, 0 missing, 0 extra (C++ 3.42 s, python 8.6 s)
+OK   LIVE_ELRS_FSK_DK500_SYNC_2440MHz: python 30 / C++ 30 signals; 0 field diffs, 0 missing, 0 extra (C++ 1.31 s, python 3.6 s)
+OK   LIVE_ELRS_FSK_TLM2_2440MHz: python 25 / C++ 25 signals; 0 field diffs, 0 missing, 0 extra (C++ 1.36 s, python 3.8 s)
+OK   LIVE_ELRS_GEMINI_2440MHz: python 45 / C++ 45 signals; 0 field diffs, 0 missing, 0 extra (C++ 4.50 s, python 12.2 s)
+OK   LIVE_ELRS_OTA8_CUT_2420MHz: python 14 / C++ 14 signals; 0 field diffs, 0 missing, 0 extra (C++ 3.94 s, python 10.4 s)
+OK   LIVE_ELRS_OTA8_LINK_2420MHz: python 22 / C++ 22 signals; 0 field diffs, 0 missing, 0 extra (C++ 4.43 s, python 11.5 s)
+
+per receiver (matched / identical / missing in C++ / extra in C++):
+              energy:  221 /  221 /   0 /   0
+             rc_link:   90 /   90 /   0 /   0
+
+13 of 13 inputs identical within tolerance

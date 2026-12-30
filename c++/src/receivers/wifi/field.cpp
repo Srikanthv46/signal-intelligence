@@ -8,6 +8,8 @@
 
 #include "core/npcompat.hpp"
 #include "core/pyfmt.hpp"
+#include "receivers/wifi/clues.hpp"
+#include "receivers/wifi/mac80211.hpp"
 #include "receivers/wifi/pyutil.hpp"
 
 namespace si::rx::wifi::field {
@@ -16,6 +18,8 @@ namespace {
 
 using detail::jget;
 using detail::truthy;
+using detail::pstr;
+using detail::ascii_lower;
 
 constexpr int64_t kBigBytes = 600;
 
@@ -46,8 +50,8 @@ Json side_json(const Side& s) {
   return o;
 }
 
-// python verdict(row, drone, block_s)
-Json verdict(const Json& row, const std::vector<Json>& drone, double block_s) {
+// python verdict(row, drone, block_s, radio, multi): sets row["assessment"]; returns the drone-link verdict or null
+Json verdict(Json& row, const std::vector<Json>& drone, double block_s, double clock_mhz, bool multi) {
   const Json &d = row["downlink"], &u = row["uplink"];
   Json beh = Json::object();
   beh["one_client"] = row["n_clients"].get<int64_t>() == 1;
@@ -57,7 +61,11 @@ Json verdict(const Json& row, const std::vector<Json>& drone, double block_s) {
                               row["downlink_mbps"].get<double>() >= 1.0;
   beh["uplink_small"] = u["median_bytes"].is_null() || u["median_bytes"].get<int64_t>() < 200;
   beh["video_payload"] = row["video_frames"].get<int64_t>() > 0;
-  if (!drone.empty()) {
+  const bool match = beh["one_client"].get<bool>() && beh["downlink_dominant"].get<bool>() &&
+                     beh["sustained_downlink"].get<bool>() && beh["uplink_small"].get<bool>();
+  const Json a = clues::assess(row, drone, beh, match, clock_mhz, multi);
+  row["assessment"] = a;
+  if (a["role"] == "drone link") {
     const Json* best = &drone[0];
     auto conf = [](const Json& x) { return x.contains("confidence") && x["confidence"].is_number() ? x["confidence"].get<double>() : 0.0; };
     for (const auto& x : drone)
@@ -70,15 +78,32 @@ Json verdict(const Json& row, const std::vector<Json>& drone, double block_s) {
     v["confidence"] = jget(*best, "confidence");
     v["evidence"] = jget(*best, "evidence");
     v["behaviour"] = beh;
+    for (const auto& x : drone)  // the latest fix in the block
+      if (truthy(jget(x, "pilot_position"))) v["pilot_position"] = x["pilot_position"];
     return v;
   }
-  if (beh["one_client"].get<bool>() && beh["downlink_dominant"].get<bool>() && beh["sustained_downlink"].get<bool>() &&
-      beh["uplink_small"].get<bool>()) {
+  if (a["role"] == "drone link-like" && a["basis"] == "radio") {
+    Json v = Json::object();
+    v["verdict"] = "drone link-like";
+    v["platform"] = nullptr;
+    v["basis"] = "radio";
+    v["confidence"] = a["confidence"];
+    v["behaviour"] = beh;
+    for (const auto& c : a["clues"])
+      if (c["kind"] == "radio") {
+        v["evidence"] = c["clue"];
+        break;
+      }
+    v["caveat"] = "802.11 at a non-standard clock: DJI's Wi-Fi drones use it, but some fixed-wireless "
+                  "radios offer 5 / 10 MHz channels too";
+    return v;
+  }
+  if (a["role"] == "drone link-like") {
     Json v = Json::object();
     v["verdict"] = "drone / FPV video link-like";
     v["platform"] = nullptr;
     v["basis"] = "behaviour";
-    v["confidence"] = beh["video_payload"].get<bool>() ? 0.65 : 0.55;
+    v["confidence"] = a["confidence"];
     v["behaviour"] = beh;
     v["caveat"] = "one block shows a single client receiving a steady heavy downlink; an IP camera or a "
                   "phone hotspot streaming video looks the same: confirm over ~1 s of blocks or by identity";
@@ -89,7 +114,7 @@ Json verdict(const Json& row, const std::vector<Json>& drone, double block_s) {
 
 }  // namespace
 
-Json links(const std::vector<Json>& frames, double block_s) {
+Json links(const std::vector<Json>& frames, double block_s, double clock_mhz) {
   std::vector<std::string> order;                       // python dict insertion order of aps
   std::map<std::string, Json> aps;
   std::map<std::string, std::set<std::string>> clients;
@@ -107,6 +132,18 @@ Json links(const std::vector<Json>& frames, double block_s) {
       if (st == "beacon" || st == "probe-resp")
         for (const char* k : {"ssid", "security", "phy"})
           if (!jget(m, k).is_null() && !aps[b].contains(k)) aps[b][k] = m[k];
+      if (st == "beacon" || st == "probe-resp") {
+        Json& ap = aps[b];
+        const Json& tsf = jget(m, "tsf_us");
+        if (tsf.is_number())  // the AP's uptime (its TSF counts from power-on)
+          ap["_tsf"] = std::max(ap.contains("_tsf") ? ap["_tsf"].get<uint64_t>() : uint64_t{0}, tsf.get<uint64_t>());
+        std::set<std::string> ve;
+        if (ap.contains("_ve"))
+          for (const auto& v : ap["_ve"]) ve.insert(v.get<std::string>());
+        for (const auto& v : jget(m, "vendor_elements")) ve.insert(pstr(v));
+        ap["_ve"] = Json(std::vector<std::string>(ve.begin(), ve.end()));
+        ap["_beacon"] = true;
+      }
       std::vector<Json> peers;
       const bool to_ds = truthy(jget(m, "to_ds")), from_ds = truthy(jget(m, "from_ds"));
       if (jget(m, "type") == "data" && !(to_ds && from_ds)) {
@@ -120,6 +157,25 @@ Json links(const std::vector<Json>& frames, double block_s) {
         if (!truthy(a) || a == b || group(a)) continue;
         if (!clients.count(b)) client_order.push_back(b);
         clients[b].insert(a.get<std::string>());
+      }
+    }
+  }
+  // control frames that name both ends (RTS, Block Ack / its request, PS-Poll) between an AP and a unicast station:
+  // the station is that AP's client (python CTRL_PAIR; CDRF Ruko F11 GIM 2026-12-20: a phone whose data frames are
+  // 2-stream, seen only through its RTS / Block Acks). CTS / ACK name only the receiver.
+  for (const auto& f : frames) {
+    for (const auto& m : f["macs"]) {
+      if (jget(m, "type") != "ctrl") continue;
+      const Json& st = jget(m, "subtype");
+      if (!(st == "rts" || st == "block-ack" || st == "block-ack-req" || st == "ps-poll")) continue;
+      const Json &ta = jget(m, "ta"), &ra = jget(m, "ra");
+      if (!truthy(ta) || !truthy(ra) || group(ta) || group(ra)) continue;
+      for (const auto& [ap, sta] : {std::pair<const Json*, const Json*>{&ta, &ra}, {&ra, &ta}}) {
+        const std::string a = ap->get<std::string>(), c = sta->get<std::string>();
+        if (aps.count(a) && !aps.count(c)) {
+          if (!clients.count(a)) client_order.push_back(a);
+          clients[a].insert(c);
+        }
       }
     }
   }
@@ -146,6 +202,9 @@ Json links(const std::vector<Json>& frames, double block_s) {
     for (const auto& m : f["macs"]) beacon = beacon || jget(m, "subtype") == "beacon";
     if (beacon) {
       ++r.beacons;
+      // the AP's own identity (a drone SSID / OUI in its beacon) names its link too
+      for (const auto& m : f["macs"])
+        if (truthy(jget(m, "drone"))) r.drone.push_back(m["drone"]);
       continue;
     }
     Side& s = down ? r.down : r.up;
@@ -167,15 +226,31 @@ Json links(const std::vector<Json>& frames, double block_s) {
     for (const auto& m : f["macs"])
       if (truthy(jget(m, "drone"))) r.drone.push_back(m["drone"]);
   }
+  std::vector<std::pair<std::string, Json>> beacon_ssids;
+  for (const auto& b : order)
+    if (aps[b].contains("_beacon")) beacon_ssids.push_back({b, jget(aps[b], "ssid")});
+  const std::set<std::string> multi = clues::multi_ssid(beacon_ssids);
   std::vector<Json> out;
   for (const auto& b : order) {
     const Info& r = info[b];
     if (!(r.down.ppdus || r.up.ppdus)) continue;
-    Json row = aps[b];
+    const Json& ap = aps[b];
+    Json row = Json::object();
+    for (auto it = ap.begin(); it != ap.end(); ++it)
+      if (it.key()[0] != '_') row[it.key()] = it.value();
     const auto& cs = clients[b];
     row["clients"] = Json(std::vector<std::string>(cs.begin(), cs.end()));
     row["n_clients"] = static_cast<int64_t>(cs.size());
     row["beacons"] = r.beacons;
+    const auto ven = mac80211::vendor(b);
+    row["ap_vendor"] = ven ? Json(*ven) : Json(nullptr);
+    if (ap.contains("_tsf") && ap["_tsf"].get<uint64_t>() > 0)
+      row["ap_uptime_s"] = py_round(static_cast<double>(ap["_tsf"].get<uint64_t>()) / 1e6, 1);
+    if (ap.contains("_ve") && !ap["_ve"].empty()) {
+      row["beacon_vendor_elements"] = ap["_ve"];
+      for (const auto& v : ap["_ve"])
+        if (ascii_lower(v.get<std::string>()).find("wps") != std::string::npos) row["wps"] = true;
+    }
     row["downlink"] = side_json(r.down);
     row["uplink"] = side_json(r.up);
     row["data_airtime_pct"] = py_round(100 * (r.down.data_airtime_us + r.up.data_airtime_us) / (block_s * 1e6), 2);
@@ -189,7 +264,7 @@ Json links(const std::vector<Json>& frames, double block_s) {
                                 {"max", py_round(*std::max_element(g.begin(), g.end()), 3)}};
     }
     row["video_frames"] = r.video;
-    const Json v = verdict(row, r.drone, block_s);
+    const Json v = verdict(row, r.drone, block_s, clock_mhz, multi.count(b) > 0);
     if (!v.is_null()) row["drone_link"] = v;
     out.push_back(std::move(row));
   }

@@ -23,6 +23,10 @@ struct NrBand {
 const std::vector<NrBand>& nr_bands();                       // python NR_BANDS, dict order
 std::vector<std::pair<double, double>> bands_for(const std::string& key);  // python _bands_for
 dvec gscn(double lo, double hi);                              // python _gscn
+// python cp_trigger(ch, f_lo, f_hi, scs): lag-N (one useful symbol) autocorrelation of the band slice minus the largest
+// at N +- 37 / 53, in noise standard deviations (bench 2026-12-23: weak / band-wide carriers below the energy detector)
+constexpr double kCpTriggerZ = 6.0;
+double cp_trigger(const Channelizer& ch, double f_lo, double f_hi, double scs);
 
 dvec pss_seq(int nid2);   // TS 38.211 7.4.2.2.1, +-1 (127)
 dvec sss_seq(int pci);    // TS 38.211 7.4.2.3.1, +-1 (127)
@@ -70,6 +74,10 @@ class SSBSlice {
 
 std::vector<int64_t> peaks(const dvec& m, double frac = 0.2, int64_t sep = kNfft, size_t max_n = 24);
 dvec sss_scores(const Mat<cd>& G, int nid2);                       // python _sss_scores (336)
+// python _sss_coherent (bench 2026-12-23): SSS against the PSS channel of the same SSB, smoothed over 15 subcarriers
+dvec sss_coherent(const Mat<cd>& G, int nid2);
+constexpr double kInstZMin = 25.0;                       // python INST_Z_MIN
+constexpr double kSssZMin = 4.5, kSssRatioMin = 1.6;     // python SSS_Z_MIN, SSS_RATIO_MIN
 std::pair<int, dvec> pbch_llr(const Mat<cd>& G, int pci);           // python _pbch_llr: (i_SSB, 864 LLRs)
 
 struct OtherCell {
@@ -81,6 +89,7 @@ struct SsbInfo {
   std::optional<int> nid1, ibar_ssb;
   int nid2 = 0;
   double sss_z = 0, sss_z2 = 0;
+  std::string sss_method = "differential";  // or "coherent" (python info["sss_method"])
   std::vector<OtherCell> other_cells;
   std::vector<int> ssb_indices;
   bool crc_ok = false;

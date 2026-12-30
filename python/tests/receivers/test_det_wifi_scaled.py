@@ -339,3 +339,14 @@ if __name__ == "__main__":
             t = time.time()
             fn()
             print(f"PASS {name}  ({time.time() - t:.1f} s)")
+
+
+def test_numerology_band_as_wide_as_the_capture():
+    """A band (or a union of bands) spanning the whole capture, e.g. a 20 MHz link at 20 MSps (bench/cdrf HS110G),
+    must not put the filter cutoff at Nyquist: it raised and dropped every scaled-OFDM result of the capture."""
+    import numpy as np
+    from spectrum_intel.receivers.wifi import ofdm_scaled as S
+    fs, fc, L = 20e6, 2417e6, 1024
+    x = (np.random.default_rng(1).standard_normal(64 * L) * (1 + 1j)).astype(np.complex64)
+    band = dict(f_lo=fc - 0.5 * fs, f_hi=fc + 0.5 * fs, n_frames=64, frames=np.ones(64, bool), frame_len=L)
+    S.numerology(x, fs, fc, band)

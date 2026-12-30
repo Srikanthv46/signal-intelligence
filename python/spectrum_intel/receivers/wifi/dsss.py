@@ -27,6 +27,8 @@ from scipy.signal import istft, oaconvolve, stft
 
 from spectrum_intel.core.bands_india import WIFI_24
 
+from .mac80211 import HEADER_ONLY_MIN_BYTES
+
 FS = 22e6                                   # detection rate: 2 samples per chip
 FS_DEC = 44e6                               # decoding rate: 4 samples per chip
 SPS = 2
@@ -102,19 +104,25 @@ CCK55, CCK55_BITS = _cck_codebook(2)
 
 
 # ------------------------------------------------------------------------------------------- detection
-def _candidates(y2):
+def _barker_power(y2):
+    """(c, P): the 2-sps Barker matched filter and |c|^2 as (symbols, 22 sample phases)."""
+    mf = np.repeat(BARKER[::-1], SPS)
+    c = oaconvolve(y2, mf, mode="full")[len(mf) - 1:]
+    nsym = len(c) // SYM
+    return c, (np.abs(c[:nsym * SYM]).astype(np.float64) ** 2).reshape(nsym, SYM)
+
+
+def _candidates(y2, cP=None):
     """[(sample0, sample1, peak coherence)] at the 2-sps detection rate.
 
     Per symbol m, P[m, phase] = |Barker MF|^2 summed over the last DET_K symbols. DSSS concentrates it at
     one sample phase: peak / mean over the 22 phases > DET_RATIO (noise: < 2.6 in 180 ms), whatever the
     level or the interference that adds to every phase. A run is split where its best phase moves and
     stays moved (a second PPDU on another timing), so each PPDU gets its own acquisition."""
-    mf = np.repeat(BARKER[::-1], SPS)
-    c = oaconvolve(y2, mf, mode="full")[len(mf) - 1:]
-    nsym = len(c) // SYM
+    c, P = cP if cP is not None else _barker_power(y2)
+    nsym = len(P)
     if nsym < DET_MIN_SYM:
         return []
-    P = (np.abs(c[:nsym * SYM]).astype(np.float64) ** 2).reshape(nsym, SYM)
     E = (np.abs(y2[:nsym * SYM]).astype(np.float64) ** 2).reshape(nsym, SYM).sum(1)
     Pk = np.cumsum(P, 0)
     Pk[DET_K:] -= Pk[:-DET_K].copy()
@@ -152,6 +160,102 @@ def _candidates(y2):
         for u, v in zip(cuts[:-1], cuts[1:]):
             if v - u >= DET_MIN_SYM // 2 or (u == a and v - u >= 8):
                 out.append((max(0, (u - DET_K) * SYM), v * SYM, float(rho[u:v].max())))
+    return out
+
+
+# ------------------------------------------------------------------------------------------- weak preambles
+# Below about -6 dB in-band the SFD is lost in DBPSK bit errors, but the preamble is still there. Two tests that
+# need no bit decisions (2026-12-23, low-SNR work):
+#  1. Barker energy over PRE_K = 64 symbols at each of the 22 sample phases: peak / mean > PRE_RATIO (noise max
+#     1.66 over 9 channels x 34 ms; a long-preamble beacon at -14 dB in-band: 2.15);
+#  2. the SYNC field is the 802.11 scrambler (x^7 + x^4 + 1) driven by ones (long preamble) or zeros (short): an
+#     m-sequence of period 127 (complemented for ones). The differential products D_k = s_k+1 s_k* of the Barker
+#     symbols at the dominant phase therefore follow +-t_(k+tau): |sum_W D_k t_(k+tau)|^2 / (W mean |D|^2) is
+#     exponential(1) on noise and ~ W g^2 / (1 + g)^2 on a preamble (g: symbol SNR), whatever the CFO (a constant
+#     rotation of D). Max over the 127 shifts tau and the positions: PRE_SYNC_METRIC (noise: P_fa ~ 1e-4 per region);
+#     W 52 (short preamble) needs PRE_SYNC_METRIC_SHORT: 7+ zero bytes in a payload scramble to the same m-sequence.
+#     Only the start of each Barker run (gaps <= PRE_K symbols merged) is tested: a preamble starts its PPDU.
+# Both together are the 802.11b PHY (Barker-11 at 1 Msym/s + the 802.11 scrambler on a SYNC run): reported as a
+# preamble-only detection, "-like", with the metric as evidence, when no PLCP header decodes there.
+PRE_K = 64
+PRE_RATIO = 1.8
+PRE_SYNC_W = 120                            # SYNC symbols correlated (long preamble: 128; short: 56 -> W 52)
+PRE_SYNC_W_SHORT = 52
+PRE_SYNC_METRIC_SHORT = 30.0                # W 52: runs of >= 7 zero bytes in a payload also scramble to the m-sequence
+PRE_SYNC_METRIC = 22.0                      # |corr|^2 / (W mean|D|^2): noise exp(1); P(max over a region > 22) ~ 1e-4
+
+
+def _mseq127():
+    """+-1 of the scrambler output for an all-zero input (period 127; a ones input gives its negation)."""
+    st = [1] * 7
+    out = []
+    for _ in range(127):
+        b = st[3] ^ st[6]                                  # s_k = s_(k-4) ^ s_(k-7)
+        out.append(b)
+        st = [b] + st[:6]
+    return 1.0 - 2.0 * np.array(out, float)
+
+
+_MSEQ = _mseq127()
+_MSEQ_SHIFTS = np.array([np.roll(_MSEQ, -t) for t in range(127)])     # row tau: t_((k + tau) mod 127)
+
+
+def sync_metric(s):
+    """(metric, W, k): best |SYNC m-sequence correlation|^2 / (W mean |D|^2) of Barker symbols s (one per 1 us)."""
+    if len(s) < PRE_SYNC_W_SHORT + 2:
+        return 0.0, 0, 0
+    D = s[1:] * np.conj(s[:-1])
+    n = len(D)
+    pw = float(np.mean(np.abs(D) ** 2)) + 1e-30
+    T = _MSEQ_SHIFTS[:, np.arange(n) % 127]                             # (127, n)
+    cs = np.concatenate([np.zeros((127, 1), complex), np.cumsum(T * D[None, :], axis=1)], axis=1)
+    best = (0.0, 0, 0)
+    for W in (PRE_SYNC_W, PRE_SYNC_W_SHORT):
+        if n < W:
+            continue
+        S = np.abs(cs[:, W:] - cs[:, :-W]) ** 2 / (W * pw)
+        i = np.unravel_index(int(np.argmax(S)), S.shape)
+        if S[i] > best[0]:
+            best = (float(S[i]), W, int(i[1]))
+    return best
+
+
+def weak_preambles(y2, cP=None):
+    """[(sample0, sample1, ratio, metric, W)] at the 2-sps rate: runs of the PRE_K-symbol Barker test whose start
+    holds an 802.11 SYNC (sync_metric >= PRE_SYNC_METRIC at the dominant phase or a neighbour)."""
+    c, P = cP if cP is not None else _barker_power(y2)
+    nsym = len(P)
+    if nsym < PRE_K + 8:
+        return []
+    Pk = np.cumsum(P, 0)
+    Pk[PRE_K:] -= Pk[:-PRE_K].copy()
+    Pk[:PRE_K] = 0
+    ratio = Pk.max(1) / (Pk.mean(1) + 1e-30)
+    flag = ratio > PRE_RATIO
+    out = []
+    d = np.diff(np.concatenate([[0], flag.astype(np.int8), [0]]))
+    runs = []
+    for a, b in zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)):
+        if runs and a - runs[-1][1] <= PRE_K:               # a weak PPDU's test dips and recovers: one run
+            runs[-1][1] = int(b)
+        else:
+            runs.append([int(a), int(b)])
+    for a, b in runs:
+        if b - a < 8:
+            continue
+        m = a + int(np.argmax(ratio[a:b]))
+        ph = int(np.argmax(Pk[m]))
+        lo = max(0, a - PRE_K - 16)                       # the window ended at a: the PPDU began ~PRE_K before
+        hi = min(nsym, a + 200)
+        best = (0.0, 0, 0)
+        for q in (ph - 1, ph, ph + 1):
+            s = c[(lo * SYM + q + np.arange(hi - lo) * SYM).clip(0, len(c) - 1)]
+            r = sync_metric(s)
+            if r[0] > best[0]:
+                best = r
+        need = PRE_SYNC_METRIC if best[1] == PRE_SYNC_W else PRE_SYNC_METRIC_SHORT
+        if best[0] >= need:                               # start: where the correlated SYNC window begins
+            out.append(((lo + best[2]) * SYM, b * SYM, float(ratio[a:b].max()), round(best[0], 1), best[1]))
     return out
 
 
@@ -461,6 +565,24 @@ class _Ppdu:
         rec["psdu_bytes"] = nbytes
         if nbytes < 10 or nbytes > 2400:
             return rec
+        lim = getattr(ch, "valid_end_s", None)                           # box mode: where the box's samples end
+        t_psdu = rec["start_s"] + (192e-6 if pre == "long" else 96e-6)
+        if lim is not None and t_psdu + length * 1e-6 > lim + 1e-6:
+            # the frame runs past the end of the box: decode what is inside, keep its start only when it is a
+            # self-consistent beacon / probe response (mac80211.header_only); no FCS
+            rec["truncated"] = True
+            rec["truncated_by"] = "box"
+            nb = int(max(0.0, lim - t_psdu) * rate * 1e6 / 8)
+            if nb >= HEADER_ONLY_MIN_BYTES:
+                from . import mac80211 as M
+                got, how_p, _ = self.psdu(rate, nb, e + 1 + nh, service)
+                info = M.header_only(got) if got is not None else None
+                if info is not None:
+                    rec["mac"] = info
+                    rec["fcs_ok"] = None
+                    rec["psdu_demod"] = how_p + f", first {nb} of {nbytes} bytes (header only, no FCS)"
+                    rec["mpdu_hex"] = bytes(got)[:512].hex()
+            return rec
         mpdu, how_p, nfix = self.psdu(rate, nbytes, e + 1 + nh, service)
         if mpdu is None:
             rec["truncated"] = True
@@ -697,16 +819,22 @@ def scan(ctx):
         return ctx.cache["wifi_dsss"]
     cap = ctx.cap
     lo, hi = cap.fc - 0.47 * cap.fs, cap.fc + 0.47 * cap.fs
-    cands = []
-    for chan, f in WIFI_24.items():
+    cands, weak = [], []
+    table = ctx.cache.get("wifi_dsss_channels") or WIFI_24     # box mode: only the channels the box covers
+    for chan, f in table.items():
         # a channel whose centre is in the band: at least half the Barker main lobe is captured, and DSSS
         # decodes from a partial band (2026-12-06 review: ch1 / ch11 beacons at the edges of a 2440 MHz block
         # were missed while the whole +-9 MHz was required)
         if not lo <= f <= hi:
             continue
         y2, ofs2 = ctx.ch.slice(f, 11e6, FS)
-        for a, b, rho in _candidates(y2):
+        cP = _barker_power(y2)
+        for a, b, rho in _candidates(y2, cP):
             cands.append((rho, chan, f, a / ofs2, b / ofs2))
+        for a, b, ratio, metric, w in weak_preambles(y2, cP):
+            weak.append(dict(channel=chan, ch_freq_mhz=round(f / 1e6, 3), t0=a / ofs2, t1=b / ofs2,
+                             barker_ratio=round(ratio, 2), sync_metric=metric,
+                             preamble="long" if w == PRE_SYNC_W else "short"))
     cands.sort(key=lambda c: -c[0])                     # strongest first: the true channel wins dedup
     chans, pk = {}, []
 
@@ -726,6 +854,9 @@ def scan(ctx):
         if chan not in chans:
             y4, ofs4 = ctx.ch.slice(f, 11e6, FS_DEC)
             chans[chan] = _Chan(y4, ofs4, f)
+            bx = ctx.cache.get("box")
+            if bx:                                                        # box mode: samples end here (padding after)
+                chans[chan].valid_end_s = bx["pad_s"] + bx["duration_s"]
         ch = chans[chan]
 
         def skip(ts, amp, chan=chan):                   # a PPDU also correlates on neighbouring channels:
@@ -776,6 +907,16 @@ def scan(ctx):
             continue
         regions.append({"t0": t0, "t1": t1, "channel": chan, "ch_freq_mhz": round(f / 1e6, 3),
                         "coherence": round(rho, 3)})
+    # weak preambles (802.11 SYNC under Barker spreading) that no PLCP-header-valid PPDU explains: one per PPDU,
+    # the channel with the highest SYNC metric among those within +-3 channels
+    pre = []
+    for w in sorted(weak, key=lambda w: -w["sync_metric"]):
+        if any(abs(c - w["channel"]) <= 3 and w["t0"] < e + 20e-6 and w["t1"] > s0 - 20e-6 for c, s0, e in spans):
+            continue
+        if any(abs(q["channel"] - w["channel"]) <= 3 and abs(q["t0"] - w["t0"]) < 60e-6 for q in pre):
+            continue
+        pre.append(w)
+    ctx.cache["wifi_dsss_preambles"] = sorted(pre, key=lambda w: w["t0"])
     ctx.cache["wifi_dsss"] = out
     ctx.cache["wifi_dsss_candidates"] = len(cands)
     ctx.cache["wifi_dsss_unexplained"] = regions

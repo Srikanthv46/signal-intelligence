@@ -206,6 +206,12 @@ std::vector<std::pair<double, std::vector<uint8_t>>> demod_impl(const cfvec& y, 
 
 const std::vector<uint8_t>& whiten_pn9_msb() { return whiten()[1].second; }
 
+const std::vector<std::pair<std::string, std::vector<uint8_t>>>& whitenings() {
+  static const std::vector<std::pair<std::string, std::vector<uint8_t>>> w = {
+      {whiten()[0].first, whiten()[0].second}, {whiten()[1].first, whiten()[1].second}};
+  return w;
+}
+
 Json sik_try_decode(const cfvec& y, double ofs, double rate) {
   if (y.size() < 3) return nullptr;
   const double sps = ofs / rate;

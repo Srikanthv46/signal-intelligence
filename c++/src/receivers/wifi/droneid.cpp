@@ -3,7 +3,9 @@
 
 #include <cmath>
 #include <cstring>
+#include <cctype>
 #include <map>
+#include <set>
 #include <regex>
 #include <utility>
 
@@ -268,12 +270,15 @@ const std::vector<Pattern>& ssid_patterns() {
       {std::regex(R"(^cgo3p?_)"), "Yuneec CGO3 camera video link (Typhoon Q500 4K / Typhoon H)"},
       {std::regex(R"(^(typhoon|yuneec)[_-])"), "Yuneec"},
       {std::regex(R"(^(hubsan|h501|h107))"), "Hubsan"},
+      {std::regex(R"(^skydio ?2\+?[_-])"), "Skydio 2 / 2+"},  // CDRF 2026-12-20: "Skydio2-<4 chars>"
       {std::regex(R"(^skydio[_-])"), "Skydio"},
       {std::regex(R"(^(fimi|xiaomi[_-]fimi)[_-])"), "FIMI"},
       {std::regex(R"(^(openhd|wfb|wifibroadcast))"), "open-source FPV link (OpenHD / wfb-ng)"},
       // PLAN W3 (research file 18): vendor-documented default hotspot names
       {std::regex(R"(^rmtt-)"), "DJI RoboMaster TT (Tello Talent)"},
       {std::regex(R"(^holystone ?fpv)"), "Holy Stone (Wi-Fi FPV: HS720 / HS100 series)"},
+      {std::regex(R"(^holystone ?eis)"), "Holy Stone EIS camera drone (HS720E class, 5 GHz Wi-Fi FPV)"},
+      {std::regex(R"(^ruko[_-]gim)"), "Ruko F11 GIM (gimbal camera drone, 5 GHz Wi-Fi FPV)"},  // CDRF 2026-12-20
       {std::regex(R"(^ruko[_-]f11)"), "Ruko F11"},
       {std::regex(R"(^ruko[_-])"), "Ruko"},
       {std::regex(R"(^wifi-720p-)"), "toy Wi-Fi FPV drone (Eachine E58 class)"},
@@ -354,6 +359,22 @@ std::string summary(const Json& rid) {
   std::string out;
   for (size_t i = 0; i < s.size(); ++i) out += (i ? " " : "") + s[i];
   return out;
+}
+
+std::vector<std::string> remote_id_macs(const std::vector<const Json*>& macs) {
+  static const char* const kKeys[] = {"ta", "sa", "addr2", "addr2_ta", "bssid", "addr3"};
+  std::set<std::string> out;
+  for (const Json* m : macs) {
+    if (!m->is_object() || !truthy(jget(*m, "remote_id"))) continue;
+    for (const char* k : kKeys) {
+      const Json& v = jget(*m, k);
+      if (!v.is_string() || v.get<std::string>().empty()) continue;
+      std::string x = v.get<std::string>();
+      for (auto& c : x) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      out.insert(x);
+    }
+  }
+  return {out.begin(), out.end()};
 }
 
 }  // namespace si::rx::wifi::droneid

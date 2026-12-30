@@ -44,7 +44,7 @@ import json, math, os
 from dataclasses import dataclass, asdict, field
 from fractions import Fraction
 import numpy as np
-from scipy.signal import resample_poly
+from scipy.signal import firwin, resample_poly
 
 FS_WIFI = 20e6
 
@@ -239,6 +239,73 @@ def parse_he_sig_a(bits, lsig_length):
 
 
 # ============================================================== channels
+# A channel may lose up to this much of its 16.6 MHz to the capture edge (erased subcarriers; the
+# K=7 code corrects around them). 6.5 MHz keeps a channel 28 MHz off the capture centre at
+# 61.44 MSps (e.g. ch1 2412 at fc 2440: 6.4 MHz, 21 of 52 subcarriers out), which decodes
+# RTS / CTS / Block-Ack with FCS ok (review 2026-12-23, WIFI_ON_MINI_PRO_4 box U1).
+MAX_MISSING_HZ = 6.5e6
+# Half-band L-STF rescue (WifiDetector._half_band_runs): shift by +-5 MHz (16 x 5 MHz / 20 MSps = 4
+# turns, so the lag-16 phase and the coarse CFO are unchanged) and low-pass to +-5 MHz.
+HALF_SHIFT_HZ = 5e6
+HALF_RISE_DB = 1.5
+HALF_FULL_M = 0.75      # plateaus below this (formerly the detection threshold) may get the half-band rescue
+HALF_ASYM = 0.2         # clean-half metric minus covered-half metric
+# A weak plateau (mean metric < HALF_FULL_M) on a standard channel must have a plausible CFO: 802.11 allows +-20 ppm
+# per station (+-40 ppm between two), plus the receiver's own error (Pluto ~10 ppm) -> 60 ppm of the channel
+# frequency. 802.11b DSSS bursts raise many weak lag-16 plateaus with CFOs of +-300 kHz at 2.4 GHz; one of them passed
+# the L-SIG checks as "54 Mb/s, 1.9 dB, CFO 261 kHz" (D_20251119-183758, 2026-12-23). The coarse gate skips the LTF
+# search when even the fine correction (+-156 kHz) cannot bring the CFO into range. Off-grid / time-scaled channels
+# (ch None or not standard) are not gated.
+WEAK_MAX_CFO_PPM = 60.0
+_HALF_TAPS = firwin(63, 5e6, fs=20e6)
+
+# Low-SNR channel estimate (2026-12-23): the L-LTF pair gives H per subcarrier with noise variance sigma^2/2.
+# Averaging over 2w+1 neighbours (linear phase removed) cuts that by up to 10log10(2w+1) dB on a channel that is
+# flat over them. w is the largest width whose residual |H - H_w|^2 stays within SMOOTH_TOL x the noise-only
+# expectation sigma^2/2 (1 - 1/(2w+1)) measured from the same LTF pair, so a frequency-selective channel at high
+# SNR keeps w = 0 (bit-identical to before) and a weak, flat one gets w up to 8 (+12 dB estimation SNR).
+SMOOTH_WIDTHS = (1, 2, 3, 4, 6, 8)
+SMOOTH_TOL = 1.3
+LSIG_BPSK_CPE = True
+# L-STF plateau detection (2026-12-23 low-SNR work): 0.75 / 4 dB above the floor lost every PPDU below ~5 dB in-band;
+# the metric of a preamble is ~SNR/(1+SNR) (0.5 at 0 dB, 0.39 at -2 dB) while noise over the 48-sample window stays
+# under 0.4 (3 noise blocks x 11 channels: no plateau >= 50 samples). L-SIG parity / rate / tail / bit agreement and
+# the LTF stay the acceptance tests, so the lower trigger adds attempts, not false PPDUs.
+STF_THRESH = 0.4
+POWER_MARGIN_DB = 1.5
+
+
+def smooth_h(H, sc, sigma2):
+    """(H smoothed over the widest admissible window, width). H (64,), sc the used subcarriers, sigma2 the
+    per-subcarrier noise variance of ONE LTF symbol (H's own noise variance is sigma2 / 2)."""
+    sc = np.sort(np.asarray(sc))
+    if len(sc) < 8 or not np.isfinite(sigma2) or sigma2 <= 0:
+        return H, 0
+    b = _bins(sc)
+    v = H[b]
+    step = np.diff(sc)
+    tau = np.angle(np.sum(v[1:] * np.conj(v[:-1]) * (step == 1)))     # delay: phase per subcarrier
+    g = v * np.exp(-1j * tau * sc)
+    c = np.concatenate([[0], np.cumsum(g)])
+    n = len(g)
+    best, bw = None, 0
+    for w in SMOOTH_WIDTHS:
+        if 2 * w + 1 > n // 2:
+            break
+        i = np.arange(n)
+        lo, hi = np.maximum(i - w, 0), np.minimum(i + w + 1, n)
+        gs = (c[hi] - c[lo]) / (hi - lo)
+        resid = float(np.mean(np.abs(g - gs) ** 2))
+        if resid > SMOOTH_TOL * sigma2 / 2 * (1 - 1 / (2 * w + 1)):
+            break
+        best, bw = gs, w
+    if best is None:
+        return H, 0
+    out = H.copy()
+    out[b] = best * np.exp(1j * tau * sc)
+    return out, bw
+
+
 def _all_channels():
     c = [(f"2g{ch}", ch, 2484e6 if ch == 14 else 2407e6 + 5e6 * ch) for ch in range(1, 15)]
     c += [(f"5g{ch}", ch, 5000e6 + 5e6 * ch) for ch in [*range(36, 65, 4), *range(100, 145, 4), *range(149, 178, 4)]]
@@ -246,7 +313,7 @@ def _all_channels():
     return c
 
 
-def channel_plan(fc_hz, fs_hz, usable_bw_hz, allow_partial=True, max_missing_hz=6e6):
+def channel_plan(fc_hz, fs_hz, usable_bw_hz, allow_partial=True, max_missing_hz=MAX_MISSING_HZ):
     """20 MHz Wi-Fi channels inside the capture. With allow_partial, channels
     whose edge falls outside the usable band by up to max_missing_hz are kept;
     the missing subcarriers are erased and the K=7 code corrects around them."""
@@ -258,7 +325,7 @@ def channel_plan(fc_hz, fs_hz, usable_bw_hz, allow_partial=True, max_missing_hz=
             for n, c, f in cands if abs(f - fc_hz) + 8.4e6 <= half + spill]
 
 
-def scan_plan(fc_hz, fs_hz, usable_bw_hz, step_hz=1e6, max_missing_hz=6e6):
+def scan_plan(fc_hz, fs_hz, usable_bw_hz, step_hz=1e6, max_missing_hz=MAX_MISSING_HZ):
     """Blind scan: candidate 20 MHz centres every step_hz across the capture.
     The STF CFO estimator is unambiguous to +/-625 kHz, so a 1 MHz grid
     reaches a Wi-Fi signal at ANY centre frequency, standard channel or not."""
@@ -380,6 +447,38 @@ def wide_center(ch_name, bw_mhz):
     return None
 
 
+_FAST_PLANS = {}
+
+
+def _smooth_size(m, pmax=97):
+    """Largest prime factor <= pmax (pocketfft stays fast; 1998848-sample sweep blocks need 61)."""
+    p = 2
+    while p <= pmax and m > 1:
+        while m % p == 0:
+            m //= p
+        p += 1
+    return m == 1
+
+
+def _fast_plan(n, fs):
+    """(M1, u, d): inverse-FFT size and resample_poly ratio for WifiDetector.baseband's FFT path, or None when
+    no small ratio gives an integer, FFT-friendly M1 (then the direct path is used)."""
+    key = (n, float(fs))
+    if key not in _FAST_PLANS:
+        best = None
+        base = Fraction(FS_WIFI) * n / Fraction(fs).limit_denominator(10 ** 6)
+        for u in range(1, 17):
+            for d in range(u, 2 * u + 1):
+                m = base * d / u
+                if m.denominator != 1 or m > n or not _smooth_size(int(m)):
+                    continue
+                cost = int(m) * (1 + (0 if u == d else 0.6 + 0.02 * d))
+                if Fraction(u, d) == Fraction(u, d).limit_denominator(16) and (best is None or cost < best[0]):
+                    best = (cost, int(m), u, d)
+        _FAST_PLANS[key] = None if best is None or best[1] >= n else best[1:]     # no rate reduction: direct
+    return _FAST_PLANS[key]
+
+
 # ============================================================== records
 @dataclass
 class Packet:
@@ -410,11 +509,16 @@ class Packet:
 
 # ============================================================== receiver
 class WifiDetector:
-    def __init__(self, fs, fc, usable_bw=60e6, stf_thresh=0.75, min_plateau=50,
-                 power_margin_db=4.0, channels=None, min_bit_agreement=0.85, strong_agreement=0.90,
-                 end_tol_us=5.0, scan_step_hz=None):
+    def __init__(self, fs, fc, usable_bw=60e6, stf_thresh=STF_THRESH, min_plateau=50,
+                 power_margin_db=POWER_MARGIN_DB, channels=None, min_bit_agreement=0.85, strong_agreement=0.90,
+                 end_tol_us=5.0, scan_step_hz=None, half_band=True, near_thresh=0.55, gate_power=True):
         self.fs, self.fc = fs, fc
+        # gate_power=False (box mode): the caller's detection already says a burst is there and a box holds no
+        # noise-only stretch, so its 10th-percentile power is the burst itself; every PPDU still needs the L-STF
+        # plateau and a parity-checked, bit-agreeing L-SIG or a CRC-valid HT/VHT/HE-SIG
+        self.gate_power = gate_power
         self.stf_thresh, self.min_plateau = stf_thresh, min_plateau
+        self.half_band, self.near_thresh = half_band, near_thresh
         # fraction of received L-SIG coded bits consistent with the decoded word
         self.min_bit_agreement = min_bit_agreement
         self.rejects = []                           # preambles found but not decodable
@@ -432,44 +536,144 @@ class WifiDetector:
         self.ratio = fs / FS_WIFI                      # capture samples per 20 MSps sample
 
     # ---------------------------------------------------------- per channel
-    def baseband(self, x, offset_hz):
-        n = np.arange(len(x))
-        y = x * np.exp(-2j * np.pi * offset_hz / self.fs * n).astype(np.complex64)
-        return resample_poly(y, self.up, self.down).astype(np.complex128)
+    def baseband(self, x, offset_hz, X=None):
+        """The 20 MHz channel at offset_hz as 20 MSps complex baseband. Fast path (2026-12-23): bins of the block
+        FFT (X, e.g. core.dsp.Channelizer.X, or computed once and cached) around the channel, inverse FFT at an
+        intermediate rate R1 = 20 MSps x d/u (22.5 MSps for 2^21 samples at 61.44 MSps) where M1 = n R1 / fs is an
+        integer, then resample_poly(u, d) to 20 MSps (its low-pass at 10 MHz, as before). Same length and scale as
+        the direct path (mix + resample_poly(up, down) of the whole block; correlation 1.0000), ~2-3x faster per
+        channel. The centre's offset from its FFT bin (<= fs / 2n) is removed at the intermediate rate."""
+        plan = _fast_plan(len(x), self.fs)
+        if plan is None:
+            n = np.arange(len(x))
+            y = x * np.exp(-2j * np.pi * offset_hz / self.fs * n).astype(np.complex64)
+            return resample_poly(y, self.up, self.down).astype(np.complex128)
+        M1, u, d = plan
+        if X is None:
+            if getattr(self, "_X_of", None) is not x:
+                from scipy import fft as sfft
+                self._X, self._X_of = sfft.fft(np.asarray(x, np.complex64), workers=-1), x
+            X = self._X
+        n = len(x)
+        k0 = int(round(offset_hz / self.fs * n))
+        h = M1 // 2
+        Y = np.empty(M1, np.complex64)
+        idx = (k0 + np.arange(-h, M1 - h)) % n
+        Y[np.arange(-h, M1 - h) % M1] = X[idx]
+        from scipy import fft as sfft
+        y = sfft.ifft(Y, workers=-1) * np.float32(M1 / n)
+        res = offset_hz - k0 * self.fs / n                  # the centre's distance from its bin (<= df / 2)
+        if abs(res) > 1e-3:
+            y *= np.exp(-2j * np.pi * (res / (M1 * self.fs / n)) * np.arange(M1)).astype(np.complex64)
+        if u != d:
+            y = resample_poly(y, u, d)
+        return y.astype(np.complex128)
 
     @staticmethod
     def stf_metric(r, L=48, D=16):
         c = r[:-D] * np.conj(r[D:])
         e = np.abs(r[D:]) ** 2
-        P = np.convolve(c, np.ones(L), "valid")
-        R = np.convolve(e, np.ones(L), "valid")
+        cc = np.concatenate([[0], np.cumsum(c)])         # running sums: O(n), not an L-tap convolution
+        ce = np.concatenate([[0.0], np.cumsum(e)])
+        P = cc[L:] - cc[:-L]
+        R = np.maximum(ce[L:] - ce[:-L], 0.0)
         return P, R
+
+    @staticmethod
+    def _runs(mask):
+        d = np.diff(np.concatenate([[0], mask.astype(np.int8), [0]]))
+        return np.where(d == 1)[0], np.where(d == -1)[0]
+
+    def _half_band_at(self, x20, s0, e0):
+        """Rescue a preamble that a signal in one half of the channel hides.
+        The L-STF has tones on both sides of DC, so each 10 MHz half is 0.8 us periodic on its own.
+        A narrowband signal under one half (a hopping link, a neighbour's skirt) adds non-periodic
+        power and pulls the full-band metric below stf_thresh; the clean half still reaches ~1.
+        Called only on a near-miss plateau (near_thresh < M, >= min_plateau long, clear of full-band
+        plateaus and of decoded PPDUs), on a short window around it.
+        The +-5 MHz shift moves the lag-16 correlation phase by exactly 4 turns, so P keeps the CFO.
+        -> (s, e, P, M) in x20 indices, or None."""
+        n = len(x20)
+        a, b = max(0, s0 - 160), min(n, e0 + 160)
+        seg = x20[a:b]
+        k = np.arange(a, b)
+        halves = []
+        for sgn in (1, -1):                            # +1: lower half, -1: upper half
+            y = np.convolve(seg * np.exp(sgn * 2j * np.pi * HALF_SHIFT_HZ / FS_WIFI * k), _HALF_TAPS, "same")
+            Ph, Rh = self.stf_metric(y)
+            halves.append((Ph, np.abs(Ph) / (Rh + 1e-20)))
+        best = None
+        for i, (Ph, Mh) in enumerate(halves):
+            other = halves[1 - i][1]
+            hs, he = self._runs(Mh > max(self.stf_thresh, HALF_FULL_M))
+            for p, q in zip(hs, he):
+                m = float(Mh[p:q].mean())
+                # only when the other half is the one covered: a weak but clean preamble has both halves
+                # alike (low SNR, not interference) and stays with the full-band detector
+                if q - p >= self.min_plateau and m - float(other[p:q].mean()) >= HALF_ASYM and \
+                        (best is None or m > best[0]):
+                    best = (m, p, q, Ph, Mh)
+        if best is None:
+            return None
+        _, p, q, Ph, Mh = best
+        PP = np.zeros(n, complex); MM = np.zeros(n)
+        PP[a + p:a + q], MM[a + p:a + q] = Ph[p:q], Mh[p:q]
+        return a + p, a + q, PP, MM
 
     def detect_channel(self, x20, chan):
         P, R = self.stf_metric(x20)
         M = np.abs(P) / (R + 1e-20)
         pwr = R / 48
         floor = np.percentile(pwr, 10)
-        ok = (M > self.stf_thresh) & (pwr > floor * self.power_margin)
-        d = np.diff(np.concatenate([[0], ok.astype(np.int8), [0]]))
-        starts, ends = np.where(d == 1)[0], np.where(d == -1)[0]
-
+        if self.gate_power:
+            live = pwr > floor * self.power_margin
+        else:
+            # box mode: the burst is given; only the zero padding around the box is not live (there the STF metric
+            # is 0/0 and would show false plateaus)
+            on = pwr[pwr > 0]
+            live = pwr > (1e-4 * float(np.median(on)) if len(on) else np.inf)
+        starts, ends = self._runs((M > self.stf_thresh) & live)
+        cands = [(s0, e0) for s0, e0 in zip(starts, ends) if e0 - s0 >= self.min_plateau]
+        rise = 10 ** (HALF_RISE_DB / 10)
         pkts, busy_until = [], -1
-        for s0, e0 in zip(starts, ends):
-            if e0 - s0 < self.min_plateau or s0 < busy_until:
+        for s0, e0 in cands:
+            if s0 < busy_until:
                 continue
-            pk = self._decode_at(x20, s0, e0, P, M, floor, chan)
+            n_rej = len(self.rejects)
+            weak = float(M[s0:e0].mean()) < HALF_FULL_M
+            pk = None
+            # Half-band rescue first on a weak plateau (below HALF_FULL_M, formerly the detection threshold) where
+            # power steps up from just before it (a preamble starts a PPDU: cheap gate): a signal under one half of
+            # the channel pulls the full-band metric down and biases its CFO; _half_band_at returns a plateau only
+            # when one half is clearly cleaner than the other, so a weak but clean preamble goes to the full band.
+            if weak and self.half_band and s0 >= 260 and s0 + 100 <= len(pwr) and \
+                    float(M[s0:e0].max()) > self.near_thresh and \
+                    pwr[s0:s0 + 100].mean() > rise * pwr[s0 - 260:s0 - 60].mean():
+                hb = self._half_band_at(x20, s0, e0)
+                if hb is not None:
+                    pk = self._decode_at(x20, hb[0], hb[1], hb[2], hb[3], floor, chan)
+                    if pk is not None:
+                        pk["extra"]["stf_half_band"] = True
+                    del self.rejects[n_rej:]             # the rescue adds decodes only, never undecodable bursts
+            if pk is None:
+                pk = self._decode_at(x20, s0, e0, P, M, floor, chan)
+            if pk is None and weak:
+                del self.rejects[n_rej:]   # a weak plateau that does not decode is not counted as a preamble
             if pk is not None:
                 pkts.append(pk)
                 busy_until = pk["_end20"] - 8            # allow a new PPDU right after this one
         return pkts
 
-    # ---------------------------------------------------------- preamble decode
     def _decode_at(self, r, s0, e0, P, M, noise_pwr, chan):
         n = len(r)
         cfo_c = -np.angle(np.mean(P[s0:e0])) / (2 * np.pi * 16) * FS_WIFI    # coarse CFO
         self._cur = dict(freq_hz=chan["freq_hz"], cfo=cfo_c, stf=float(M[s0:e0].mean()),
                          plateau=int(e0 - s0), s0=int(s0))
+        max_cfo = None
+        if self._cur["stf"] < HALF_FULL_M and chan.get("ch") is not None and chan.get("standard", True):
+            max_cfo = WEAK_MAX_CFO_PPM * 1e-6 * chan["freq_hz"]
+            if abs(cfo_c) > max_cfo + FS_WIFI / 128:
+                return None
         # L-LTF fine timing: search where T1 should be (~ STF start + 192)
         lo, hi = s0 + 100, min(s0 + 330, n - 700)
         if hi <= lo:
@@ -487,7 +691,9 @@ class WifiDetector:
         dph = cfo_c
         a = r[t1:t1 + 64] * np.exp(-2j * np.pi * cfo_c / FS_WIFI * np.arange(t1, t1 + 64))
         b = r[t1 + 64:t1 + 128] * np.exp(-2j * np.pi * cfo_c / FS_WIFI * np.arange(t1 + 64, t1 + 128))
-        cfo = cfo_c - np.angle(np.sum(b * np.conj(a))) / (2 * np.pi * 64) * FS_WIFI
+        cfo = cfo_c + np.angle(np.sum(b * np.conj(a))) / (2 * np.pi * 64) * FS_WIFI
+        if max_cfo is not None and abs(cfo) > max_cfo:
+            return None
 
         if start + 560 + 16 > n:
             return None
@@ -504,6 +710,8 @@ class WifiDetector:
         good_sc = USED_SC[np.abs(sc_f) <= chan.get("usable_half_hz", 1e12) - 0.4e6]
         used = _bins(good_sc)
         H = np.full(64, np.inf, complex); H[used] = (Y1[used] + Y2[used]) / 2 / L[used]
+        sig = np.mean(np.abs(H[used]) ** 2)
+        H, h_w = smooth_h(H, good_sc, float(np.mean(np.abs(Y1[used] - Y2[used]) ** 2) / 2))
         # A real L-LTF spreads energy over all 52 subcarriers; a CW tone (which also
         # fools the STF detector -- it is periodic at every lag) puts it in 1-2 bins.
         pw = np.abs((Y1[used] + Y2[used]) / 2) ** 2 + 1e-20
@@ -514,15 +722,15 @@ class WifiDetector:
         # measured -- not assumed away. Light smoothing, floored for stability.
         nk = np.zeros(64); nk[used] = np.abs(Y1[used] - Y2[used]) ** 2 / 2
         order = np.argsort(good_sc)
-        nsm = np.convolve(nk[used][order], np.ones(3) / 3, "same")
+        nw = max(3, 2 * h_w + 1)                     # noise shape: as smooth as the channel allows
+        nsm = np.convolve(nk[used][order], np.ones(nw) / nw, "same")
         nk_s = np.zeros(64); nk_s[used[order]] = np.maximum(nsm, np.median(nsm) * 0.5)
         noise = float(np.median(nk[used]))
-        sig = np.mean(np.abs(H[used]) ** 2)
         snr_db = 10 * np.log10(max(sig / max(noise, 1e-20), 1e-3))
         W_rel = np.zeros(64); W_rel[used] = np.abs(H[used]) ** 2 / nk_s[used]     # per-subcarrier SNR
         W_rel[used] = np.minimum(W_rel[used], np.median(W_rel[used]) * 4)          # cap over-confident bins
 
-        def equalize(off, n_sym):
+        def equalize(off, n_sym, bpsk=False):
             Y = fft_at(off)
             Z = np.zeros(64, complex); Z[used] = Y[used] / H[used]   # erased bins stay 0
             pb = _bins(PILOT_SC)
@@ -535,6 +743,12 @@ class WifiDetector:
                 err[~live] = -1
                 w[np.argmax(err)] = 0 if err.max() > 0.8 else w[np.argmax(err)]
             ph = np.angle(np.sum(w * pil))                           # reliability-weighted CPE
+            if bpsk:
+                # a BPSK symbol (L-SIG): every subcarrier squared carries 2 x the phase, 52 instead of 4
+                # estimates (low SNR: pilot-only CPE has ~0.35 rad noise at 0 dB); the pilots pick the branch
+                # (ph2 or ph2 + pi). The data weight stays |H|^2 / noise (squaring: SNR-weighted).
+                ph2 = 0.5 * np.angle(np.sum(W_rel[used] * Z[used] ** 2))   # pilots are BPSK too
+                ph = ph2 if np.cos(ph - ph2) >= 0 else ph2 + np.pi
             return Z * np.exp(-1j * ph)
 
         def data_soft(Z, qbpsk=False):
@@ -564,7 +778,7 @@ class WifiDetector:
             return np.concatenate(soft)
 
         # ---- L-SIG
-        Zs = equalize(336, 0)
+        Zs = equalize(336, 0, bpsk=LSIG_BPSK_CPE)
         soft0 = data_soft(Zs)
         lbits = viterbi(soft0)
         rate_bits = tuple(lbits[0:4])
@@ -623,6 +837,7 @@ class WifiDetector:
                     mcs = _bits_to_int(bits[28:32])
                     gid = _bits_to_int(bits[4:10])
                     extra.update(nsts_su=_bits_to_int(bits[10:13]) + 1, short_gi=int(bits[24]),
+                                 sgi_disambiguation=int(bits[25]), ldpc_extra=int(bits[27]),
                                  ldpc=int(bits[26]), stbc=int(bits[3]), group_id=gid,
                                  beamformed=int(bits[32]), txop_ps_not_allowed=int(bits[22]))
                     # Group ID 0 / 63 is single-user; then B13-B21 are the Partial AID, which names
@@ -646,7 +861,7 @@ class WifiDetector:
         extra["lsig_bit_agreement"] = round(agree, 3)
         extra["erased_subcarriers"] = int(52 - len(used))
         rx = dict(start=start, cfo=cfo, back=back, used=used, H=H, W_rel=W_rel,
-                  good_sc=good_sc, r=r, nk=nk_s, noise=noise)  # state a payload decoder needs
+                  good_sc=good_sc, r=r, nk=nk_s, noise=noise, snr_lin=float(10 ** (snr_db / 10)), h_smooth=h_w)  # state a payload decoder needs
         return dict(_start20=start, _end20=end20, dur_us=dur_us, fmt=fmt, mbps=mbps, length=length,
                     bw=bw, mcs=mcs, crc_ok=crc_ok, snr=snr_db, cfo=cfo, stf=float(M[s0:e0].mean()),
                     guess=guess, extra=extra, noise_pwr=noise_pwr, _rx=rx)
@@ -669,16 +884,26 @@ class WifiDetector:
         return None if idx.size == 0 else (a + idx[0]) / FS_WIFI * 1e6
 
     # ---------------------------------------------------------- driver
-    def run(self, x):
+    def run(self, x, X=None, valid_end=None):
+        """valid_end (box mode): the sample index where the box's own samples end (zeros follow); a PPDU whose
+        L-SIG runs past it is truncated by the box, as one past the end of a block is."""
         out = []
         n_cap = len(x)
+        n_valid = n_cap if valid_end is None else min(int(valid_end), n_cap)
         for chan in self.channels:
-            x20 = self.baseband(x, chan["offset_hz"])
+            x20 = self.baseband(x, chan["offset_hz"], X)
             for d in self.detect_channel(x20, chan):
                 s = int(round(d["_start20"] * self.ratio))
                 e = int(round(d["_end20"] * self.ratio))
-                trunc = e > n_cap
+                trunc = e > n_valid
                 bw = d["bw"]
+                if not self.gate_power:
+                    # box mode: no noise-only stretch to take a floor from; the receiver's own SNR (from the two
+                    # L-LTF symbols) and the preamble power give the noise level the energy-end check needs
+                    a20 = int(d["_start20"])
+                    pre = float(np.mean(np.abs(x20[a20:a20 + 320]) ** 2)) if a20 + 320 <= len(x20) else 0.0
+                    if pre > 0:
+                        d["noise_pwr"] = pre / (1 + 10 ** (float(d["snr"]) / 10))
                 cen = wide_center(chan["name"], bw) or (chan["freq_hz"] + d["cfo"])
                 half = {20: 8.3e6, 40: 18.1e6, 80: 38.1e6, 160: 78.1e6}[bw]
                 ch_lo, ch_hi = self.fc - self.fs / 2, self.fc + self.fs / 2
@@ -730,7 +955,23 @@ class WifiDetector:
         if ag >= self.min_bit_agreement and end_ok:
             p.extra["evidence"] = "lsig+energy"
             return True
+        if ag >= self.min_bit_agreement and p.fmt == "NON_HT" and self._fcs_vouches(p):
+            # low SNR (2026-12-23): the energy envelope is lost in the noise, but a payload that passes its
+            # CRC-32 FCS proves the L-SIG (rate and length) it was decoded with
+            p.extra["evidence"] = "lsig+fcs"
+            return True
         return False
+
+    @staticmethod
+    def _fcs_vouches(p):
+        rx = p.extra.get("_rx")
+        if not rx or rx[0] is None or p.lsig_length < 14:
+            return False
+        from . import payload as WP
+        try:
+            return bool(WP.decode_nonht_payload(rx[0], p.lsig_rate_mbps, p.lsig_length, rx[1], rx[2])[1])
+        except Exception:                                   # noqa: BLE001 -- truncated PPDU etc.: no vouch
+            return False
 
     @staticmethod
     def _merge_grid(pkts, tol_us=1.0, tol_mhz=2.5):

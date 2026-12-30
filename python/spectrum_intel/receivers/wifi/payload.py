@@ -173,6 +173,29 @@ def parse_mac(mpdu):
 
 
 # ---------------------------------------------------------------- data-plane decode
+CPE_SMOOTH_MAX = 4              # symbols each side
+CPE_SMOOTH_SNR = 10 ** (12 / 10)   # above this L-LTF SNR the 4 pilots alone are precise: no smoothing
+
+
+def smooth_cpe(c, snr_lin=None):
+    """Per-symbol pilot CPE phasors c (n_sym,) -> smoothed phasors. Four pilots per symbol give ~0.35 rad of phase
+    noise at 0 dB; the CPE moves slowly (residual CFO ramp + oscillator phase noise), so at low SNR it is averaged
+    over +-K symbols after removing the PPDU's mean phase ramp (the residual CFO), K shrinking with SNR (none above
+    CPE_SMOOTH_SNR, where tracking fast phase noise matters more). 2026-12-23, low-SNR work."""
+    n = len(c)
+    if n < 3 or snr_lin is None or snr_lin >= CPE_SMOOTH_SNR:
+        return c
+    K = int(min(CPE_SMOOTH_MAX, max(1, round(CPE_SMOOTH_MAX * (1 - 10 * np.log10(max(snr_lin, 1e-3)) / 12)))))
+    u = c / (np.abs(c) + 1e-30)
+    d = np.angle(np.sum(u[1:] * np.conj(u[:-1])))                 # mean phase step per symbol
+    ramp = np.exp(1j * d * np.arange(n))
+    v = c * np.conj(ramp)
+    cs = np.concatenate([[0], np.cumsum(v)])
+    i = np.arange(n)
+    lo, hi = np.maximum(i - K, 0), np.minimum(i + K + 1, n)
+    return (cs[hi] - cs[lo]) * ramp
+
+
 def decode_nonht_payload(rx, rate_mbps, length, chan_offset_hz, usable_half_hz):
     """Reuse the detector's per-packet state to demodulate and decode all data
     OFDM symbols of a non-HT PPDU. Returns (mpdu_bytes, fcs_ok, seed, info)."""
@@ -220,6 +243,7 @@ def decode_nonht_payload(rx, rate_mbps, length, chan_offset_hz, usable_half_hz):
         Z = np.zeros(64, complex); Z[used] = Y[used] / H[used]
         Zsym.append(Z)
     all_soft = []
+    cpe = []
     for k in range(n_sym):
         Z = Zsym[k]
         pil = Z[pb] / (W.PILOT_BASE * W.PILOT_POL[(k + 1) % 127])
@@ -229,8 +253,10 @@ def decode_nonht_payload(rx, rate_mbps, length, chan_offset_hz, usable_half_hz):
             err = np.abs(pil * np.exp(-1j * ph0) - 1); err[~live] = -1
             if err.max() > 0.8:
                 w[np.argmax(err)] = 0
-        ph = np.angle(np.sum(w * pil))                             # reliability-weighted CPE
-        Z = Z * np.exp(-1j * ph)
+        cpe.append(np.sum(w * pil))                                # reliability-weighted CPE phasor
+    cpe = smooth_cpe(np.asarray(cpe, complex), rx.get("snr_lin"))
+    for k in range(n_sym):
+        Z = Zsym[k] * np.exp(-1j * np.angle(cpe[k]))
         d = Z[data_bins]
         conf = W_rel[data_bins]
         # soft demap per data subcarrier -> (48, nbpsc) LLRs, scaled by SC confidence
@@ -359,10 +385,65 @@ HT_PILOT_PSI = {1: np.array([[1, 1, 1, -1]]), 2: np.array([[1, 1, -1, -1], [1, -
 HT_LTF_P = np.array([[1, -1], [1, 1]])        # HT-LTF n of space-time stream i is multiplied by P[i, n]
 
 
-def ht_pilots(n, nsts):
-    """(nsts, 4) pilot values of HT data symbol n (subcarriers -21, -7, 7, 21)."""
+def ht_pilots(n, nsts, z=3):
+    """(nsts, 4) pilot values of HT data symbol n (subcarriers -21, -7, 7, 21). The polarity is p_{n+z}:
+    z = 3 for HT (L-SIG and two HT-SIG symbols used p_0..p_2), 4 for VHT (VHT-SIG-B used p_3)."""
     psi = HT_PILOT_PSI[nsts]
-    return psi[:, (n + np.arange(4)) % 4] * W.PILOT_POL[(n + 3) % 127]
+    return psi[:, (n + np.arange(4)) % 4] * W.PILOT_POL[(n + z) % 127]
+
+
+# ---------------------------------------------------------------- VHT (802.11ac) 20 MHz, one stream
+VHT_MAX_LENGTH = 16384        # bytes; a 5.5 ms VHT PPDU at MCS 2 is ~12 kB
+# LDPC tone mapper, 20 MHz (802.11-2020 21.3.10.9.2): coded point k goes on data subcarrier
+# t(k) = D_TM * (k mod (N_SD / D_TM)) + floor(k * D_TM / N_SD), D_TM 4, N_SD 52. HT has no tone mapper.
+_K52 = np.arange(52)
+VHT_LDPC_TONES = 4 * (_K52 % 13) + _K52 // 13
+
+
+def vht_decodable(bw_mhz, nss, ldpc, mcs, stbc=0, fs=20e6):
+    """Can one antenna decode this VHT PPDU? Returns (bool, reason). Only what a real capture proved
+    (CageDroneRF HS720E, 2026-12-20): 20 MHz, one spatial stream, LDPC, MCS 0-7."""
+    if bw_mhz and bw_mhz * 1e6 > fs:
+        return False, f"{bw_mhz} MHz payload is wider than the {fs / 1e6:g} MHz capture"
+    if bw_mhz != 20:
+        return False, f"{bw_mhz} MHz VHT payload (only 20 MHz implemented)"
+    if nss and nss > 1:
+        return False, f"{nss} spatial streams (needs as many antennas)"
+    if stbc:
+        return False, "VHT STBC payload not implemented"
+    if not ldpc:
+        return False, "BCC-coded VHT payload (not yet verified on a real capture)"
+    if mcs is None or mcs not in HT_MCS:
+        return False, f"VHT MCS {mcs} (256-QAM) not implemented"
+    return True, ""
+
+
+def vht_nsym(lsig_length, short_gi=False, sgi_disambiguation=0, n_ltf=1):
+    """Data symbols of a VHT PPDU from its L-SIG LENGTH (VHT-SIG-A has none): TXTIME minus the legacy
+    preamble (20 us), VHT-SIG-A (8), VHT-STF (4), the VHT-LTFs (4 each) and VHT-SIG-B (4)."""
+    t = (lsig_length + 3) // 3 * 4 - 12 - 4 * n_ltf - 4
+    return t // 4 if not short_gi else int(t / 3.6) - int(sgi_disambiguation)
+
+
+def decode_vht_payload(rx, mcs, lsig_length, short_gi=False, sgi_disambiguation=0, ldpc_extra=0,
+                       chan_offset_hz=0.0, usable_half_hz=1e12, ldpc=1, nss=1, bw_mhz=20):
+    """Demodulate and decode the data of a 20 MHz single-stream VHT PPDU (LDPC) through the HT chain.
+
+    VHT 20 MHz 1-SS differs from HT 20 MHz 1-SS only in (802.11-2020 Clause 21): one more preamble
+    symbol before the data (VHT-SIG-B), pilot polarity p_{n+4}, the LDPC tone mapper, the length (from
+    L-SIG: the PSDU fills N_SYM_init symbols, and the LDPC parameters follow from N_pld = N_SYM_init *
+    N_DBPS) and SERVICE bits 8-15 (the CRC-8 of VHT-SIG-B, not zero). The payload is always an A-MPDU."""
+    ok, why = vht_decodable(bw_mhz, nss, ldpc, mcs)
+    if not ok:
+        raise ValueError(why)
+    nbpsc, (p, q) = HT_MCS[mcs]
+    ndbps = 52 * nbpsc * p // q
+    nsym_init = vht_nsym(lsig_length, short_gi, sgi_disambiguation) - int(ldpc_extra)
+    if nsym_init <= 0:
+        raise ValueError("VHT PPDU without data symbols")
+    psdu = (nsym_init * ndbps - 16) // 8
+    return decode_ht_payload(rx, mcs, psdu, short_gi=short_gi, aggregation=True, chan_offset_hz=chan_offset_hz,
+                             usable_half_hz=usable_half_hz, ldpc=1, vht_npld=nsym_init * ndbps)
 
 
 def _levels(per):
@@ -428,7 +509,7 @@ def _track(Y, pred, psc):
 
 
 def decode_ht_payload(rx, mcs, length, short_gi=False, aggregation=False, n_ltf=1, n_ess=0,
-                      chan_offset_hz=0.0, usable_half_hz=1e12, stbc=0, ldpc=0, smoothing=1):
+                      chan_offset_hz=0.0, usable_half_hz=1e12, stbc=0, ldpc=0, smoothing=1, vht_npld=None):
     """Demodulate and decode the HT-DATA of a 20 MHz, single-stream 802.11n PPDU: BCC or LDPC, with or
     without Alamouti STBC.
 
@@ -451,13 +532,18 @@ def decode_ht_payload(rx, mcs, length, short_gi=False, aggregation=False, n_ltf=
     Returns a dict: n_sym, aggregated, subframes [{mpdu_hex, fcs_ok, mac}], n_fcs_ok, coding, stbc,
     scrambler_seed (int 1..127) and service_ok (the 9 reserved SERVICE bits descramble to zero, which
     vouches for the seed even when the payload fails), and for LDPC n_codewords / n_codewords_ok.
+
+    vht_npld (decode_vht_payload): a VHT LDPC PPDU, N_pld bits; adds VHT-SIG-B before the data, pilot
+    polarity p_{n+4} and the LDPC tone mapper.
     """
     from . import ldpc as LD
+    vht = vht_npld is not None
     ok, why = ht_decodable(mcs, ldpc, stbc, n_ess)
     if not ok:
         raise ValueError(why)
-    if length > HT_MAX_LENGTH:
-        raise ValueError(f"HT length {length} B over the {HT_MAX_LENGTH} B decode budget")
+    budget = VHT_MAX_LENGTH if vht else HT_MAX_LENGTH
+    if length > budget:
+        raise ValueError(f"{'VHT' if vht else 'HT'} length {length} B over the {budget} B decode budget")
     r, start, cfo, back = rx["r"], rx["start"], rx["cfo"], rx["back"]
     nbpsc, coderate = HT_MCS[mcs]
     ncbps = 52 * nbpsc
@@ -465,15 +551,16 @@ def decode_ht_payload(rx, mcs, length, short_gi=False, aggregation=False, n_ltf=
     nsts = 2 if stbc else 1
     m_stbc = 2 if stbc else 1
     if ldpc:
-        LP = LD.params(length, ncbps, coderate, m_stbc)
+        LP = LD.params(length, ncbps, coderate, m_stbc, npld=vht_npld)
         n_sym = LP["nsym"]
     else:
         n_sym = m_stbc * int(np.ceil((16 + 8 * length + 6) / (m_stbc * ndbps)))
     n_ltf = max(n_ltf, nsts)
 
     # L-STF 160 | L-LTF 160 | L-SIG 80 | HT-SIG 160 | HT-STF 80 | HT-LTF 80 each | data
+    # (VHT: VHT-SIG-A in place of HT-SIG, VHT-STF, VHT-LTFs, then VHT-SIG-B 80 before the data)
     ltf1 = 640
-    data0 = ltf1 + 80 * (n_ltf + n_ess)
+    data0 = ltf1 + 80 * (n_ltf + n_ess) + (80 if vht else 0)
     sym, gi = (72, 8) if short_gi else (80, 16)
     need = data0 + sym * n_sym + 96
     seg = r[start:start + need]
@@ -506,7 +593,7 @@ def decode_ht_payload(rx, mcs, length, short_gi=False, aggregation=False, n_ltf=
         have = nk_leg[used] > 0
         nk[used] = np.where(have, nk_leg[used], base)
 
-    data_bins = W._bins(W.HT_DATA_SC)
+    data_bins = W._bins(W.HT_DATA_SC[VHT_LDPC_TONES] if vht else W.HT_DATA_SC)    # coded-point order
     live_data = np.isin(data_bins, used)
     pb = W._bins(W.HT_PILOT_SC)
     psc = W.HT_PILOT_SC.astype(float)
@@ -516,7 +603,7 @@ def decode_ht_payload(rx, mcs, length, short_gi=False, aggregation=False, n_ltf=
     def tracked(Hs):
         """Pilot tracking: common phase + slope per symbol, the slope smoothed (it drifts slowly).
         Returns the corrected symbols, their pilot predictions and the mean pilot residual."""
-        pred = [(ht_pilots(k, nsts) * Hs[:, pb]).sum(0) for k in range(n_sym)]
+        pred = [(ht_pilots(k, nsts, 4 if vht else 3) * Hs[:, pb]).sum(0) for k in range(n_sym)]
         slope = np.array([_track(Ys[k][pb], pred[k], psc)[1] for k in range(n_sym)])
         if n_sym >= 5:
             w = min(9, n_sym | 1)
@@ -591,7 +678,7 @@ def decode_ht_payload(rx, mcs, length, short_gi=False, aggregation=False, n_ltf=
             if len(known) == LP["ncw"] or not new or rnd == 7:
                 break
             Hda = _data_aided_channel(known, LP, offs, ncbps, nbpsc, n_sym, nsts, cands[0][3],
-                                      cands[0][2], data_bins, pb, Lh, Yl, used)
+                                      cands[0][2], data_bins, pb, Lh, Yl, used, 4 if vht else 3)
             Zc2, lvl2 = tracked(Hda)
             trials = [(lvl2, Hda, Zc2)]
         lay = LD._layout(LP)
@@ -623,7 +710,8 @@ def decode_ht_payload(rx, mcs, length, short_gi=False, aggregation=False, n_ltf=
         databits = W.viterbi(depuncture(soft, coderate))
     descr, seed = descramble(databits)
     out["scrambler_seed"] = int(sum(int(b) << i for i, b in enumerate(seed)))
-    out["service_ok"] = bool(len(descr) >= 16 and not descr[7:16].any())
+    # SERVICE bits 7-15 are zero in HT; in VHT bits 8-15 carry the CRC-8 of VHT-SIG-B, only bit 7 is zero
+    out["service_ok"] = bool(len(descr) >= 16 and not descr[7:8 if vht else 16].any())
     payload = descr[16:16 + 8 * length]                                 # drop the 16 SERVICE bits
     if len(payload) < 8 * length:
         payload = np.pad(payload, (0, 8 * length - len(payload)))
@@ -661,7 +749,7 @@ def _qam_points(bits, nbpsc):
     return (i + 1j * q) * k
 
 
-def _data_aided_channel(known, LP, offs, ncbps, nbpsc, n_sym, nsts, Zc, Hs, data_bins, pb, Lh, Yl, used):
+def _data_aided_channel(known, LP, offs, ncbps, nbpsc, n_sym, nsts, Zc, Hs, data_bins, pb, Lh, Yl, used, pz=3):
     """Least-squares channel per subcarrier and space-time stream from every data symbol whose coded
     bits are known (codewords that passed their parity checks), every pilot, and the HT-LTFs.
     STBC: a known pair (d0, d1) gives ya = h1 d0 - h2 d1*, yb = h1 d1 + h2 d0*."""
@@ -707,7 +795,7 @@ def _data_aided_channel(known, LP, offs, ncbps, nbpsc, n_sym, nsts, Zc, Hs, data
     # pilots: known on every symbol
     Yp = np.array([z[pb] for z in Zc])
     for j, b in enumerate(pb):
-        rows = [ht_pilots(k, nsts)[:, j] for k in range(n_sym)]
+        rows = [ht_pilots(k, nsts, pz)[:, j] for k in range(n_sym)]
         vals = list(Yp[:, j])
         for n in range(nsts):
             rows.append(np.array([HT_LTF_P[i, n] if nsts > 1 else 1 for i in range(nsts)], float))

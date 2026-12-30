@@ -4,6 +4,7 @@
 #include "receivers/digital_vtx/blind.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <numeric>
 #include <set>
@@ -18,6 +19,48 @@
 #include "receivers/digital_vtx/common.hpp"
 
 namespace si::rx::digital_vtx::blind {
+
+// python _cp_z_blanked: CP correlation z of a weak link's slice at lag Tu with the samples above cap (+- 0.1 ms)
+// blanked, or nullopt when those strong samples hold < half the slice energy (HOLI 2026-12-17)
+constexpr double kBlankZ = 5.0, kBlankPadS = 0.1e-3;
+static std::optional<double> cp_z_blanked(const cdvec& yb, double ofs, double tu, const dvec& pw, double cap) {
+  const size_t n = pw.size();
+  double tot = 0.0, st = 0.0;
+  std::vector<int64_t> cs(n + 1, 0);
+  for (size_t i = 0; i < n; ++i) {
+    tot += pw[i];
+    const bool s = pw[i] > cap;
+    if (s) st += pw[i];
+    cs[i + 1] = cs[i] + (s ? 1 : 0);
+  }
+  if (cs[n] == 0 || st < 0.5 * tot) return std::nullopt;
+  const int64_t k = std::max<int64_t>(1, static_cast<int64_t>(std::nearbyint(kBlankPadS * ofs)));
+  std::vector<char> bad(n);
+  for (size_t i = 0; i < n; ++i) {
+    const int64_t a = std::max<int64_t>(static_cast<int64_t>(i) - k, 0);
+    const int64_t b = std::min<int64_t>(static_cast<int64_t>(i) + k + 1, static_cast<int64_t>(n));
+    bad[i] = cs[static_cast<size_t>(b)] - cs[static_cast<size_t>(a)] > 0;
+  }
+  const int64_t L = static_cast<int64_t>(std::nearbyint(tu * ofs));
+  if (L <= 0 || L >= static_cast<int64_t>(n)) return 0.0;
+  double pacc = 0.0;
+  size_t pn = 0;
+  for (size_t i = 0; i < n; ++i)
+    if (!bad[i]) {
+      pacc += pw[i];
+      ++pn;
+    }
+  std::complex<double> acc = 0.0;
+  size_t m = 0;
+  for (size_t i = 0; i + static_cast<size_t>(L) < n; ++i)
+    if (!bad[i] && !bad[i + static_cast<size_t>(L)]) {
+      acc += yb[i + static_cast<size_t>(L)] * std::conj(yb[i]);
+      ++m;
+    }
+  if (m < 1000) return 0.0;
+  const double p = pn ? pacc / static_cast<double>(pn) : 0.0;
+  return std::abs(acc / static_cast<double>(m)) / std::max(p, 1e-30) * std::sqrt(static_cast<double>(m));
+}
 
 namespace {
 using detail::expj;
@@ -39,6 +82,12 @@ constexpr double SEG_WIN_S = 2e-3;
 constexpr double SEG_ZW = 4.0;
 constexpr int64_t MIN_SYMS = 40, MIN_LONGEST = 10;
 constexpr int64_t LOWSNR_WIN = 5;   // a confirmed link whose segmentation fails is still reported (low_snr)
+// python LAG_OFF / LAG_RATIO: a weak link's CP evidence (symbol-rate line, strong windows) must be specific to lag
+// Tu: at these lags (x Tu) a CP gives none. A line >= LAG_RATIO x the strongest off-lag line, or >= LOWSNR_WIN more
+// strong windows than any off lag (2427 MHz Lightbridge capture: 3 'links' at Tu 74 / 77 / 83 us whose 88.8 us line
+// was as strong at every lag)
+constexpr double LAG_OFF[] = {0.8, 0.9, 1.1, 1.2};
+constexpr double LAG_RATIO = 3.0;
 constexpr size_t ELIDE_CPLX = 256 * 1024 / 16;  // numpy reuses a temporary this large (a * conj(b) -> conj(b) * a)
 
 inline int64_t npround_int(double x) { return static_cast<int64_t>(std::nearbyint(x)); }
@@ -259,11 +308,64 @@ double refine_period(const dvec& m, double P, double ofs, double win_s = 1e-3, i
 
 double sum_range(const dvec& v, size_t a, size_t b) { return np::pairwise_sum(v.data() + a, b - a); }
 
+// python _line_at(m, N, P, ofs): cyclic power of m at period P (samples), as in symrate, over the wide-range median
+double line_at(const dvec& m, int64_t N, double P, double ofs, double seg_s = 4e-3) {
+  const size_t L = std::min<size_t>(static_cast<size_t>(trunc_i(seg_s * ofs)), m.size());
+  const size_t nf = size_t(1) << trunc_i(std::ceil(std::log2(static_cast<double>(L))));
+  const dvec w = np::hanning(L);
+  dvec acc(nf / 2 + 1, 0.0);
+  dvec s(L);
+  for (size_t i = 0; i + L <= m.size(); i += L) {
+    const double mu = np::mean(m.data() + i, L);
+    for (size_t j = 0; j < L; ++j) s[j] = (m[i + j] - mu) * w[j];
+    const cdvec F = fft::rfft(s.data(), L, nf);
+    for (size_t j = 0; j < acc.size(); ++j) {
+      const double a = np::cabs(F[j]);
+      acc[j] += a * a;
+    }
+  }
+  const double Nd = static_cast<double>(N), nfd = static_cast<double>(nf);
+  dvec wide;
+  for (size_t j = 0; j < acc.size(); ++j) {
+    const double a = static_cast<double>(j) / nfd;
+    if (a >= 1 / (2.5 * Nd) && a <= 1 / (0.8 * Nd)) wide.push_back(acc[j]);
+  }
+  const int64_t i = py_round_int(nfd / P);
+  const int64_t a0 = std::max<int64_t>(0, i - 1), a1 = std::min<int64_t>(static_cast<int64_t>(acc.size()), i + 2);
+  double mx = -1.0;
+  for (int64_t k = a0; k < a1; ++k) mx = std::max(mx, acc[static_cast<size_t>(k)]);
+  return mx / (np::median(wide) + 1e-30);
+}
+
 }  // namespace
 
 std::pair<double, int64_t> rate_for(double tu, double B, double cp) {
   const int64_t k = static_cast<int64_t>(std::ceil(tu * std::max({2.5e6, 1.25 * B, cp > 0 ? 16 / cp : 0.0})));
   return {static_cast<double>(k) / tu, k};
+}
+
+// python off_lag_evidence(sl, off, W, tu, ts): the CP evidence of confirm() at lags LAG_OFF x Tu, where a CP gives
+// none -> (strongest symbol-rate line z at ts, most strong 1 ms windows folded at ts)
+static std::pair<double, int64_t> off_lag_evidence(const Slicer& sl, double off, double W, double tu, double ts) {
+  auto [ofs, N] = rate_for(tu, W);
+  const cdvec yr = sl(off, W / 2, ofs, &ofs);
+  const cdvec y = agc(yr, ofs);
+  const double P = ts * ofs;
+  const int64_t Wn = trunc_i(1e-3 * ofs);
+  double zo = 0.0;
+  int64_t wo = 0;
+  for (double k : LAG_OFF) {
+    const int64_t NN = py_round_int(k * static_cast<double>(N));
+    if (NN < 4 || NN >= static_cast<int64_t>(y.size() / 2)) continue;
+    const size_t w = static_cast<size_t>(std::max<int64_t>(3, NN / 16));
+    const Cp c = cp_metric(y, static_cast<size_t>(NN), w);
+    zo = std::max(zo, line_at(c.m, NN, P, ofs));
+    const Cp cr = cp_metric(yr, static_cast<size_t>(NN), w);
+    int64_t cnt = 0;
+    for (double z : window_phases(cr.m, P, Wn, Wn).second) cnt += z > WIN_Z;
+    wo = std::max(wo, cnt);
+  }
+  return {zo, wo};
 }
 
 std::vector<Hit> scan(const Slicer& sl, double usable, const SkipFn& skip) {
@@ -720,6 +822,10 @@ std::vector<Link> blind_links(const Slicer& sl, double fs, double fc, double usa
   // aggregate SNR without bursts (python blind.emit_weak; far / minimal-hardware drone, research (low-SNR drone path))
   auto emit_weak = [&](const Hit& c, double tu, double ts, double zl, int64_t nwin) {
     if (nwin < LOWSNR_WIN && zl < LINE_Z) return;
+    {  // the evidence must be specific to lag Tu (python off_lag_evidence)
+      const auto [zo, wo] = off_lag_evidence(sl, c.off, c.W, tu, ts);
+      if (!((zl >= LINE_Z && zl >= LAG_RATIO * zo) || nwin - wo >= LOWSNR_WIN)) return;
+    }
     double oc = 0.0;
     const cdvec yc = sl(c.off, c.W / 2, 2.5e6, &oc);
     // python _movsum (valid, left-aligned moving sum of the float64 cumsum: length n - k + 1), not a centred
@@ -757,7 +863,20 @@ std::vector<Link> blind_links(const Slicer& sl, double fs, double fc, double usa
     dvec pw;
     for (const auto& v : yb) pw.push_back(np::cabs2(v));
     const double p_on = pw.empty() ? 0.0 : np::mean(pw);
-    const double snr = 10 * std::log10(std::max(p_on / (noise_pps * B / fs + 1e-30) - 1, 1e-3));
+    // python: SNR from the samples within 100 x the median power (strong short bursts of other emitters excluded)
+    double p_snr = 0.0, cap = 0.0;
+    if (!pw.empty()) {
+      cap = 100 * np::median(pw);
+      dvec keep;
+      for (double v : pw)
+        if (v <= cap) keep.push_back(v);
+      p_snr = keep.empty() ? 0.0 : np::mean(keep);
+    }
+    const double snr = 10 * std::log10(std::max(p_snr / (noise_pps * B / fs + 1e-30) - 1, 1e-3));
+    if (!pw.empty()) {
+      const std::optional<double> zb = cp_z_blanked(yb, ofs2, tu, pw, cap);
+      if (zb && *zb < kBlankZ) return;  // CP evidence was other emitters' strong bursts
+    }
     Link lk;
     lk.tu = tu;
     lk.ts = ts;
@@ -959,7 +1078,11 @@ std::vector<Link> blind_links(const Slicer& sl, double fs, double fc, double usa
 
 // ============================================================== hopping narrowband links (RC uplinks)
 namespace {
-constexpr double HOP_FAMILIES[][2] = {{66.667e-6, 144.0 / 2048}, {33.333e-6, 72.0 / 1024}};
+// LTE-like 15 kHz, DJI O4 30 kHz, 802.16e-like 10.94 kHz CP 1/8 (Walksnail / AR8030 goggle uplink, also sent with no
+// video: bench 2026-12-22); the last is searched only where those links operate (python HOP_FAMILY_BANDS)
+constexpr double HOP_FAMILIES[][2] = {{66.667e-6, 144.0 / 2048}, {33.333e-6, 72.0 / 1024}, {1.0 / 10937.5, 1.0 / 8}};
+constexpr bool HOP_FAMILY_GATED[] = {false, false, true};
+constexpr double HOP_FAMILY_BANDS[][2] = {{2.400e9, 2.4835e9}, {5.100e9, 6.000e9}};
 constexpr double HOP_WIN_S = 0.25e-3;
 constexpr double HOP_K = 5.0;
 constexpr double HOP_TRACK_K = 3.5;
@@ -970,6 +1093,9 @@ constexpr double HOP_MAX_S = 1.0e-3;
 constexpr double HOP_BW0 = 0.5e6, HOP_BW1 = 8e6;
 constexpr double HOP_PAD_S = 1e-3;
 constexpr double HOP_DUR_TOL = 0.2, HOP_BW_TOL = 0.3;
+// python HOP_OWN_BAND_W: a hit centred in a same-numerology link whose scan width W is >= this fraction of the link's
+// band is the link's own burst, whatever its time (CDRF Mavic Air 5 MHz Wi-Fi: 306 refines, 110 s per block)
+constexpr double HOP_OWN_BAND_W = 0.6;
 constexpr int HOP_WIDEN_MAX = 6;  // band-fit passes of refine_hop (window x1.5 per pass, up to HOP_BW max)
 
 double overlap(double a0, double a1, double b0, double b1) { return std::min(a1, b1) - std::max(a0, b0); }
@@ -1052,8 +1178,8 @@ std::optional<Hop> refine_hop(const Slicer& sl, double f_off, double t0_s, doubl
   int64_t s0 = pk, s1 = pk;
   while (s0 > 0 && on[static_cast<size_t>(s0 - 1)]) --s0;
   while (s1 < nb - 1 && on[static_cast<size_t>(s1 + 1)]) ++s1;
-  const double t0 = static_cast<double>(a2 + s0 * k) / o2, t1 = static_cast<double>(a2 + (s1 + 1) * k) / o2;
-  if (t1 - t0 < static_cast<double>(HOP_MIN_SYMS) * ts || t1 - t0 > HOP_MAX_S) return std::nullopt;
+  const double t0a = static_cast<double>(a2 + s0 * k) / o2, t1a = static_cast<double>(a2 + (s1 + 1) * k) / o2;
+  if (t1a - t0a < static_cast<double>(HOP_MIN_SYMS) * ts || t1a - t0a > HOP_MAX_S) return std::nullopt;
   // band: on-burst vs off-burst spectrum; while it reaches the window edge, re-centred and the window widened
   // (x1.5, or to the band's width) up to HOP_BW max (the O4+ uplink's 4.4 MHz hops need three passes at 15 kHz)
   double c = f_off, hw = 1.5 * W, lo = 0, hi = 0, inn = 0, outv = 0;
@@ -1063,10 +1189,10 @@ std::optional<Hop> refine_hop(const Slicer& sl, double f_off, double t0_s, doubl
     const cdvec y = sl(c, hw, 2.5 * hw, &ofs);
     const size_t nf = size_t(1) << trunc_i(std::ceil(std::log2(ofs * 32e-6)));
     const dvec win = np::hanning(nf);
-    const auto fon = spec_frames(y, ofs, nf, win, t0, t1);
+    const auto fon = spec_frames(y, ofs, nf, win, t0a, t1a);
     std::vector<dmat> foff;
-    if (auto f1 = spec_frames(y, ofs, nf, win, t0 - HOP_PAD_S, t0 - static_cast<double>(nf) / ofs)) foff.push_back(std::move(*f1));
-    if (auto f2 = spec_frames(y, ofs, nf, win, t1 + static_cast<double>(nf) / ofs, t1 + HOP_PAD_S)) foff.push_back(std::move(*f2));
+    if (auto f1 = spec_frames(y, ofs, nf, win, t0a - HOP_PAD_S, t0a - static_cast<double>(nf) / ofs)) foff.push_back(std::move(*f1));
+    if (auto f2 = spec_frames(y, ofs, nf, win, t1a + static_cast<double>(nf) / ofs, t1a + HOP_PAD_S)) foff.push_back(std::move(*f2));
     if (!fon || foff.empty()) return std::nullopt;
     dmat off_all(0, nf);
     for (const auto& m : foff) {
@@ -1096,6 +1222,40 @@ std::optional<Hop> refine_hop(const Slicer& sl, double f_off, double t0_s, doubl
   if (edge) return std::nullopt;
   const double bw = hi - lo;
   if (!(HOP_BW0 <= bw && bw <= HOP_BW1)) return std::nullopt;
+  // edges again over the fitted band (python refine_hop): the scan slice can sit where the first symbols are weak
+  double t0 = t0a, t1 = t1a;
+  {
+    double ob = 0;
+    const cdvec yb = sl((lo + hi) / 2, bw / 2, 1.25 * bw, &ob);
+    const int64_t a3 = std::max<int64_t>(0, trunc_i((t0 - HOP_PAD_S) * ob));
+    const int64_t b3 = std::min<int64_t>(static_cast<int64_t>(yb.size()), trunc_i((t1 + HOP_PAD_S) * ob));
+    const int64_t k3 = std::max<int64_t>(4, trunc_i(10e-6 * ob));
+    const int64_t n3 = static_cast<int64_t>(std::floor(static_cast<double>(b3 - a3) / static_cast<double>(k3)));
+    if (n3 >= 5) {
+      dvec e3(static_cast<size_t>(n3));
+      dvec bk(static_cast<size_t>(k3));
+      for (int64_t i = 0; i < n3; ++i) {
+        for (int64_t j = 0; j < k3; ++j) {
+          const double a = np::cabs(yb[static_cast<size_t>(a3 + i * k3 + j)]);
+          bk[static_cast<size_t>(j)] = a * a;
+        }
+        e3[static_cast<size_t>(i)] = np::mean(bk);
+      }
+      const double th3 = std::sqrt(np::percentile(e3, 90.0) * np::percentile(e3, 10.0));
+      std::vector<uint8_t> on3(e3.size());
+      for (size_t i = 0; i < e3.size(); ++i) on3[i] = e3[i] > th3;
+      on3 = ndi::binary_closing(on3, ndi::ones1(3));
+      int64_t m3 = static_cast<int64_t>(std::floor(((t0 + t1) / 2 * ob - static_cast<double>(a3)) / static_cast<double>(k3)));
+      m3 = std::clamp<int64_t>(m3, 0, n3 - 1);
+      if (on3[static_cast<size_t>(m3)]) {
+        int64_t u0 = m3, u1 = m3;
+        while (u0 > 0 && on3[static_cast<size_t>(u0 - 1)]) --u0;
+        while (u1 < n3 - 1 && on3[static_cast<size_t>(u1 + 1)]) ++u1;
+        const double n0 = static_cast<double>(a3 + u0 * k3) / ob, n1 = static_cast<double>(a3 + (u1 + 1) * k3) / ob;
+        if (static_cast<double>(HOP_MIN_SYMS) * ts <= n1 - n0 && n1 - n0 <= HOP_MAX_S) t0 = n0, t1 = n1;
+      }
+    }
+  }
   auto [o3, N] = rate_for(tu, bw, tu * cpf);
   const size_t cp = static_cast<size_t>(std::max<int64_t>(1, py_round_int(static_cast<double>(N) * cpf)));
   const cdvec y3 = sl((lo + hi) / 2, bw / 2, o3, &o3);
@@ -1140,7 +1300,6 @@ std::vector<HopLink> blind_hops(const Slicer& sl, double fs, double fc, double u
     if (all) return {};
   }
   (void)fs;
-  (void)fc;
   struct Num {
     double tu, cpf;
     std::optional<double> T;
@@ -1153,7 +1312,11 @@ std::vector<HopLink> blind_hops(const Slicer& sl, double fs, double fc, double u
     nums.push_back({tu, cpf, T});
   };
   for (const auto& lk : links) add(lk.tu, (lk.ts - lk.tu) / lk.tu, lk.frame_s);
-  for (const auto& h : HOP_FAMILIES) add(h[0], h[1], std::nullopt);
+  for (size_t i = 0; i < std::size(HOP_FAMILIES); ++i) {
+    bool in = !HOP_FAMILY_GATED[i];
+    for (const auto& b : HOP_FAMILY_BANDS) in = in || (b[0] < fc + usable && fc - usable < b[1]);
+    if (in) add(HOP_FAMILIES[i][0], HOP_FAMILIES[i][1], std::nullopt);
+  }
   const ofdm15k::Slicer ch = [&](double f, double h, double r) { return sl(f, h, r, nullptr); };
   std::optional<double> dur;
   struct Found {
@@ -1174,10 +1337,20 @@ std::vector<HopLink> blind_hops(const Slicer& sl, double fs, double fc, double u
     for (const auto& lk : links) excl.emplace_back(lk.lo, lk.hi);
     const ofdm15k::Scan sc = ofdm15k::ofdm15k_scan(ch, {{"hop", ofs, static_cast<size_t>(N), cp, W, W / 2}}, HOP_WIN_S,
                                                    HOP_K, usable, excl);
+    // a weak unsegmented link (low_snr: one run over the whole capture) owns no times: its "bursts" may be these
+    // hops (bench 2026-12-22: the Walksnail goggle uplink at 10 dB was taken as a weak link and its hops skipped)
     std::vector<const Link*> own;
     for (const auto& lk : links)
-      if (std::fabs(lk.tu - tu) < 0.015 * tu) own.push_back(&lk);
-    if (!dur) dur = static_cast<double>(ch(0.0, W / 2, 1.25 * W).size()) / (1.25 * W);
+      if (std::fabs(lk.tu - tu) < 0.015 * tu && !lk.low_snr) own.push_back(&lk);
+    if (!dur) {
+      const double o_ = 1.25 * W;
+      dur = static_cast<double>(ch(0.0, W / 2, o_).size()) / o_;
+    }
+    auto own_band = [&](double f) {  // cheap gate, no timing: a burst of a link of this numerology
+      for (const Link* lk : own)
+        if (lk->lo <= f && f <= lk->hi && W >= HOP_OWN_BAND_W * (lk->hi - lk->lo)) return true;
+      return false;
+    };
     auto inside_link = [&](const Hop& r) {
       const double c = (r.lo + r.hi) / 2;
       for (const Link* lk : own) {
@@ -1201,7 +1374,7 @@ std::vector<HopLink> blind_hops(const Slicer& sl, double fs, double fc, double u
     for (const auto& h : hits) {
       bool covered = false;
       for (const auto& g : hops) covered = covered || (h.t0_s < g.t1 && h.t1_s > g.t0 && g.lo <= h.f_off && h.f_off <= g.hi);
-      if (covered || (skip && skip(h.f_off))) continue;
+      if (covered || (skip && skip(h.f_off)) || own_band(h.f_off)) continue;
       // cheap gate: a hit centred in one of its own numerology's links during that link's burst is a piece of the
       // link (inside_link would reject it after the costly refine)
       bool in_own = false;
@@ -1277,6 +1450,7 @@ std::vector<HopLink> blind_hops(const Slicer& sl, double fs, double fc, double u
           std::sort(scs.begin(), scs.end(), std::greater<>());
           for (size_t i = 0; i < scs.size() && i < 4; ++i) {
             const double o = std::get<1>(scs[i]), t0 = std::get<2>(scs[i]);
+            if (own_band(o)) continue;
             auto r = refine_hop(sl, o, t0, t0 + dmed, tu, cpf, W);
             if (!r || r->z < HOP_Z || r->contrast < HOP_CON_DB || inside_link(*r) || dup(*r, hops) ||
                 std::fabs((r->t1 - r->t0) - dmed) > 0.25 * dmed || std::fabs((r->hi - r->lo) - bmed) > 0.35 * bmed)

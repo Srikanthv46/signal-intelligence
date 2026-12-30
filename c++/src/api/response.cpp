@@ -6,6 +6,7 @@
 #include <set>
 
 #include "api/contract.hpp"
+#include "api/identity.hpp"
 
 namespace si::api {
 namespace {
@@ -74,6 +75,8 @@ Json signal(const Json& s, double fc, const std::optional<UtcTime>& start, bool 
   Json ids = Json::object();
   for (const auto& k : contract::identifier_keys())
     if (fields.contains(k) && !empty_value(fields[k])) ids[k] = fields[k];
+  const Json idv = derive_identity(fields, decoder);
+  for (const auto& [k, v] : idv.items()) ids[k] = v;
   const std::string status = dec.at("status").get<std::string>();
   Json out = {
       {"id", s.at("id")},

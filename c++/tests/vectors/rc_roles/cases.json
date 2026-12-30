@@ -219,11 +219,12 @@
     "fec_corrections": 0,
     "packet_hex": "ac0102030405060708014690e6fe379c082c337158ba7856e7a0b2be56e4044e2801ff1675d1",
     "convention": {
-     "fec": "systematic",
+     "fec": "a7105",
      "nibble": "high first",
      "crc_poly": "0x1021",
-     "crc_init": "0x0000"
+     "crc_init": "0x1D0F"
     },
+    "convention_verified": true,
     "role": "telemetry",
     "role_certainty": "certain",
     "role_basis": "type 0xAC (extended telemetry): only the receiver sends it"
@@ -249,11 +250,12 @@
     "fec_corrections": 0,
     "packet_hex": "aa0102030405060708fdb07f0831d81296054fee514f16c62c7f0605d602776d20a5bdfc32ec",
     "convention": {
-     "fec": "systematic",
+     "fec": "a7105",
      "nibble": "high first",
      "crc_poly": "0x1021",
-     "crc_init": "0x0000"
+     "crc_init": "0x1D0F"
     },
+    "convention_verified": true,
     "role": "control",
     "role_certainty": "high",
     "role_basis": "type 0xAA with byte 9 = 0xFD: the transmitter's settings packet (a receiver may echo it)"
@@ -279,11 +281,12 @@
     "fec_corrections": 0,
     "packet_hex": "aa0102030405060708010fdee5bd066ace8730ae17b2045c4bf0baa77e49daf2373e507a4267",
     "convention": {
-     "fec": "systematic",
+     "fec": "a7105",
      "nibble": "high first",
      "crc_poly": "0x1021",
-     "crc_init": "0x0000"
+     "crc_init": "0x1D0F"
     },
+    "convention_verified": true,
     "role": "telemetry",
     "role_certainty": "high",
     "role_basis": "type 0xAA with byte 9 = 0x01: receiver telemetry (sensor entries, or 0xFC = asking for settings)"
@@ -309,11 +312,12 @@
     "fec_corrections": 0,
     "packet_hex": "bc010203040506070801fa8057ef6fc650ffbfe00a1b118867fa3e2bd84dbd4a8b14a9eab1e1",
     "convention": {
-     "fec": "systematic",
+     "fec": "a7105",
      "nibble": "high first",
      "crc_poly": "0x1021",
-     "crc_init": "0x0000"
+     "crc_init": "0x1D0F"
     },
+    "convention_verified": true,
     "role": "unknown",
     "role_certainty": "unknown",
     "role_basis": "type 0xBC: sent by both sides during binding"

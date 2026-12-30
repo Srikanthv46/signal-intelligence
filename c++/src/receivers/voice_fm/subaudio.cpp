@@ -166,6 +166,8 @@ std::optional<Json> ctcss(const dvec& a, double min_s) {
   if (!have) return std::nullopt;
   const double snr = 10 * std::log10(A[k] / (np::median(band) + 1e-30));
   if (snr < 15) return std::nullopt;
+  // tone peak deviation (Hz) from the Hann-windowed peak: a clock spur's mains-hum FM is a few Hz, CTCSS 250-750 Hz
+  if (2 * std::sqrt(A[k]) / np::sum(w) < kCtcssMinDev) return std::nullopt;
   const double y0 = std::log(A[k - 1] + 1e-30), y1 = std::log(A[k] + 1e-30), y2 = std::log(A[k + 1] + 1e-30);
   const double f = F[k] + 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2 + 1e-30) * (F[1] - F[0]);
   const auto& tones = ctcss_tones();

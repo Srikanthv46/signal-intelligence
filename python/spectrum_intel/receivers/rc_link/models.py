@@ -56,11 +56,13 @@ def model(em):
         names = sorted({d["protocol"].rsplit(" (", 1)[0] for d in ty})
         return model_block("Toy drone (nRF24 / XN297)", names, [f"{d}" for d in sorted({d['protocol'] for d in ty})],
                            "decoded", "several toy protocols match these packets")
-    xn = [e.decoded for e in em if e.label in ("bayang", "xn297_like") and e.decoded]
+    xn = [e.decoded for e in em if e.label in ("bayang", "xn297", "xn297_like") and e.decoded]
     if xn:
         ok = any(d.get("checksum_ok") for d in xn)
+        crc = any(d.get("crc_ok") for d in xn)
         return model_block("Bayang (XN297) toy drone" if ok else "XN297 toy drone", (),
-                           ["XN297 prefix 0x710F55" + (", Bayang checksum verified" if ok else "")], "decoded",
+                           ["XN297 prefix 0x710F55" + (", Bayang checksum verified" if ok else
+                                                       ", XN297 CRC verified" if crc else "")], "decoded",
                            "many toy-drone brands share the XN297 / Bayang protocol")
     rl = [e.decoded for e in em if e.label == "radiolink" and e.decoded]
     if rl:
@@ -91,6 +93,12 @@ def model(em):
         models = sorted({m for d in hb for m in d.get("models", [])})
         return model_block("Hubsan", models, [f"model constant bytes in {len(hb)} packet(s)"], "decoded",
                            "no data packet with a model's constant bytes")
+    pk = _decoded(em, "pelikan")
+    if pk:
+        return model_block("Pelikan", ("Pelikan Pro / Lite / SCX24 transmitter", "CADET PRO V4", "multiprotocol module"),
+                           ["A7105 ID code 0x06230623, packet checksums verified, TX ID " +
+                            ", ".join(sorted({d["tx_id"] for d in pk}))], "decoded",
+                           "the air protocol does not carry the transmitter model")
     a1 = _decoded(em, "afhds1")
     if a1:
         return model_block("FlySky AFHDS 1", ("FS-CT6B", "FS-T6", "Turnigy 9X FlySky module", "multiprotocol module"),
@@ -169,9 +177,16 @@ def model(em):
     if eg:
         d = eg[0]
         return model_block("ExpressLRS", ("LR1121-based module",),
-                           [f"300 kb/s GFSK SYNC packet verified (sync word {d['sync_word']} = UID5 / UID4)",
+                           [f"300 kb/s GFSK packet decoded (sync word {d['sync_word']} = UID5 / UID4)",
                             "the GFSK modes exist only on LR1121 hardware"], "decoded")
     labs = {e.label for e in em}
+    if "flrc_1m3" in labs:
+        return model_block("Semtech FLRC 1.3 Mb/s link", ("SX1280 / SX1281-class radio",),
+                           ["CRC-32 0xF4ACFB13 (Semtech FLRC polynomial) verified on the link's packets",
+                            "1.3 Mb/s GMSK = FLRC_BR_1_300_BW_1_2"], "decoded")
+    if "flrc_1m3_like" in labs:
+        return model_block("Semtech FLRC-like 1.3 Mb/s link", ("SX1280 / SX1281-class radio",),
+                           ["1.3 Mb/s GMSK-like rate (FLRC_BR_1_300_BW_1_2), no CRC-verified packet"], "inferred")
     if "elrs_flrc_like" in labs:
         return model_block("ExpressLRS-like (FLRC)", ("SX1280-based module",), ["650 kb/s FLRC-like rate"], "inferred")
     if "elrs_gfsk_like" in labs and all(e.center_mhz >= 2400.0 for e in em):

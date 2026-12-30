@@ -273,6 +273,7 @@ TEST_CASE("digital_vtx: HDZero slice plan, channel search and detect() == python
     CHECK(py_round(log[i].pilot_coherence, 3) == w["pilot_coherence"].get<double>());
     CHECK(py_round(log[i].data_coherence, 3) == w["data_coherence"].get<double>());
     CHECK(py_round(log[i].fold_contrast, 2) == w["fold_contrast"].get<double>());
+    CHECK(std::fabs(log[i].pilot_z - w["pilot_z"].get<double>()) <= 0.051 + 1e-6 * w["pilot_z"].get<double>());
   }
   REQUIRE(links.size() == r["links"].size());
   for (size_t i = 0; i < links.size(); ++i) {
@@ -297,6 +298,35 @@ TEST_CASE("digital_vtx: HDZero slice plan, channel search and detect() == python
     CHECK(em[i].features.dump() == we[i]["features"].dump());
   }
   CHECK(catalog::hdzero_model("27 MHz (normal)").dump() == r["model"].dump());
+}
+
+TEST_CASE("digital_vtx: HDZero weak link (pilots summed coherently) == python") {
+  const Json& r = ref()["hdzero_low"];
+  std::ifstream f(std::string(SI_TESTVEC) + "/digital_vtx/hdzero_low.cf32", std::ios::binary | std::ios::ate);
+  REQUIRE(f);
+  cfvec v(static_cast<size_t>(f.tellg()) / sizeof(cf));
+  f.seekg(0);
+  f.read(reinterpret_cast<char*>(v.data()), static_cast<std::streamsize>(v.size() * sizeof(cf)));
+  const double fs = r["fs"], fc = r["fc"];
+  const cdvec X = fft::fft(cdvec(v.begin(), v.end()));
+  std::vector<hdzero::LogEntry> log;
+  const hdzero::Slicer sl = [&](double ff, double h, double rr, double* o) { return detail::slice(X, fs, ff, h, rr, o); };
+  const auto links = hdzero::hdzero_links(sl, fs, fc, fs / 2, static_cast<int64_t>(v.size()), &log);
+  REQUIRE(log.size() == r["log"].size());
+  for (size_t i = 0; i < log.size(); ++i) {
+    const Json& w = r["log"][i];
+    CHECK(log[i].channel == w["channel"].get<std::string>());
+    CHECK(log[i].shift == w["shift"].get<int64_t>());
+    CHECK(log[i].accepted == w["accepted"].get<bool>());
+    CHECK(py_round(log[i].pilot_coherence, 3) == w["pilot_coherence"].get<double>());
+    CHECK(py_round(log[i].data_coherence, 3) == w["data_coherence"].get<double>());
+    CHECK(std::fabs(log[i].pilot_z - w["pilot_z"].get<double>()) <= 0.051 + 1e-6 * w["pilot_z"].get<double>());
+  }
+  REQUIRE(links.size() == r["links"].size());
+  REQUIRE(links.size() == 1);
+  CHECK(links[0].channel == r["links"][0]["channel"].get<std::string>());
+  CHECK(links[0].cfo_hz == doctest::Approx(r["links"][0]["cfo_hz"].get<double>()).epsilon(1e-9));
+  CHECK(links[0].pilot_coherence < 4 * links[0].data_coherence);   // found by the low-SNR path only
 }
 
 TEST_CASE("digital_vtx: wider search bands and band context (PLAN G8)") {

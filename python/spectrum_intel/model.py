@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 # flags that make a signal a receiver artifact, not an emission (response category "artifact")
-ARTIFACT_FLAGS = ("lo_leakage", "iq_image", "receiver_spur", "lo_harmonic_response")
+ARTIFACT_FLAGS = ("lo_leakage", "iq_image", "receiver_spur", "lo_harmonic_response", "receiver_intermod")
 
 
 @dataclass

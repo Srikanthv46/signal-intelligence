@@ -8,7 +8,9 @@ order, each byte XORed with the scramble table), the payload (each byte bit-reve
   generator was found independently and reproduces the published table start E3 B1 4B EA 85 BC E5 66 exactly.
 - CRC-16 0x1021, init 0xB5D2 over the scrambled on-air bytes, XORed with a length-dependent constant whose table is
   published only partly (GPL source): not verified here. The residual (computed ^ received) is reported; it is the
-  same for every packet of one length, which a real capture can confirm.
+  same for every packet of one length, which a real capture can confirm. Live (bench/xn297_2462, 2026-12-16): a
+  2462 MHz link with a 4-byte address and a 15-byte payload gives residual 0x3917 for 19 CRC-covered bytes on 8
+  packets with different payloads: CRC_XOR holds that measured constant, and a packet that meets it is CRC-verified.
 - Bayang (5-byte address, 15-byte payload) verifies itself: header byte A1-A6 / 0x53 and byte 14 = 8-bit sum of
   bytes 0-13. Bind packets carry the TX address and the 4 hop channels; data packets carry sticks and flags. The
   aircraft's telemetry (Silverware-type firmware) uses header 0x85 with the same checksum (its XN297 CRC may be off).
@@ -29,6 +31,7 @@ ADDR_LEN, BAYANG_LEN = 5, 15
 MIN_PAYLOAD, MAX_PAYLOAD = 10, 21                 # toy protocols (toys.py): 10-21 payload bytes
 BAYANG_BIND = {0xA1, 0xA2, 0xA3, 0xA4, 0x53}
 BAYANG_DATA = {0xA5, 0xA6}
+CRC_XOR = {19: (0x3917, 4)}    # CRC-covered bytes -> (measured constant, address length seen live); bench/xn297_2462
 BAYANG_TLM = {0x85}             # Silverware-type firmware telemetry (research 23 Part D §14, MPM Bayang)
 
 
@@ -167,6 +170,15 @@ def try_decode(y, ofs, rate=RATE):
         if toy:
             toy.update(prefix=f"0x{PREFIX:06X}", prefix_bit_errors=err, polarity_inverted=bool(inv))
             return toy
+        for n, (xo, al) in CRC_XOR.items():           # measured length constant: CRC-verified packet
+            if len(air) >= n + 2 and crc16(air[:n]) ^ (air[n] << 8 | air[n + 1]) == xo:
+                a = bytes(air[al - 1 - j] ^ SCRAMBLE[al - 1 - j] for j in range(al))
+                pl = bytes(_REV[air[al + i] ^ SCRAMBLE[al + i]] for i in range(n - al))
+                return dict(protocol="XN297 link (CRC ok)", prefix=f"0x{PREFIX:06X}", prefix_bit_errors=err,
+                            polarity_inverted=bool(inv), address=a.hex(), address_len=al, payload_bytes=n - al,
+                            payload_hex=pl.hex(), checksum_ok=None, crc_ok=True, crc_xor=f"0x{xo:04X}",
+                            note=f"CRC with the measured {n}-byte constant; address length {al} as seen live "
+                                 f"({al + 1} also fits the CRC); payload protocol unknown")
         if like is None and err == 0:
             like = dict(protocol="XN297-like (toy drone)", prefix=f"0x{PREFIX:06X}", prefix_bit_errors=0,
                         polarity_inverted=bool(inv), address=addr.hex(), checksum_ok=None, crc_ok=None,

@@ -41,6 +41,10 @@ class VoiceFmDecoder : public EmissionReceiver {
             "2/4-level FSK data and unmodulated carriers are rejected; without a sub-audible code the envelope "
             "must vary no more than noise explains (two-tone beats / clock lines are not FM)",
             "the receiver's own clock lines (pipeline: k x fs, reference-locked) are skipped",
+            "below the 10 dB gates (weak carrier, research/lowsnr): narrow peak >= max(4 dB, 8 sigma) over the local "
+            "floor (1 kHz bins 15-100 kHz either side), 10 ms frames over that floor by a statistical margin, a "
+            "constant envelope for its SNR (Rician), then the sub-audible code from a +-1.2 kHz discriminator around "
+            "the carrier; reported only when the code verifies (weak_signal)",
             "sub-audible signalling on the longest keyed segment: DCS 134.4 bit/s NRZ, every 23-bit window "
             "checked against Golay(23,12) and the 100 marker (code + aliases), else a CTCSS tone matched to "
             "the EIA list",
@@ -79,7 +83,7 @@ class VoiceFmDecoder : public EmissionReceiver {
         "dcs_words_verified", "dcs_bit_repeat_agreement", "dcs_deviation_hz", "dcs_note", "ctcss_hz",
         "ctcss_measured_hz", "ctcss_snr_db", "ctcss_standard", "ctcss_deviation_hz", "keyed_s",
         "keyed_fraction", "voice_activity", "voice_rms_hz", "voice_kurtosis", "envelope_cv", "snr_db",
-        "segments_s", "suppressed_artifacts"};
+        "segments_s", "suppressed_artifacts", "weak_signal", "keying_resolved"};
     Json fields = Json::object();
     for (const char* k : keys)
       if (F.contains(k) && !F[k].is_null()) fields[k] = F[k];

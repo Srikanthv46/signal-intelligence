@@ -445,8 +445,7 @@ std::vector<T> median_axis1(const Mat<T>& m) {
 
 // np.argmax / np.argmin: first occurrence; the first NaN wins (numpy semantics).
 template <class T>
-size_t argmax(const T* x, size_t n) {
-  if (n == 0) throw std::invalid_argument("argmax of an empty sequence");
+size_t argmax_scalar(const T* x, size_t n) {
   size_t best = 0;
   if (std::isnan(x[0])) return 0;
   for (size_t i = 1; i < n; ++i) {
@@ -454,6 +453,45 @@ size_t argmax(const T* x, size_t n) {
     if (x[i] > x[best]) best = i;
   }
   return best;
+}
+template <class T>
+size_t argmax(const T* x, size_t n) {
+  if (n == 0) throw std::invalid_argument("argmax of an empty sequence");
+  if constexpr (!std::is_floating_point_v<T>) {
+    return argmax_scalar(x, n);
+  } else {
+    // the same index as argmax_scalar: lane-wise max and NaN flags vectorise (the per-element
+    // NaN branch does not), then the first element equal to the max
+    constexpr size_t W = 16;
+    if (n < 2 * W) return argmax_scalar(x, n);
+    T mm[W];
+    bool nn[W];
+    for (size_t j = 0; j < W; ++j) {
+      mm[j] = x[0];
+      nn[j] = false;
+    }
+    size_t i = 0;
+    for (; i + W <= n; i += W)
+      for (size_t j = 0; j < W; ++j) {
+        const T v = x[i + j];
+        nn[j] = nn[j] | (v != v);
+        mm[j] = v > mm[j] ? v : mm[j];
+      }
+    bool nan = false;
+    T m = mm[0];
+    for (size_t j = 0; j < W; ++j) {
+      nan = nan | nn[j];
+      m = mm[j] > m ? mm[j] : m;
+    }
+    for (; i < n; ++i) {
+      nan = nan | (x[i] != x[i]);
+      m = x[i] > m ? x[i] : m;
+    }
+    if (nan) return argmax_scalar(x, n);
+    for (size_t k = 0; k < n; ++k)
+      if (x[k] == m) return k;
+    return 0;
+  }
 }
 template <class T> size_t argmax(const std::vector<T>& x) { return argmax(x.data(), x.size()); }
 template <class T>

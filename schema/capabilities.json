@@ -176,6 +176,10 @@
    "level": "proven",
    "proof": "live bench"
   },
+  "receiver_intermod": {
+   "level": "proven",
+   "proof": "live bench 2026-12-16 (testdata/live/LIVE_FLRC_1M3_2440MHz, LIVE_FLRC_1M3_IDLE_2440MHz: BLE advert copies at 2 x its LO offset, 48-54 dB down)"
+  },
   "lo_harmonic_response": {
    "level": "proven",
    "proof": "live bench (LO dither)"
@@ -210,14 +214,15 @@
    "note": "FrSky D8 / D16 (CC2500, ACCST) on 2.4 GHz: sync 0xD391 / 0xD391D391 after the preamble, length byte, D8 hardware CRC-16 (0x8005, init 0xFFFF), D16 software CRC (KERMIT table MSB first, seed 0) + v2 hardware CRC; variant (D8, D16 v1 / v2 / LBT v1) and TX ID (bytes 1-2). Synthetic only: 18-20/20 at 8 dB, 14/20 at 6 dB; 0.2-0.4 ms per burst"
   },
   "afhds2a": {
-   "level": "research",
+   "level": "proven",
+   "proof": "testdata/live/LIVE_AFHDS2A_2440MHz (CRC-verified sticks packets, TX ID 1bb24477)",
    "sources": "research/drone_transmitters/10_cc2500_a7105_xn297_flarm_xbee.md",
-   "note": "FlySky AFHDS 2A (A7105): 2-FSK 500 kb/s +-186 kHz on 2.4 GHz; ID code 0x5475C52A after the preamble (<= 3 bit errors) -> AFHDS 2A-like; (7,4) Hamming + CRC-16 decoded under candidate conventions (2 FEC layouts x 2 nibble orders x 4 CRC variants), reported only on a CRC pass with a known packet type, naming the convention -> packet type, TX ID, RX ID, binding. Synthetic only: decode 16-20/20 at 8 dB, ID to ~4 dB; 0.3-0.8 ms"
+   "note": "FlySky AFHDS 2A (A7105): 2-FSK 500 kb/s +-186 kHz on 2.4 GHz; ID code 0x5475C52A after the preamble (<= 3 bit errors) -> AFHDS 2A-like; (7,4) Hamming + CRC-16 with the convention verified on a live link (bench/afhds2a_live 2026-12-16: layout a7105 = data bits first, p0 d3^d2^d1, p1 d2^d1^d0, p2 d3^d2^d0, high nibble first; CRC 0x1021 init 0x1D0F over 38 bytes), fallbacks under the other conventions, reported only on a CRC pass with a known packet type -> packet type, TX ID, RX ID, binding, 14 channels in us. Live: 131 of 180 hops CRC-verified on 29 snapshots (testdata/live/LIVE_AFHDS2A_2440MHz); synthetic: decode 16-20/20 at 8 dB, ID to ~4 dB; 0.3-0.8 ms"
   },
   "xn297_toy": {
    "level": "research",
    "sources": "research/drone_transmitters/10_cc2500_a7105_xn297_flarm_xbee.md",
-   "note": "XN297 toy drones / Bayang: GFSK 1 Mb/s 2.4 GHz, prefix 0x710F55 (<= 1 bit error), scramble table from a 7-bit LFSR seeded 0x71 (reproduces the published table start), bit-reversed scrambled payload; Bayang verified by its header byte + 8-bit sum -> address, TX ID / hop channels (bind), sticks / flags (data); CRC length constant unverified (residual reported). Synthetic only: decode ~80 % at ~19 dB in-band (h ~0.32 hard decisions)"
+   "note": "XN297 toy drones / Bayang: GFSK 1 Mb/s 2.4 GHz, prefix 0x710F55 (<= 1 bit error), scramble table from a 7-bit LFSR seeded 0x71 (reproduces the published table start), bit-reversed scrambled payload; Bayang verified by its header byte + 8-bit sum -> address, TX ID / hop channels (bind), sticks / flags (data); CRC residual reported; the constant for 19 CRC-covered bytes measured live (0x3917, bench/xn297_2462 2026-12-16: 4-byte address + 15-byte payload, 8 packets) -> XN297 link (CRC ok), success. Synthetic: decode ~80 % at ~19 dB in-band (h ~0.32 hard decisions)"
   },
   "radiolink": {
    "level": "research",
@@ -228,6 +233,11 @@
    "level": "research",
    "sources": "research/drone_transmitters/14_market_gap_survey.md",
    "note": "Hubsan H107 / H107 Plus / H301 / H501 class (A7105): 2-FSK 100 kb/s +-186 kHz, one of 12 channels 2410-2465 MHz; session ID code after the preamble, 16-byte packet summing to 0 mod 256, model from constant bytes. Synthetic only: decodes at 6 dB"
+  },
+  "pelikan": {
+   "level": "proven",
+   "proof": "LIVE_PELIKAN_2417MHz (4/4 packets, both sums; bench/pelikan_2417/FINDINGS.md)",
+   "note": "Pelikan RC (A7105; Pro / Lite / SCX24): 2-FSK 250 kb/s ~+-190 kHz, 2400 + 0.5 ch MHz, ID code 0x06230623 after a 4-byte preamble, 15 / 14 / 10-byte packets with sum checksums -> TX ID, channels (10-bit, % of travel), hop index, packet counter, variant. Verified on a real capture (4/4 packets, testdata/live/LIVE_PELIKAN_2417MHz); Pelikan Lite after binding uses a per-TX ID code (not detected)"
   },
   "toy_drone": {
    "level": "research",
@@ -389,10 +399,15 @@
    "sources": "research/signal_gaps/05_aviation_radar_jammers.md",
    "note": "flat plateau, Gaussian envelope (k 2) or constant envelope with Gaussian-like instantaneous frequency, no cyclic prefix (Hann-tapered autocorrelation < 0.025), no cyclic lines, stationary per 1 ms; >= 10 MHz or allocation edges; synthetic only (LTE / NR / Wi-Fi-like OFDM at 0-10 dB rejected)"
   },
+  "ble_connection": {
+   "level": "research",
+   "sources": "bench 2026-12-17 (OLEE2 2440 MHz captures); Ryan, WOOT 2013 (CRCInit recovery)",
+   "note": "LE 1M data-channel packet: preamble + any valid access address, de-whitened with the channel index, header length must end the packet with the burst; CRCInit recovered per packet by running the CRC-24 backwards; verified when >= 2 packets of distinct content share access address and CRCInit (chance ~2^-24). Real: AA 0x50654AAD, CRCInit 0xADF3B1, empty PDUs on 2422 MHz. LE 2M / Coded data packets and encrypted payloads not read"
+  },
   "bluetooth_bredr": {
    "level": "research",
    "sources": "research/signal_gaps/04_short_range.md",
-   "note": "1 Mb/s GFSK hop sliced (filter +-0.6 MHz, discriminator integrated over a symbol), 64-bit sync word within 3 bits of the (64,30) BCH codeword of its own LAP (PN 0x83848D96BBCC54FC, g 0o260534236651; LAP 0 and GIAC codewords reproduced) -> LAP, inquiry (GIAC / LIAC); UAP / NAP not recovered; synthetic only (>= ~12 dB in band); real: 0-bit-error access codes (LAP DA7476, B4BDD9) in the Phantom 4 testdata capture"
+   "note": "1 Mb/s GFSK hop sliced (filter +-0.6 MHz, discriminator integrated over a symbol), 64-bit sync word within 3 bits of the (64,30) BCH codeword of its own LAP (PN 0x83848D96BBCC54FC, g 0o260534236651; LAP 0 and GIAC codewords reproduced) -> LAP, inquiry (GIAC / LIAC); UAP / NAP not recovered; synthetic only (>= ~12 dB in band); real: 0-bit-error access codes (LAP DA7476, B4BDD9) in the Phantom 4 testdata capture; EDR packets (~2 Mbaud after the GFSK header) that reach the ESB slicer keep their access code (live 2026-12-16: 16 of 19 'ESB-like' bursts were LAP E52CDC)"
   },
   "gnss_beidou_b1i": {
    "level": "research",

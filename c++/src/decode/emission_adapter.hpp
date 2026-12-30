@@ -43,6 +43,10 @@ class EmissionReceiver : public Decoder {
   virtual std::string modulation(const std::vector<Emission>& em) const;
 
   bool can_decode(const Signal& sig, DecodeContext& ctx) const override;
+  // python box_mode / box_signals: true -> the capture flow on the padded box (the receiver puts its emissions in
+  // the cache first, e.g. on a noise-padded box), every burst moved to box time
+  virtual bool box_mode() const { return false; }
+  std::optional<std::vector<Signal>> box_signals(DecodeContext& ctx) const override;
   std::vector<Signal> capture_signals(DecodeContext& ctx) const override;
   DecodeResult decode(const Signal& sig, DecodeContext& ctx) const override;
 };

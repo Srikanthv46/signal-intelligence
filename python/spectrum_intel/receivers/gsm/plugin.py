@@ -5,7 +5,11 @@ import numpy as np
 from spectrum_intel.core.bands_india import band_keys
 
 from spectrum_intel.decode.base import Decoder, receiver_signal, result, searchable
-from .sch import GSM_BANDS, OFS, SPS, _arfcn_freq, crc10_ok, demod_sch, find_fcch_cfo, sch_fields, viterbi
+from types import SimpleNamespace
+
+from .sch import (FCCH_PUR_STRONG, FCCH_PUR_WEAK, GSM_BANDS, OFS, SCH_CORR_MIN, SPS, WEAK_EXCESS_DB, WEAK_MAX_ARFCNS,
+                  _arfcn_freq, carrier_snr_db, crc10_ok, demod_sch_mlse, find_fcch_cfo, sch_fields, viterbi,
+                  weak_carriers)
 from . import uplink as UL
 
 GSM_UL_BANDS = {"b8_ul", "b3_ul"}
@@ -17,6 +21,8 @@ FCCH_PPM_KNOWN = 5.0                # tone search around a known receiver ppm (T
 FCCH_PPM_UNKNOWN = 30.0             # ... and without one
 FCCH_PPM_AGREE = 1.5                # an FCCH tone off the capture's consensus by more is not an FCCH
 FCCH_CLEAN = 0.8                    # purity of the tones that set the consensus
+CAND_SNR_DB = 8.0                   # energy signals searched as before (an ARFCN without FCCH -> "GSM-like")
+CAND_SNR_WEAK_DB = 2.0              # weaker energy: searched too, reported only with a confirmed FCCH (bench 2026-12-23)
 
 
 class GsmDecoder(Decoder):
@@ -42,19 +48,43 @@ class GsmDecoder(Decoder):
     def capture_signals(self, ctx):
         # adjacent GSM carriers merge into one energy region, so every 200 kHz ARFCN inside
         # a GSM-band region up to 6 MHz wide is tried (LTE carriers are wider and excluded)
-        cand = [s for s in ctx.det.signals if searchable(s, ctx.cap) and 100e3 <= s.bw <= 6e6 and s.snr_db >= 8
-                and set(band_keys(s.f0, s.f1)) & GSM_BANDS]
+        cand = [s for s in ctx.det.signals if searchable(s, ctx.cap) and 100e3 <= s.bw <= 6e6
+                and s.snr_db >= CAND_SNR_WEAK_DB and set(band_keys(s.f0, s.f1)) & GSM_BANDS]
         cal = ctx.cache.get("ppm") or ctx.cache.get("sweep_ppm")
         ppm = cal["ppm"] if cal else 0.0
         span_ppm = FCCH_PPM_KNOWN if cal else FCCH_PPM_UNKNOWN
-        items, seen = [], set()
+        # weak carriers below the energy detector (mean-power trigger), searched after the energy signals: the
+        # WEAK_MAX_ARFCNS new ARFCNs with the highest 200 kHz mean power, reported only with a confirmed FCCH
+        lo, hi = getattr(ctx.det, "usable_hz", (ctx.cap.fc - 0.475 * ctx.cap.fs, ctx.cap.fc + 0.475 * ctx.cap.fs))
+        weak = [SimpleNamespace(f0=f0 - 60e3, f1=f1 + 60e3, fc=(f0 + f1) / 2, bw=f1 - f0 + 120e3, weak=True,
+                                snr_db=float(10 * np.log10(max(10 ** (e / 10) - 1, 1e-3))),
+                                bursts=[SimpleNamespace(t0=0.0, t1=ctx.cap.duration, kind="continuous")])
+                for f0, f1, e in weak_carriers(ctx.det, lo, hi) if set(band_keys(f0, f1)) & GSM_BANDS]
+        todo, seen = [], set()
         for sig, a, fr in self._arfcns(cand):
-            if a in seen:
-                continue
-            seen.add(a)
+            if a not in seen:
+                seen.add(a)
+                todo.append((sig, a, fr))
+        wk = []
+        for sig, a, fr in self._arfcns(weak):
+            if a not in seen:
+                seen.add(a)
+                wk.append((carrier_snr_db(ctx.det, fr), sig, a, fr))
+        wk.sort(key=lambda w: -w[0])                   # stable: equal SNRs keep raster order
+        todo += [(sig, a, fr) for _, sig, a, fr in wk[:WEAK_MAX_ARFCNS]]
+        items = []
+        for sig, a, fr in todo:
             y, ofs = ctx.ch.slice(fr * (1 + ppm * 1e-6), 110e3, OFS)
-            fc = find_fcch_cfo(y, span_ppm * 1e-6 * fr + 2e3)
-            items.append((sig, a, fr, y, ofs, fc, None if fc is None else ppm + fc[1] / fr * 1e6))
+            fc = find_fcch_cfo(y, span_ppm * 1e-6 * fr + 2e3, min_pur=FCCH_PUR_WEAK)
+            sch = None
+            if fc is not None:
+                # SCH one TDMA frame (8 x 156.25 symbols) after the FCCH; a weak tone (purity < FCCH_PUR_STRONG)
+                # counts as FCCH only when the SCH training sequence or its CRC confirms it
+                y2 = y * np.exp(-2j * np.pi * fc[1] * np.arange(len(y)) / ofs)
+                sch = self._sch(y2, fc[0] + int(round(1250 * SPS)))
+                if fc[2] < FCCH_PUR_STRONG and not (sch["ok"] or (sch["d"] and sch["d"][1]["ts_corr"] >= SCH_CORR_MIN)):
+                    fc = sch = None
+            items.append((sig, a, fr, y, ofs, fc, None if fc is None else ppm + fc[1] / fr * 1e6, sch))
         # a GSM BTS clock is within 0.05 ppm, so every FCCH tone of one capture shows the same receiver error:
         # the median of the clean ones (purity >= 0.8, else all) is the reference, outliers are not FCCH
         hits = [(it[6], it[5][2]) for it in items if it[5] is not None]
@@ -63,18 +93,21 @@ class GsmDecoder(Decoder):
             clean = [p for p, q in hits if q >= FCCH_CLEAN] or [p for p, _ in hits]
             ref = float(np.median(clean))
         out = []
-        for sig, a, fr, y, ofs, fc, fppm in items:
+        for sig, a, fr, y, ofs, fc, fppm, sch in items:
             steps = [f"ARFCN {a} ({fr / 1e6:.1f} MHz) channelised at 4 samples/symbol, receiver "
                      f"{ppm:+.2f} ppm applied",
                      f"FCCH: strongest +67.708 kHz tone within +-{span_ppm:g} ppm on 0.4 ms STFT frames, then the "
                      "sliding fraction of power in that tone (142 zero bits, 546 us)"]
+            if getattr(sig, "weak", False):
+                steps.insert(0, f"trigger: no energy signal; the 34 ms mean power rises >= {WEAK_EXCESS_DB:g} dB over "
+                                f"the floor across {(sig.f0 + 60e3) / 1e6:.3f}-{(sig.f1 - 60e3) / 1e6:.3f} MHz (weak carrier)")
             fields = {"arfcn": a, "carrier_hz": round(fr)}
             if fc is not None and abs(fppm - ref) > FCCH_PPM_AGREE:
                 steps.append(f"tone at {fppm:+.2f} ppm rejected: the capture's FCCH tones agree on {ref:+.2f} ppm "
                              f"(+-{FCCH_PPM_AGREE:g})")
                 fc = None
-            if fc is None and sig.bw > 400e3:
-                continue                       # inside a multi-carrier region only FCCH-confirmed ARFCNs count
+            if fc is None and (sig.bw > 400e3 or sig.snr_db < CAND_SNR_DB or getattr(sig, "weak", False)):
+                continue                       # multi-carrier regions and weak energy: only FCCH-confirmed ARFCNs
             if fc is None:
                 steps.append("no FCCH in this 32.5 ms window (it repeats every 46 ms)")
                 res = result("not_possible", "GSM FCCH/SCH receiver (this package)", steps, fields,
@@ -84,21 +117,18 @@ class GsmDecoder(Decoder):
                              evidence=f"always-on ~{sig.bw / 1e3:.0f} kHz carrier on the GSM 200 kHz raster")
             else:
                 s0, cfo, peak = fc
-                # cfo = tone frequency minus 67.708 kHz = carrier offset after the ppm correction
-                y2 = y * np.exp(-2j * np.pi * cfo * np.arange(len(y)) / ofs)
                 steps.append(f"FCCH at {s0 / ofs * 1e3:.3f} ms, tone purity {peak:.2f}, residual CFO {cfo:+.0f} Hz "
                              f"(receiver {fppm:+.2f} ppm)")
-                sch_start = s0 + int(round(1250 * SPS))         # 8 timeslots x 156.25 symbols later
-                d = demod_sch(y2, sch_start)
                 fields.update(fcch_time_s=round(s0 / ofs, 6), residual_cfo_hz=round(cfo),
                               receiver_ppm_fcch=round(fppm, 2))
-                ok = False
+                d, ok, bits = sch["d"], sch["ok"], sch["bits"]
                 if d is not None:
-                    soft, inf = d
-                    bits = viterbi(soft)
-                    ok = crc10_ok(bits[:25], bits[25:35])
-                    steps.append(f"SCH one TDMA frame later: training sequence {inf['ts_match']}/64, Viterbi, "
+                    steps.append(f"SCH one TDMA frame later: training-sequence sync (correlation "
+                                 f"{d[1]['ts_corr']:.2f}), least-squares channel, 16-state max-log BCJR, Viterbi, "
                                  f"CRC-10 {'OK' if ok else 'failed'}")
+                    if peak < FCCH_PUR_STRONG:
+                        steps.append(f"weak FCCH (purity {peak:.2f} < {FCCH_PUR_STRONG:g}) confirmed by the SCH "
+                                     + ("CRC" if ok else f"training sequence (>= {SCH_CORR_MIN:g})"))
                     if ok:
                         fields.update(sch_fields(bits[:25]))
                 else:
@@ -114,13 +144,23 @@ class GsmDecoder(Decoder):
                                  label=f"GSM BCCH ARFCN {a}", confidence=0.9, modulation="GMSK 270.833 ksym/s",
                                  span=(fr - 100e3, fr + 100e3),
                                  evidence=f"FCCH frequency-correction burst (pure +67.7 kHz tone, purity {peak:.2f})")
-            o = receiver_signal([(b.t0, b.t1) for b in sig.bursts], fr - 100e3, fr + 100e3, res, sig.snr_db,
-                                self.name)
+            snr = carrier_snr_db(ctx.det, fr) if getattr(sig, "weak", False) else sig.snr_db
+            o = receiver_signal([(b.t0, b.t1) for b in sig.bursts], fr - 100e3, fr + 100e3, res, snr, self.name)
             o.features["owns_band"] = True
             for x, yb in zip(o.bursts, sig.bursts):
                 x.kind = yb.kind
             out.append(o)
         return out + self._uplink(ctx, cal)
+
+    @staticmethod
+    def _sch(y2, start):
+        """Coherent SCH receiver (sch.demod_sch_mlse) at the FCCH-predicted start: {d, ok, bits}."""
+        d = demod_sch_mlse(y2, start)
+        bits, ok = None, False
+        if d is not None:
+            bits = viterbi(d[0])
+            ok = crc10_ok(bits[:25], bits[25:35])
+        return {"d": d, "ok": ok, "bits": bits}
 
     @staticmethod
     def _uplink(ctx, cal):

@@ -27,7 +27,8 @@ def test_identify(conv):
     for y in (iq, np.conj(iq)):
         d = A.try_identify(y, 4e6)
         assert d["crc_ok"] and d["tx_id"] == "01020304" and d["rx_id"] == "05060708" and d["packet_type"] == "0x58"
-    assert d["convention"]["fec"] == conv.get("layout", "systematic")
+    assert d["convention"]["fec"] == conv.get("layout", "a7105")
+    assert d["convention_verified"] == (not conv)
     assert A.try_identify(rng.normal(size=20000) + 1j * rng.normal(size=20000), 4e6) is None
 
 
@@ -54,3 +55,21 @@ def test_detect_bind():
     f = PLUGINS[0].summarise(em, None)["fields"]["afhds2a"]
     assert f["crc_ok"] == 3 and f["tx_ids"] == ["01020304"] and f["binding"] and f["packet_types"] == ["0xBB"]
     assert PLUGINS[0].pretty("afhds2a", em) == "FlySky AFHDS 2A (A7105)"
+
+
+def test_live_packets_verified_convention():
+    """Two packets of a live FlySky AFHDS 2A link (bench/afhds2a_live, 2026-12-16), FEC-decoded bytes: the 0x58 stick
+    packet and the receiver's 0xAA telemetry pass CRC-16 0x1021 / 0x1D0F; re-encoded, they decode with the verified
+    convention and the stick values."""
+    for h, typ in (("581bb2447775e3b241db05db05c405de05e803e803dc05dc05dc05dc05dc05dc05dc75dc0500ba24", "0x58"),
+                   ("aa1bb2447775e3b2410000f401fe002000fc004900fb005b00fa001100ffffffffffffffff00bfac", "0xAA")):
+        raw = bytes.fromhex(h)
+        assert A.crc16(raw[:38], 0x1021, 0x1D0F) == raw[38] << 8 | raw[39]
+        iq, _ = S.afhds2a_burst(raw[:38], fs=4e6, rng=np.random.default_rng(5))
+        d = A.try_identify(iq, 4e6)
+        assert d["crc_ok"] and d["convention_verified"] and d["packet_type"] == typ
+        assert d["tx_id"] == "1bb24477" and d["rx_id"] == "75e3b241"
+        if typ == "0x58":
+            assert d["channels_us"][:6] == [1499, 1499, 1476, 1502, 1000, 1000] and d["role"] == "control"
+        else:
+            assert d["role"] == "telemetry"

@@ -3,6 +3,7 @@
 // ctx.cache["sweep_ppm"].
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 
 #include "core/bands_india.hpp"
@@ -15,6 +16,10 @@
 namespace si::rx::nr {
 
 namespace {
+
+// weak PSS tier (python PSS_WEAK_MIN, PSS_WEAK_REL, PSS_WEAK_TRIES; bench 2026-12-23): reported only with a PBCH CRC
+constexpr double kPssWeakMin = 30.0, kPssWeakRel = 1.6;
+constexpr int kPssWeakTries = 3;
 
 bool has(const std::vector<std::string>& v, const std::string& k) { return std::find(v.begin(), v.end(), k) != v.end(); }
 bool truthy(const Json* j) { return j && j->is_object() && !j->empty(); }
@@ -38,6 +43,34 @@ class NrDecoder : public Decoder {
     std::vector<const Signal*> cand;
     for (const Signal& s : ctx.det->signals)
       if (searchable(s, ctx.cap) && s.snr_db >= 3 && s.bw() >= 3e6 && can_decode(s, ctx)) cand.push_back(&s);
+    // no carrier in energy (weak, or wider than half the capture so it lifts the estimated floor): a cyclic-prefix
+    // trigger per 30 kHz NR band portion of the capture decides whether to scan it (python capture_signals)
+    std::vector<Signal> weak_sigs;
+    std::vector<double> weak_z;
+    if (cand.empty()) {
+      const Capture& cp = ctx.cap;
+      const double lo_c = cp.fc - 0.49 * cp.fs, hi_c = cp.fc + 0.49 * cp.fs;
+      for (const auto& nb : nr_bands())
+        for (const auto& [b0, b1] : bands_for(nb.key)) {
+          const double f0 = std::max(lo_c, b0), f1 = std::min(hi_c, b1);
+          if (nb.scs != 30e3 || f1 - f0 < 240 * nb.scs) continue;
+          const double z = cp_trigger(ctx.ch, f0, f1, nb.scs);
+          if (z < kCpTriggerZ) continue;
+          Signal w;
+          w.f0 = f0;
+          w.f1 = f1;
+          Box bx;
+          bx.t0 = 0.0;
+          bx.t1 = cp.duration();
+          bx.f0 = f0;
+          bx.f1 = f1;
+          bx.kind = "continuous";
+          w.bursts.push_back(bx);
+          weak_sigs.push_back(std::move(w));
+          weak_z.push_back(z);
+        }
+      for (const Signal& w : weak_sigs) cand.push_back(&w);
+    }
     if (cand.empty()) return {};
     const Json* p = ctx.cache.get<Json>("ppm");
     const Json* sw = ctx.cache.get<Json>("sweep_ppm");
@@ -81,14 +114,19 @@ class NrDecoder : public Decoder {
         const SliceDims d = slice_dims(ctx.ch, kNfft * t.scs);
         banks[t.scs] = template_bank(t.scs, d.ofs, d.nf);
       }
-    const dvec coarse = np::arange<double>(-12e3, 12.01e3, 3e3);
+    // PSS (one 33 us symbol) loses < 0.15 dB at the 3 kHz worst case of a 6 kHz grid (python SCAN_OFFSETS)
+    const dvec coarse = np::arange<double>(-12e3, 12.01e3, 6e3);
     auto slice_of = [&](const Todo& t) { return SSBSlice(ctx.ch, t.f_ss * (1 + ppm * 1e-6), t.scs, banks.at(t.scs)); };
     // GSCN hypotheses are independent
     const std::vector<PssBest> scan = pmap(todo, [&](const Todo& t) { return slice_of(t).best(coarse); });
     dvec zs;
     for (const auto& b : scan) zs.push_back(b.z);
     // z of a loaded TDD band has a heavy tail: an SSB must stand well clear of the scan
-    const double z_thr = std::max(40.0, 2.5 * np::median(zs));
+    const double z_med = np::median(zs);
+    const double z_thr = std::max(40.0, 2.5 * z_med);
+    // below the gate, the strongest few hypotheses are still decoded but count only with the PBCH CRC-24C
+    const double z_weak = std::max(kPssWeakMin, kPssWeakRel * z_med);
+    int n_weak = 0;
     std::vector<size_t> order(scan.size());
     for (size_t i = 0; i < order.size(); ++i) order[i] = i;
     std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return -scan[a].z < -scan[b].z; });
@@ -96,19 +134,27 @@ class NrDecoder : public Decoder {
     for (size_t i : order) {
       PssBest b = scan[i];
       const Todo& t = todo[i];
-      if (b.z < z_thr) break;
+      const bool weak_pss = b.z < z_thr;
+      if (weak_pss) {
+        if (b.z < z_weak || n_weak >= kPssWeakTries) break;
+        ++n_weak;
+      }
       bool dup = false;
       for (const Signal& o : out)
         if (std::fabs(o.features["ssb_center_hz"].get<double>() - t.f_ss) < 240 * t.scs) dup = true;
       if (dup) continue;
       const SSBSlice sl = slice_of(t);
-      const PssBest fine = sl.best(np::arange<double>(b.df - 2e3, b.df + 2.01e3, 500.0));
+      const PssBest fine = sl.best(np::arange<double>(b.df - 3e3, b.df + 3e3 + 10.0, 500.0));  // python FINE_SPAN
       if (fine.z >= b.z) b = fine;
       auto [pci, info] = decode_ssb_multi(sl, b);
       if (!pci) continue;
-      if (!info.crc_ok && (info.sss_z < 4.5 || info.sss_z / std::max(info.sss_z2, 1e-3) < 1.6)) continue;
+      if (!info.crc_ok && (weak_pss || info.sss_z < 4.5 || info.sss_z / std::max(info.sss_z2, 1e-3) < 1.6)) continue;
       b.nid2 = info.nid2;
-      Signal o = make_signal(ctx, *t.sig, t.f_ss, t.scs, t.bname, b, *pci, info, cal);
+      double wz = 0;
+      for (size_t w = 0; w < weak_sigs.size(); ++w)
+        if (t.sig == &weak_sigs[w]) wz = weak_z[w];
+      Signal o = make_signal(ctx, *t.sig, t.f_ss, t.scs, t.bname, b, *pci, info, cal, wz,
+                             weak_pss ? std::optional<double>(z_thr) : std::nullopt);
       o.features["ssb_center_hz"] = py_round_int(t.f_ss);
       out.push_back(std::move(o));
     }
@@ -116,15 +162,25 @@ class NrDecoder : public Decoder {
   }
 
   Signal make_signal(DecodeContext& ctx, const Signal& sig, double f_ss, double scs, const std::string& bname,
-                     const PssBest& b, int pci, const SsbInfo& info, const Json* cal) const {
+                     const PssBest& b, int pci, const SsbInfo& info, const Json* cal, double weak_z = 0,
+                     std::optional<double> gate = std::nullopt) const {
     std::vector<std::string> steps;
+    if (weak_z > 0)
+      steps.push_back(fmt("trigger: no energy signal; %g kHz CP-OFDM cyclic-prefix autocorrelation over %.2f-%.2f MHz, "
+                          "z %.1f >= %g (weak carrier)",
+                          scs / 1e3, sig.f0 / 1e6, sig.f1 / 1e6, weak_z, kCpTriggerZ));
     steps.push_back(cal ? fmt("SSB centre hypotheses on the GSCN raster inside %.2f-%.2f MHz (%g kHz SCS), receiver "
                               "error %+.2f ppm applied",
                               sig.f0 / 1e6, sig.f1 / 1e6, scs / 1e3, (*cal)["ppm"].get<double>())
                         : std::string("SSB centre hypotheses on the GSCN raster (ppm unknown)"));
-    steps.push_back(fmt("PSS N_ID2 %d z %.1f at %.3f ms", b.nid2, b.z, static_cast<double>(b.pos) / (256 * scs) * 1e3));
-    steps.push_back(fmt("SSS (differential, channel-free; summed over SSB instances) N_ID1 %d (z %.1f vs %.1f) -> PCI %d",
-                        *info.nid1, info.sss_z, info.sss_z2, pci));
+    steps.push_back(fmt("PSS N_ID2 %d z %.1f at %.3f ms", b.nid2, b.z, static_cast<double>(b.pos) / (256 * scs) * 1e3) +
+                    (gate ? fmt(" (below the scan gate %.1f: counted only because the PBCH CRC-24C passed)", *gate)
+                          : std::string()));
+    steps.push_back(std::string(info.sss_method != "coherent"
+                                    ? "SSS (differential, channel-free; summed over SSB instances) "
+                                    : "SSS (differential not decisive; coherent with the PSS channel, summed over SSB "
+                                      "instances) ") +
+                    fmt("N_ID1 %d (z %.1f vs %.1f) -> PCI %d", *info.nid1, info.sss_z, info.sss_z2, pci));
     Json idx = Json::array();
     for (int v : info.ssb_indices) idx.push_back(v);
     steps.push_back(fmt("%zu SSB instance(s) (beam sweep / bursts) combined: SSS scores summed; per-SSB PBCH DMRS -> "

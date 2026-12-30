@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include <string>
 
 #include "core/npcompat.hpp"
@@ -24,6 +25,11 @@ constexpr double kTetraLikeLine = 9.0;  // enough on its own (no training sequen
 constexpr double kMaxEnvCv = 0.35;      // 4FSK is constant-envelope
 constexpr double kFskFs = 48000.0;
 constexpr size_t kMaxCand = 24;
+constexpr double kWeakDb = 1.0;         // the spectrum smoothed over the channel this far over the floor ...
+constexpr size_t kWeakN = 4;            // ... gives at most this many extra (weak) candidates per family
+constexpr double kFoldZ = 8.0;          // training sequences folded on the 510-bit slot: z that verifies a downlink
+constexpr double kSoftSync = 0.55;      // BSCH tried where the soft sync-training correlation is >= this (of 38)
+constexpr double kFoldPosMin = 0.3;     // ... or, on a verified fold, at its phase in every slot where it is >= this
 
 bool in(double f, const std::vector<std::pair<double, double>>& r) {
   for (const auto& [a, b] : r)
@@ -33,6 +39,7 @@ bool in(double f, const std::vector<std::pair<double, double>>& r) {
 
 struct Cand {
   double f_hz, peak_db, width_hz, floor;
+  bool weak = false;
 };
 
 // python candidates(ch, band)
@@ -103,6 +110,40 @@ std::vector<Cand> candidates(const Channelizer& ch, std::pair<double, double> ba
     }
     out.push_back({fcen, static_cast<double>(Ldb[i]), pk.widths[q] * kRes, floor / (fs * static_cast<double>(L))});
   }
+  // weak carriers: the spectrum smoothed over the channel (19 kHz TETRA, 9 kHz 4FSK) stands out of the floor
+  const std::pair<const std::vector<std::pair<double, double>>*, int> fams[2] = {{&tetra_ranges(), 19},
+                                                                                 {&fsk_ranges(), 9}};
+  for (const auto& [ranges, wb] : fams) {
+    std::vector<std::pair<double, double>> wr;
+    for (const auto& r : *ranges)
+      if (r.first < hi && r.second > lo) wr.push_back(r);
+    if (wr.empty()) continue;
+    const int64_t h = (wb - 1) / 2;
+    dvec Ls(n), Lsw(n);
+    for (size_t j = 0; j < n; ++j) {   // np.convolve(Pg, ones(wb) / wb, "same")
+      double acc = 0;
+      for (int64_t t = -h; t <= h; ++t) {
+        const int64_t q = static_cast<int64_t>(j) + t;
+        if (q >= 0 && q < static_cast<int64_t>(n)) acc += static_cast<double>(Pg[static_cast<size_t>(q)]) * (1.0 / wb);
+      }
+      Ls[j] = 10 * std::log10(acc / floor + 1e-30);
+      Lsw[j] = inb[j] ? Ls[j] : 0.0;
+    }
+    sig::PeakOpts o2;
+    o2.height_min = kWeakDb;
+    o2.distance = std::floor(12.5e3 / kRes);
+    const sig::Peaks pk2 = sig::find_peaks(Lsw, o2);
+    std::vector<int64_t> weak;
+    for (int64_t i : pk2.peaks) {
+      if (!in(fa[i], wr)) continue;
+      bool far = true;
+      for (const Cand& c : out) far = far && std::fabs(fa[i] - c.f_hz) >= 12.5e3;
+      if (far) weak.push_back(i);
+    }
+    std::stable_sort(weak.begin(), weak.end(), [&](int64_t a, int64_t b) { return -Ls[a] < -Ls[b]; });
+    for (size_t q = 0; q < weak.size() && q < kWeakN; ++q)
+      out.push_back({fa[weak[q]], Ls[weak[q]], wb * kRes, floor / (fs * static_cast<double>(L)), true});
+  }
   std::stable_sort(out.begin(), out.end(), [](const Cand& x, const Cand& y) { return -x.peak_db < -y.peak_db; });
   std::vector<Cand> keep;
   for (const Cand& c : out) {
@@ -124,40 +165,83 @@ Json snr_of(const cfvec& y, double floor_density, double bw) {
   return np::round(10 * std::log10(std::max(p - noise, 1e-30) / noise), 1);
 }
 
+// python _bsch_positions: the hard sync hits, and on a verified sync fold (z >= kFoldZ) its phase in every slot
+// (+-1 bit) where the soft sync correlation is >= kFoldPosMin; without a fold, local maxima >= kSoftSync
+std::vector<int64_t> bsch_positions(const dvec& soft, const std::vector<int64_t>& sync, const tetra::Fold& fy) {
+  dvec cy = tetra::sync_corr(soft);
+  for (double& v : cy) v /= 38.0;
+  std::set<int64_t> pos(sync.begin(), sync.end());
+  const int64_t nc = static_cast<int64_t>(cy.size());
+  if (fy.z >= kFoldZ) {
+    for (int64_t k = 0; k < fy.slots; ++k) {
+      const int64_t p0 = fy.phase + k * tetra::kSlotBits;
+      if (p0 + 1 < nc) {
+        const int64_t a = std::max<int64_t>(0, p0 - 1), b = std::min<int64_t>(nc, p0 + 2);
+        int64_t am = a;
+        for (int64_t i = a; i < b; ++i)
+          if (cy[i] > cy[am]) am = i;
+        const int64_t p = p0 - 1 + (am - a) + (p0 == 0 ? 1 : 0);
+        if (cy[p] >= kFoldPosMin) pos.insert(p);
+      }
+    }
+  } else {
+    for (int64_t i = 1; i + 1 < nc; ++i)
+      if (cy[i] >= kSoftSync && cy[i] >= cy[i - 1] && cy[i] >= cy[i + 1]) pos.insert(i);
+  }
+  std::vector<int64_t> out;
+  for (int64_t p : pos)
+    if (p >= tetra::kBschBits) out.push_back(p);
+  return out;
+}
+
 std::optional<Emission> tetra_carrier(const Channelizer& ch, const Cand& c, double dur) {
   const auto sl = ch.slice(c.f_hz, 12.5e3, tetra::kSr * tetra::kSps);
   const double line = tetra::symbol_line(sl.y, sl.fs);
-  if (line < kTetraLine) return std::nullopt;
+  const bool line_ok = line >= kTetraLine;   // else only a training-sequence fold / sync verifies it
   struct Best {
-    int64_t n_bsch = -1, n_sync_slot = 0, norm_ok = 0;
-    double err = 0, foff = 0;
+    bool folded = false;
+    int64_t n_sync_slot = 0, norm_ok = 0;
+    double fold_z = 0, err = 0, foff = 0;
     std::vector<int64_t> sync, normal;
-    std::vector<Json> bsch;
+    dvec soft;
+    tetra::Fold fy{0, 0.0, 0};
   } best;
   bool have = false;
   for (int q : {0, -1, 1}) {  // quarter-turn ambiguity of the carrier estimate
-    const tetra::Demod dm = tetra::demod(sl.y, q);
+    tetra::Demod dm = tetra::demod(sl.y, q);
     const tetra::Training tr = tetra::find_training(dm.bits);
-    std::vector<Json> bsch;
-    for (int64_t h : tr.sync)
-      if (h >= tetra::kBschBits)
-        if (auto pdu = tetra::decode_bsch(dm.soft.data() + (h - tetra::kBschBits))) {
-          Json b = *pdu;
-          b["t_s"] = py_round(static_cast<double>(h) / 2 / tetra::kSr, 6);
-          bsch.push_back(std::move(b));
-        }
+    const tetra::Fold fn = tetra::slot_fold(tetra::normal_corr(dm.soft));
+    const tetra::Fold fy = tetra::slot_fold(tetra::sync_corr(dm.soft));
+    const double fold_z = std::max(fn.z, fy.z);
     const int64_t n_norm = tetra::slot_consistent(tr.normal);
     const int64_t norm_ok =
         static_cast<double>(n_norm) >= std::max(3.0, 0.5 * static_cast<double>(tr.normal.size())) ? n_norm : 0;
     const int64_t n_sync_slot = tetra::slot_consistent(tr.sync);
-    const auto score = std::make_tuple(static_cast<int64_t>(bsch.size()), n_sync_slot, norm_ok);
-    if (!have || score > std::make_tuple(best.n_bsch, best.n_sync_slot, best.norm_ok)) {
+    const bool folded = fold_z >= kFoldZ;
+    const auto key = std::make_tuple(folded, n_sync_slot, norm_ok, fold_z);   // the right rotation
+    if (!have || key > std::make_tuple(best.folded, best.n_sync_slot, best.norm_ok, best.fold_z)) {
       have = true;
-      best = {static_cast<int64_t>(bsch.size()), n_sync_slot, norm_ok, dm.err, dm.foff, tr.sync, tr.normal, bsch};
+      best = {folded, n_sync_slot, norm_ok, fold_z, dm.err, dm.foff, tr.sync, tr.normal, std::move(dm.soft), fy};
+    }
+  }
+  if (!(line_ok || best.fold_z >= kFoldZ || !best.sync.empty())) return std::nullopt;
+  std::vector<Json> bsch_list;   // the BSCH of the chosen rotation only
+  {
+    std::vector<int64_t> seen;
+    for (int64_t h : bsch_positions(best.soft, best.sync, best.fy)) {
+      bool near = false;
+      for (int64_t g : seen) near = near || std::llabs(h - g) <= 2;
+      if (near) continue;
+      if (auto pdu = tetra::decode_bsch(best.soft.data() + (h - tetra::kBschBits))) {
+        seen.push_back(h);
+        Json b = *pdu;
+        b["t_s"] = py_round(static_cast<double>(h) / 2 / tetra::kSr, 6);
+        bsch_list.push_back(std::move(b));
+      }
     }
   }
   const int64_t n_slot = std::max(best.n_sync_slot, best.norm_ok);
-  const bool framed = !best.bsch.empty() || best.n_sync_slot >= 2 || best.norm_ok >= 3;
+  const bool framed = !bsch_list.empty() || best.n_sync_slot >= 2 || best.norm_ok >= 3 || best.fold_z >= kFoldZ;
   const double f_car = c.f_hz + best.foff;
   Json F = Json::object();
   F["carrier_hz"] = py_round_int(f_car);
@@ -166,14 +250,15 @@ std::optional<Emission> tetra_carrier(const Channelizer& ch, const Cand& c, doub
   F["n_sync_bursts"] = best.sync.size();
   F["n_normal_training"] = best.normal.size();
   F["slot_consistent_hits"] = n_slot;
-  F["n_bsch_crc_ok"] = best.bsch.size();
+  F["n_bsch_crc_ok"] = bsch_list.size();
+  F["training_fold_z"] = py_round(best.fold_z, 1);
   F["modulation"] = "pi/4-DQPSK 18 ksym/s";
   F["snr_db"] = snr_of(sl.y, c.floor, 25e3);
   std::string label;
   double conf;
-  if (!best.bsch.empty()) {
+  if (!bsch_list.empty()) {
     std::vector<std::pair<std::string, int>> ids;  // identity -> count, in order of first appearance
-    for (const Json& b : best.bsch) {
+    for (const Json& b : bsch_list) {
       const std::string k = b["mcc"].dump() + "/" + b["mnc"].dump() + "/" + b["colour_code"].dump();
       auto it = std::find_if(ids.begin(), ids.end(), [&](const auto& x) { return x.first == k; });
       if (it == ids.end()) ids.emplace_back(k, 1);
@@ -183,7 +268,7 @@ std::optional<Emission> tetra_carrier(const Channelizer& ch, const Cand& c, doub
     for (size_t i = 1; i < ids.size(); ++i)
       if (ids[i].second > ids[ti].second) ti = i;
     const Json* first = nullptr;
-    for (const Json& b : best.bsch)
+    for (const Json& b : bsch_list)
       if (b["mcc"].dump() + "/" + b["mnc"].dump() + "/" + b["colour_code"].dump() == ids[ti].first) {
         first = &b;
         break;
@@ -193,8 +278,8 @@ std::optional<Emission> tetra_carrier(const Channelizer& ch, const Cand& c, doub
                           "neighbour_cell_broadcast"})
       F[k] = (*first)[k];
     Json lst = Json::array();
-    for (size_t i = 0; i < best.bsch.size() && i < 20; ++i) {
-      const Json& b = best.bsch[i];
+    for (size_t i = 0; i < bsch_list.size() && i < 20; ++i) {
+      const Json& b = bsch_list[i];
       lst.push_back({{"t_s", b["t_s"]}, {"timeslot", b["timeslot"]}, {"frame", b["frame"]},
                      {"multiframe", b["multiframe"]}});
     }
@@ -205,7 +290,7 @@ std::optional<Emission> tetra_carrier(const Channelizer& ch, const Cand& c, doub
   } else if (framed) {
     label = "tetra_downlink";
     conf = 0.85;
-  } else if (line >= kTetraLikeLine) {
+  } else if (line >= kTetraLikeLine && !c.weak) {
     label = "tetra_like_carrier";
     conf = 0.55;
   } else {
@@ -221,7 +306,7 @@ std::optional<Emission> tetra_carrier(const Channelizer& ch, const Cand& c, doub
   e.center_mhz = f_car / 1e6;
   if (!F["snr_db"].is_null()) e.snr_db = F["snr_db"].get<double>();
   e.confidence = conf;
-  if (!best.bsch.empty()) e.decoded = {{"crc_ok", true}};
+  if (!bsch_list.empty()) e.decoded = {{"crc_ok", true}};
   e.features = F;
   return e;
 }
@@ -310,11 +395,27 @@ Emission dmr_emission(const Cand& c, double dur, const std::vector<Json>& bursts
   return e;
 }
 
+// python _env_cv: the raw envelope CV when it passes, else the CV left after removing what white noise of power
+// `noise` adds to a constant envelope A (var |y|^2 = 2 A^2 noise + noise^2): sqrt(excess) / (2 A^2)
+double env_cv(const cfvec& y, double noise) {
+  fvec env(y.size());
+  for (size_t i = 0; i < env.size(); ++i) env[i] = np::cabs(y[i]);
+  const double cv = static_cast<double>(np::stddev(env) / (np::mean(env) + 1e-30f));
+  if (cv <= kMaxEnvCv || noise <= 0) return cv;
+  dvec p(env.size());
+  for (size_t i = 0; i < env.size(); ++i) p[i] = static_cast<double>(env[i]) * static_cast<double>(env[i]);
+  const double a2 = np::mean(p) - noise;
+  if (a2 <= 0.25 * noise) return cv;   // below -6 dB: nothing to judge
+  const double mu = np::mean(p);
+  dvec dv(p.size());
+  for (size_t i = 0; i < p.size(); ++i) dv[i] = (p[i] - mu) * (p[i] - mu);
+  const double ex = np::mean(dv) - (2 * a2 * noise + noise * noise);   // p.var()
+  return std::sqrt(std::max(ex, 0.0)) / (2 * a2);
+}
+
 std::vector<Emission> fsk_carrier(const Channelizer& ch, const Cand& c, double dur) {
   const auto sl = ch.slice(c.f_hz, 6.25e3, kFskFs);
-  fvec env(sl.y.size());
-  for (size_t i = 0; i < env.size(); ++i) env[i] = np::cabs(sl.y[i]);
-  if (static_cast<double>(np::stddev(env) / (np::mean(env) + 1e-30f)) > kMaxEnvCv) return {};
+  if (env_cv(sl.y, c.floor * 12.5e3) > kMaxEnvCv) return {};
   const fvec d = fsk4::discriminator(sl.y, sl.fs);
   const auto [rate, line] = fsk4::symbol_line(d, sl.fs);
   (void)rate;
@@ -340,7 +441,8 @@ std::vector<Emission> fsk_carrier(const Channelizer& ch, const Cand& c, double d
       exact = exact || e == 0;
     }
     const int64_t n_frame = fsk4::frame_consistent(pos, sl.fs, sr);
-    if (n_frame >= 2 || exact) {
+    // (a weak candidate, picked from the smoothed spectrum: only several on the frame grid)
+    if (n_frame >= 2 || (!c.weak && exact)) {
       const double half = sr == 2400 ? 3.125e3 : 6.25e3;
       Emission e;
       e.family = "nxdn";

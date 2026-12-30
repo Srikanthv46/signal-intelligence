@@ -372,6 +372,17 @@ signal-vault's Signal Intelligence tab uses this for its live **▶ View feed** 
 - **Known misses:** peak deviation error up to 3.7 MHz (limit 1.5); audio subcarrier on a busy Wi-Fi background
   9/15. Below about 2 dB in-band SNR one field is still grainy (FM clicks); a static scene would gain from averaging
   fields across blocks (not done yet).
+- **Low SNR and speed (2026-12-23, `bench/lowsnr`):** the line-rate grid search (`grid_line_rate`) now uses the
+  line-rate harmonics: per 0.25 ms block the sync energy is folded once (2048 bins) and its harmonics taken by an
+  rfft; each ppm hypothesis is the phase-rotated sum of the block harmonics (weights sinc² × the box's Dirichlet²).
+  Same answer as the old fold per hypothesis (12 synthetic cases 3 to −13 dB: 1.26 vs 1.24 ppm rms), ~20× less
+  time (grid 3.1 s vs 25 s over the 12 cases on a loaded machine). The detector scan folds every (standard, ppm)
+  hypothesis once (`Scanner`) and reuses it for the repeated masked scans; `tf_power` uses strided frames and
+  returns its per-bin median for the characterisation. A second "emitter" 3–12 µs after a VTX's own sync phase with
+  its sync tip inside the VTX's band (a −10 dB case reported twice) is now absorbed as a duplicate. AWGN sweep on the
+  live captures (in-band SNR of the reference band, ≥ 2/3 seeds): PAL 5740 MHz detected + line/standard locked to
+  −13 dB (was tested only to −10), NTSC 5945 MHz to −16 dB. Python ~1.4–1.6 s per 2 M block on a loaded machine
+  (was 2.1–3.0 s); C++ unchanged at 0.6–0.9 s per block including the picture.
 
 ## 3.3 GHz analog band (2026-10-23, PLAN G9; research)
 The plugin searches `core.bands_india.ANALOG_VTX_RANGES` (adds 3150–3490 MHz) and the channel table names the two
